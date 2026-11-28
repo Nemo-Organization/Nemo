@@ -17,7 +17,42 @@ FastAPI foundation for Nemo's Guardian anti-fraud application. Python 3.12, Pyda
 - Hold review and refunds (Task 8): listHolds, getOpsHold (`GET /api/v1/ops/holds/{id}`) and reviewHold for operators, and settleDemoRefund for the demo controller.
 - Private evidence and bounded AI analysis (Task 9): createAnalysis (`POST /api/v1/analyses`), listAnalyses (`GET /api/v1/analyses`), getAnalysis (`GET /api/v1/analyses/{id}`), getEvidence (`GET /api/v1/analyses/{id}/evidence`), and `linked_analysis` on `getOpsHold`.
 
-These are 20 of the 35 contract operations, including health. Not implemented yet: customer and operator reports, exact trace, operator investigation, recipient restrictions, notices and the audit list (backend Tasks 10-13). Product requirements, the 19-table schema and full API contract live in [the delivery pack](../docs/guardian/README.md).
+- Reports and decisions (Tasks 10-11): createReport, listOwnReports, listOpsReports, getOpsReport, reviewReport, listRestrictions (including recipient filtering), createRestriction and revokeRestriction.
+- Exact trace and bounded Ops investigation (Task 12): traceReport and investigateReport, with immutable replay snapshots, validated related-report quotes, four read-only tools and no automatic policy or notice actions.
+- Notices and audit (Task 13): previewNotice, publishNotices, listNotifications, markNoticeRead and listAudit. Publication requires a resolved report and a trace-matched batch; identical retries create no duplicates and changed copy returns 409.
+- Maintenance (Task 14): `python -m app.maintenance` performs transfer expiry, abandoned-run recovery and retryable private-object/sandbox cleanup.
+
+All **35 / 35 OpenAPI v1.4.0 operations across 30 paths** are implemented, including health. The contract has 55 schemas; the database remains 19 tables / 161 columns with the single migration head `0001_guardian`. Product requirements, schema and API contract live in [the delivery pack](../docs/guardian/README.md).
+
+Whole-contract acceptance validates the live OpenAPI document and actual HTTP response bodies against the shared schemas. It exercises the primary journey, failed/timed-out AI variants, false-positive correction and independent concurrent sandboxes on disposable PostgreSQL. Deterministic injected AI/storage adapters prove backend behavior; frontend proxy/browser integration, hosted deployment and live provider/storage verification are separate gates.
+
+## Maintenance and recovery
+
+Use the separate cleanup-owner database credential and private storage configuration when running this command in the intended environment:
+
+```text
+uv run python -m app.maintenance
+```
+
+The command releases due transfer reservations through the shared account-first locking routine, marks abandoned PENDING AI runs TIMED_OUT after 120 seconds, and purges sandboxes only after expiry plus a 24-hour grace period. Completed AI runs are never overwritten. Object keys are saved before upload, while evidence stays unavailable until upload is confirmed. Cleanup deletes private objects before database rows and retains the sandbox/key rows for retry if an object deletion fails. Storage calls run outside database transactions.
+
+Output is redacted JSON with `expired_transfers`, `timed_out_runs`, `purged_sandboxes`, `deleted_objects` and `failed_sandboxes`. Exit status is 0 for success, 1 for incomplete cleanup or dependency failure, and 2 for an unconfigured database. Repeated or overlapping runs converge. There is no HTTP cleanup endpoint.
+
+For Cloud Run, configure `guardian-maintenance` from the backend image with command `python` and arguments `-m,app.maintenance`. Inject its separate `DATABASE_URL`, `EVIDENCE_BUCKET` and the actual `EVIDENCE_S3_*` settings in the configuration table below. The older generic AWS storage names in the planning runbook do not configure this adapter. An authorized operator can invoke the prepared job with:
+
+```text
+gcloud run jobs execute guardian-maintenance --region=REGION --wait
+```
+
+The Scheduler invocation is an authenticated OAuth POST to `https://run.googleapis.com/v2/projects/PROJECT_ID/locations/REGION/jobs/guardian-maintenance:run` with `{}` as its body, scheduled every minute in Asia/Bangkok. The [cloud runbook](../docs/guardian/cloud-deployment.md#7-expiry-and-retention-job) describes identities and provisioning. These instructions prepare the job; this implementation does not deploy or execute it.
+
+## Frontend handoff
+
+Keep the same-origin proxy, both HttpOnly cookies and all `Set-Cookie` headers. Bootstrap returns controller and actor CSRF tokens; actor selection returns a fresh actor token and `/me` restores it. Use controller CSRF only for selection/refund settlement and actor CSRF for other mutations. Every mutation requires the exact configured Origin. Browser-supplied actor, role and sandbox headers grant no authority.
+
+Consume snake_case wire DTOs and preserve required nullable fields. Lists use limit/offset and total before slicing. On `ACKNOWLEDGEMENT_REQUIRED`, display the returned current assessment and ask for a new acknowledgement; a new HOLD always wins. On other state/idempotency conflicts, refetch authoritative state rather than silently changing an immutable instruction. A report never automatically restricts a recipient, and READY never means money was sent.
+
+Investigation replay uses the same POST and client key; it reuses saved sources without another model call. Only an explicit rerun gets a new key. Clear cached actor data on selection. Notice preview can precede resolution; publication requires resolution and a matched batch. Marking an owned notice read preserves its first timestamp. Private images are available only through the authenticated evidence endpoint. See [validation](../docs/guardian/validation.md) for observed checks and the delivery commit range.
 
 ## Start on Windows, macOS or Linux
 
@@ -184,7 +219,7 @@ Settings load environment variables and optional `.env` in the working directory
 | `DRAFT_TTL_SECONDS` | `1800` | Draft lifetime |
 | `ASSESSMENT_TTL_SECONDS` | `300` | How long an assessment can be acknowledged |
 | `AI_SANDBOX_HOURLY_LIMIT` | `20` | Customer analysis logical-run limit per sandbox per hour |
-| `GROUP_SANDBOX_HOURLY_LIMIT` | `5` | Planned Ops investigation quota; not used until Task 12 |
+| `GROUP_SANDBOX_HOURLY_LIMIT` | `5` | Operator investigation logical-run limit per sandbox per hour |
 | `AI_DAILY_GLOBAL_LIMIT` | `300` | Global daily cap on actual outbound model requests across sandboxes |
 
 A configured DB creates a lazy engine during lifespan. Liveness stays available when that DB is unreachable. Endpoints that need the database return 503 `SERVICE_UNAVAILABLE` when `DATABASE_URL` is not set. The origin setting is validated here and enforced on every mutation (see below). The app adds no CORS policy; the frontend reaches the API through a same-origin proxy.
@@ -239,9 +274,10 @@ app/
   demo/             Scenario fixtures, sandbox bootstrap, reference lists and refund settlement
   transfers/        Drafts, confirmation, cancellation, locking and expiry
   risk/             Behavioral and recipient risk evaluation
-  operations/       Hold review and audit events
+  operations/       Hold review, reports, recipient restrictions, batch notices and audit projection
   evidence/         Image decoding/validation, S3 evidence adapter and authenticated evidence route
-  investigation/    Pluggable vision/text provider adapters, bounded runner, read-only tool gateway, citation validator, quotas and analysis routes (Task 9; Ops trace/grouping in Task 12)
+  investigation/    Pluggable vision/text provider adapters, bounded runner, customer/Ops read-only tools, exact trace, grouping, citation validator, quotas and analysis routes
+  maintenance.py    One-shot expiry, stale-run timeout and expired-sandbox cleanup CLI (`python -m app.maintenance`)
 migrations/
   env.py            Migration runtime; accepts -x url=... or a test connection
   script.py.mako    Revision template

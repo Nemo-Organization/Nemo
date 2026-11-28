@@ -1,5 +1,26 @@
 # Specification validation record
 
+## 29 November 2026 backend acceptance
+
+Backend Tasks 10–15 extend the `e091131` baseline on `feat/guardian-task9-ai`. The implementation exposes all 35 OpenAPI v1.4.0 operations across 30 paths. Whole-contract tests validate both OpenAPI 3.1 documents, resolve response schemas and compare all 55 component shapes, required/null fields, enums, security, tags, request references and success/error status coverage. Schema/model DDL remains 19 tables / 161 columns; there is no new migration.
+
+Acceptance covers every protected operation's missing identity, wrong role where applicable, mutation Origin/CSRF, and foreign resource IDs; list operations return only the permitted scope. Shared owner/operator reads and demo-controller credentials retain their documented permission rules.
+
+The primary HTTP journey asserts posted balances 10,000,000 → 9,980,000 → 10,480,000, one 20,000 reservation and its release, live-shaped injected AI evidence, canceled-transfer reporting, exact A-017 trace, validated Ops investigation and notices for Linh/An/Binh with Mai excluded. Identical publication and refund retries leave counts/balances unchanged. Separate failed and timed-out AI journeys preserve cancellation/refund; two full concurrent sandboxes remain isolated. False-positive acceptance proves revocation, READY without debit, replacement-HOLD invalidation without new reservation/deadline extension, and one customer-reconfirmed debit.
+
+Maintenance acceptance proves overlapping expiry, conditional stale-run timeout, late-finalizer protection, 24-hour grace, object deletion before cascade, durable retry anchors on storage failure, upload-process-death recovery, redacted failure exit status and the real module entrypoint. All runtime DB tests use disposable PostgreSQL 18 on loopback port 55441; tests do not load database URLs from `Backend/.env`.
+
+| Check | Observed result |
+| --- | --- |
+| Delivery commits (`feat/guardian-task9-ai`) | `4b40140` (Task 10), `e87db6c` (Task 11), `1c3fd45` (Task 12), `ec046a4` (Task 13), `9a3d720` (Task 14), `6582bb8` (branch review fixes), plus Task 15 acceptance commit on top of `e091131` |
+| Full PostgreSQL 18 pytest suite | **294 passed, 0 failed, 0 skipped** (`114.67s`, disposable loopback PostgreSQL 18) |
+| Concurrency / race repeat check (`test_money_concurrency.py`, `test_ai_quotas.py`, `test_maintenance.py`) | **23 passed** × 2 consecutive runs (`8.33s`, `8.17s`) |
+| Ruff lint & formatting | `uv run ruff check .` 0 errors; `uv run ruff format --check .` 109 files formatted |
+| Dependency lock & migrations | `uv lock --check` resolved 63 packages; `uv run alembic heads` = `0001_guardian (head)`; downgrade/upgrade ×2/offline SQL = 20 `CREATE TABLE` |
+| Independent Superpowers code review | Two independent read-only reviewers (A: Tasks 10/11/13 + router/schemas/audit; B: Tasks 12/14/15 + Ops AI/maintenance/acceptance): 0 Critical, all 7 Important + selected Minor findings fixed and re-verified (`Ready to merge: Yes` from both) |
+
+Automated AI/storage acceptance uses injected adapters (`InMemoryEvidenceStore`, `ScriptedModel`) against real PostgreSQL; live storage round-trip and live Bedrock proxy verification were recorded separately in Task 9 (`e091131`), and deployed frontend/hosted Cloud Run verification remains a separate release gate. Nothing was pushed, merged, deployed, or migrated on Neon by this pass.
+
 Validated locally on 23 November 2026 against the inspected Nemo dev checkout. This record covers the delivery documents and executable schema/contract. Application acceptance tests are assigned in the implementation plan and require the application to be built.
 
 | Check | Result |

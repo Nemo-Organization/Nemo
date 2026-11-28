@@ -5,12 +5,16 @@ from fastapi import APIRouter, Path, Query
 
 from app.api.pagination import PageParams
 from app.api.schemas import (
+    CreateRestriction,
     OpsHoldDetail,
     Report,
     ReportDetail,
     ReportList,
+    Restriction,
+    RestrictionList,
     ReviewHold,
     ReviewReport,
+    RevokeRestriction,
     Transfer,
     TransferList,
 )
@@ -21,11 +25,48 @@ from app.auth.dependencies import (
     OperatorReader,
     OperatorWriter,
 )
-from app.operations import holds, reports
+from app.operations import holds, reports, restrictions
 
 router = APIRouter(tags=["Operations"])
 Pagination = Annotated[PageParams, Query()]
 TransferId = Annotated[UUID, Path(alias="id")]
+
+
+@router.get(
+    "/ops/recipient-restrictions", operation_id="listRestrictions", response_model=RestrictionList
+)
+def list_restrictions(
+    principal: OperatorReader,
+    page: Pagination,
+    session: DbSession,
+    recipient_account_id: UUID | None = None,
+) -> RestrictionList:
+    return restrictions.list_restrictions(session, principal, page, recipient_account_id)
+
+
+@router.post(
+    "/ops/recipient-restrictions",
+    operation_id="createRestriction",
+    status_code=201,
+    response_model=Restriction,
+    openapi_extra=CSRF_OPENAPI,
+)
+def create_restriction(
+    principal: OperatorWriter, body: CreateRestriction, session: DbSession
+) -> Restriction:
+    return restrictions.create_restriction(session, principal, body)
+
+
+@router.post(
+    "/ops/recipient-restrictions/{id}/revoke",
+    operation_id="revokeRestriction",
+    response_model=Restriction,
+    openapi_extra=CSRF_OPENAPI,
+)
+def revoke_restriction(
+    principal: OperatorWriter, transfer_id: TransferId, body: RevokeRestriction, session: DbSession
+) -> Restriction:
+    return restrictions.revoke_restriction(session, principal, transfer_id, body.reason)
 
 
 @router.get("/ops/reports", operation_id="listOpsReports", response_model=ReportList)

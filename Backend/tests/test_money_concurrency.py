@@ -275,3 +275,41 @@ def test_recipient_policy_lock_precedes_account_locks(bounded_app: FastAPI, pg_e
     assert_money_invariants(pg_engine, linh.sandbox_id)
     for b in (confirmer, canceller):
         b.client.close()
+
+
+def test_restriction_create_vs_confirm_is_serialized(bounded_app, pg_engine):
+    from uuid import UUID
+
+    from fastapi.testclient import TestClient
+
+    from app.transfers.locking import recipient_policy_key
+    from tests.money_support import assert_money_invariants, open_sandbox, operator_in
+    from tests.race_support import advisory_gate, race
+    from tests.restriction_support import create_restriction, restriction_body
+
+    customer = open_sandbox(TestClient(bounded_app))
+    ops = operator_in(TestClient(bounded_app), customer)
+    body = restriction_body(customer, ops, pg_engine)
+    draft = customer.draft("NEW_RECIPIENT", 8_000_000)
+    assessment = customer.assess(draft["id"]).json()
+    assert assessment["decision"] == "WARN"
+    held = customer.draft("NEW_RECIPIENT", 2_000_000)
+    stale = customer.assess(held["id"]).json()
+    assert stale["decision"] == "WARN"
+    key = recipient_policy_key(customer.sandbox_id, UUID(body["recipient_account_id"]))
+    responses = race(
+        pg_engine,
+        advisory_gate(pg_engine, key),
+        [
+            lambda: create_restriction(ops, body),
+            lambda: customer.confirm(draft["id"], assessment["id"]),
+        ],
+    )
+    assert responses[0].status_code == 201, responses[0].text
+    assert responses[1].status_code == 200, responses[1].text
+    assert responses[1].json()["status"] in ("RISK_HELD", "SUCCEEDED")
+    # A fresh draft using a pre-restriction warning can never bypass the newly added HOLD.
+    response = customer.confirm(held["id"], stale["id"])
+    assert response.status_code == 200, response.text
+    assert response.json()["status"] == "RISK_HELD"
+    assert_money_invariants(pg_engine, customer.sandbox_id)

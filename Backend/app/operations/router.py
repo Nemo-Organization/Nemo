@@ -91,13 +91,16 @@ def investigate(
 ) -> Investigation:
     session.close()
     engine = request.app.state.db_engine
+    reasoning_model = (
+        getattr(request.app.state, "ops_reasoning_model", None) or request.app.state.reasoning_model
+    )
     return investigate_report(
         lambda: Session(engine),
         principal,
         report_id,
         body.client_request_id,
         settings=settings_of(request),
-        reasoning_model=request.app.state.reasoning_model,
+        reasoning_model=reasoning_model,
     )
 
 

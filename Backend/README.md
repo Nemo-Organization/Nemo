@@ -207,11 +207,11 @@ Settings load environment variables and optional `.env` in the working directory
 | `PORT` | `8080` | Listener used by `python -m app` and Cloud Run |
 | `PUBLIC_APP_ORIGIN` | `http://localhost:3000` | Exact browser origin every mutation's `Origin` header must equal; also decides the cookie Secure flag |
 | `DATABASE_URL` | Unset | `postgresql+psycopg://...`, masked in settings output |
-| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `3`, `2` | Bounded connections with pre-ping |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_CONNECT_TIMEOUT` | `3`, `2`, `10` | Bounded connections with pre-ping and Neon cold-start connect timeout (seconds) |
 | `EVIDENCE_BUCKET`, `EVIDENCE_S3_ENDPOINT`, `EVIDENCE_S3_REGION`, `EVIDENCE_S3_ACCESS_KEY_ID`, `EVIDENCE_S3_SECRET_ACCESS_KEY` | Unset / `auto` | Private S3-compatible evidence object storage (Neon Object Storage target, SigV4 + path-style); masked secrets |
-| `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_PROXY_URL` | Unset | Pluggable vision/text provider (`bedrock_proxy`, `bedrock`, `openai_compatible`); `AI_PROXY_URL` holds the Lambda proxy URL or OpenAI-compatible base URL, and `AI_API_KEY` holds the proxy secret or provider key (masked) |
+| `AI_PROVIDER`, `AI_MODEL`, `AI_CUSTOMER_MODEL`, `AI_OPS_MODEL`, `AI_API_KEY`, `AI_PROXY_URL` | Unset | Pluggable vision/text provider (`bedrock_proxy`, `bedrock`, `openai_compatible`); `AI_CUSTOMER_MODEL`/`AI_OPS_MODEL` optionally override `AI_MODEL` per role without cross-model auto-fallback; `AI_PROXY_URL` holds the Lambda proxy URL or OpenAI-compatible base URL, and `AI_API_KEY` holds the proxy secret or provider key (masked) |
 | `BEDROCK_REGION`, `BEDROCK_ACCESS_KEY_ID`, `BEDROCK_SECRET_ACCESS_KEY`, `BEDROCK_SESSION_TOKEN` | `ap-southeast-1` / Unset | Direct AWS Bedrock Converse credentials (kept strictly separate from `EVIDENCE_S3_*`) |
-| `AI_TIMEOUT_SECONDS`, `AI_MAX_MODEL_REQUESTS`, `AI_MAX_TOOL_CALLS`, `AI_MAX_OUTPUT_TOKENS` | `20`, `3`, `4`, `1600` | Shared deadline and bounded tool/request caps for each AI analysis run |
+| `AI_TIMEOUT_SECONDS`, `AI_MAX_MODEL_REQUESTS`, `AI_OPS_MAX_MODEL_REQUESTS`, `AI_MAX_TOOL_CALLS`, `AI_MAX_OUTPUT_TOKENS` | `20`, `3`, `5`, `4`, `1600` | Shared deadline, Customer (3) and Ops (5) request caps with enforced no-tool finalization, and bounded tool/output caps |
 | `AI_MAX_IMAGE_BYTES`, `AI_MAX_TEXT_CHARS` | `5242880`, `12000` | Multipart image (5 MiB, PNG/JPEG/WebP) and text length caps |
 | `SANDBOX_TTL_SECONDS` | `86400` | Demo sandbox lifetime |
 | `SESSION_TTL_SECONDS` | `86400` | Controller/actor session lifetime, capped at the sandbox expiry |

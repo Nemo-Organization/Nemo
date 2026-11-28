@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     db_pool_size: int = Field(default=3, ge=1, le=20)
     db_max_overflow: int = Field(default=2, ge=0, le=10)
+    db_connect_timeout: int = Field(default=10, ge=1, le=30)
     evidence_bucket: str | None = None
     evidence_s3_endpoint: str | None = None
     evidence_s3_region: str = "auto"
@@ -27,6 +28,8 @@ class Settings(BaseSettings):
     evidence_s3_secret_access_key: SecretStr | None = None
     ai_provider: str | None = None
     ai_model: str | None = None
+    ai_customer_model: str | None = None
+    ai_ops_model: str | None = None
     ai_api_key: SecretStr | None = None
     ai_proxy_url: str | None = None
     bedrock_region: str = "ap-southeast-1"
@@ -35,6 +38,7 @@ class Settings(BaseSettings):
     bedrock_session_token: SecretStr | None = None
     ai_timeout_seconds: int = Field(default=20, gt=0)
     ai_max_model_requests: int = Field(default=3, ge=1, le=10)
+    ai_ops_max_model_requests: int = Field(default=5, ge=1, le=10)
     ai_max_tool_calls: int = Field(default=4, ge=0, le=10)
     ai_max_output_tokens: int = Field(default=1600, ge=256, le=8192)
     ai_max_image_bytes: int = Field(default=5 * 1024 * 1024, gt=0)

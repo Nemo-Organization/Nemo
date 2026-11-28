@@ -48,7 +48,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = configuration
     app.state.evidence_store = build_evidence_store(configuration)
-    app.state.reasoning_model = build_reasoning_model(configuration)
+    app.state.reasoning_model = build_reasoning_model(configuration, role="CUSTOMER")
+    app.state.ops_reasoning_model = (
+        build_reasoning_model(configuration, role="OPERATOR")
+        if configuration.ai_ops_model and configuration.ai_ops_model.strip()
+        else None
+    )
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
     app.include_router(health_router, prefix="/api/v1")

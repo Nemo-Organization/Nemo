@@ -192,3 +192,5 @@ class InvestigationRunResult:
     activity: list[InvestigationActivity]
     sources: dict[str, SourceRecord]
     citation_warnings: list[str]
+    validated_result: Any = None
+    global_quota_remaining: int | None = None

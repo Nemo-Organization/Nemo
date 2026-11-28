@@ -18,7 +18,7 @@ from datetime import timedelta
 from typing import Any, Literal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app import models
@@ -156,6 +156,16 @@ def admit_ai_run(
     return AdmittedRun(run=run, replayed=False)
 
 
+@dataclass(frozen=True, slots=True)
+class QuotaReservation:
+    reserved: bool
+    global_used: int
+    global_remaining: int
+
+    def __bool__(self) -> bool:
+        return self.reserved
+
+
 def reserve_model_request(
     session: Session,
     *,
@@ -166,8 +176,12 @@ def reserve_model_request(
     provider: str,
     model: str,
     global_daily_limit: int,
-) -> bool:
+    statement_timeout_ms: int | None = None,
+) -> QuotaReservation:
     """Reserve one deployment-wide provider request slot before outbound dispatch."""
+    if statement_timeout_ms is not None:
+        capped_ms = max(1, min(5_000, int(statement_timeout_ms)))
+        session.execute(text(f"SET LOCAL lock_timeout = {capped_ms}"))
     lock_global_ai_quota(session)
     now = database_clock(session)
     global_count = session.execute(
@@ -180,8 +194,10 @@ def reserve_model_request(
     ).scalar_one()
     if global_count >= global_daily_limit:
         session.rollback()
-        return False
+        return QuotaReservation(reserved=False, global_used=global_count, global_remaining=0)
 
+    next_used = global_count + 1
+    global_remaining = max(0, global_daily_limit - next_used)
     append_audit(
         session,
         principal,
@@ -193,7 +209,8 @@ def reserve_model_request(
             "kind": kind,
             "provider": provider,
             "model": model,
+            "global_remaining": global_remaining,
         },
     )
     session.commit()
-    return True
+    return QuotaReservation(reserved=True, global_used=next_used, global_remaining=global_remaining)

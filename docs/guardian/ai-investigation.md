@@ -56,7 +56,7 @@ Tool responses are schema-checked, carry server-issued source IDs, and contain n
 | Control | Core default |
 | --- | --- |
 | Shared investigation deadline | 20 seconds, including model requests, tool work and any retry |
-| Model requests | At most 3 per logical run, including retry/final formatting |
+| Model requests | At most 3 for Customer (`AI_MAX_MODEL_REQUESTS`) and at most 5 for Ops (`AI_OPS_MAX_MODEL_REQUESTS`), reserving at least 1 final no-tool turn and sharing the same deadline/retry/repair budget |
 | Tool executions | At most 4 per logical run, counted individually even if proposed in parallel |
 | Provider transient retries | At most 1, only within the same remaining deadline and request budget |
 | Related reports | At most 20 including the root, fewer when context limits require |
@@ -68,7 +68,7 @@ Tool responses are schema-checked, carry server-issued source IDs, and contain n
 | Logical runs per sandbox/hour | 20 customer analyses and 5 operator investigations |
 | Deployment-wide provider requests/day | 300 initially, including retries and every request in a tool loop |
 
-Proposed new settings are `AI_MAX_MODEL_REQUESTS=3`, `AI_MAX_TOOL_CALLS=4`, `AI_MAX_OUTPUT_TOKENS=1600`. They are not implemented in the current Settings class. Existing GROUP_SANDBOX_HOURLY_LIMIT is retained for compatibility and now budgets the operator investigation endpoint, including its related-report work.
+Settings expose `AI_MAX_MODEL_REQUESTS=3`, `AI_OPS_MAX_MODEL_REQUESTS=5`, `AI_MAX_TOOL_CALLS=4`, `AI_MAX_OUTPUT_TOKENS=1600`, optional role-specific model overrides `AI_CUSTOMER_MODEL` / `AI_OPS_MODEL` (defaulting to `AI_MODEL` without automatic cross-model fallback), and `DB_CONNECT_TIMEOUT=10`. The runner enforces a no-tool finalization phase on the reserved final request, after tool exhaustion, after Customer `get_customer_context` retrieval, and during bounded schema/citation repair (flattening prior tool receipts into non-system `<tool_receipt>` blocks and omitting `toolConfig` for Bedrock compatibility). Citation matching applies Unicode NFC and whitespace normalization only (preserving raw source text for audit and keeping exact-reference and typed-fact checks strict); bounded single-shot citation repair preserves any already-validated pre-repair candidate on repair failure or degradation and never overrides legitimate `UNCERTAIN` outcomes. Existing `GROUP_SANDBOX_HOURLY_LIMIT` budgets the operator investigation endpoint, including its related-report work.
 
 Persist PENDING and canonical input digest in a short transaction. Release the transaction before model/object-store network calls. Tool queries use short-lived scoped DB sessions, query timeouts and no money/account locks. Provider requests, tool receipts and outcomes are finalized in short transactions; do not hold one transaction across the agent loop.
 

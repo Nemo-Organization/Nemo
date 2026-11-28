@@ -384,10 +384,23 @@ def create_analysis(
         session_factory=session_factory,
         global_daily_limit=settings.ai_daily_global_limit,
     )
-    result = runner.run_customer(context)
+    result = runner.run_customer(context, official_facts=official_facts)
 
     if result.status == "SUCCEEDED" and result.parsed_output is not None:
-        validated = validate_customer_output(result.parsed_output, official_facts, context)
+        validated = (
+            result.validated_result
+            if result.validated_result is not None
+            else validate_customer_output(result.parsed_output, official_facts, context)
+        )
+        exec_payload: dict[str, Any] = {
+            "model_requests": result.model_requests,
+            "tool_calls": result.tool_calls,
+            "input_tokens": result.input_tokens,
+            "output_tokens": result.output_tokens,
+            "validated_supports": validated.validated_supports,
+        }
+        if result.global_quota_remaining is not None:
+            exec_payload["global_quota_remaining"] = result.global_quota_remaining
         envelope: dict[str, Any] = {
             "output_version": OUTPUT_VERSION,
             "public_result": {
@@ -396,13 +409,7 @@ def create_analysis(
                 "official_facts": official_facts.model_dump(mode="json"),
             },
             "dossier": validated.dossier.model_dump(mode="json"),
-            "_execution": {
-                "model_requests": result.model_requests,
-                "tool_calls": result.tool_calls,
-                "input_tokens": result.input_tokens,
-                "output_tokens": result.output_tokens,
-                "validated_supports": validated.validated_supports,
-            },
+            "_execution": exec_payload,
         }
         final_status = "SUCCEEDED"
         final_error = None
@@ -413,6 +420,15 @@ def create_analysis(
             else "Analysis could not complete; official facts remain valid."
         )
         partial = build_partial_dossier(context, limitation=limitation)
+        exec_payload = {
+            "model_requests": result.model_requests,
+            "tool_calls": result.tool_calls,
+            "input_tokens": result.input_tokens,
+            "output_tokens": result.output_tokens,
+            "error_code": result.error_code,
+        }
+        if result.global_quota_remaining is not None:
+            exec_payload["global_quota_remaining"] = result.global_quota_remaining
         envelope = {
             "output_version": OUTPUT_VERSION,
             "public_result": {
@@ -421,13 +437,7 @@ def create_analysis(
                 "official_facts": official_facts.model_dump(mode="json"),
             },
             "dossier": partial.model_dump(mode="json"),
-            "_execution": {
-                "model_requests": result.model_requests,
-                "tool_calls": result.tool_calls,
-                "input_tokens": result.input_tokens,
-                "output_tokens": result.output_tokens,
-                "error_code": result.error_code,
-            },
+            "_execution": exec_payload,
         }
         final_status = result.status
         final_error = result.error_code

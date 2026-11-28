@@ -4,7 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Path, Query
 
 from app.api.pagination import PageParams
-from app.api.schemas import ReviewHold, Transfer, TransferList
+from app.api.schemas import OpsHoldDetail, ReviewHold, Transfer, TransferList
 from app.auth.dependencies import (
     CSRF_OPENAPI,
     ORIGIN_NOTE,
@@ -29,6 +29,20 @@ TransferId = Annotated[UUID, Path(alias="id")]
 )
 def list_holds(principal: OperatorReader, page: Pagination, session: DbSession) -> TransferList:
     return holds.list_holds(session, principal, page)
+
+
+@router.get(
+    "/ops/holds/{id}",
+    operation_id="getOpsHold",
+    response_model=OpsHoldDetail,
+    description="OPERATOR only. Same-sandbox transfer detail for hold review, after expiry "
+    "reconciliation, including sender actor, linked analysis if any, and recipient restriction "
+    "history. Another sandbox's or an unknown transfer is 404.",
+)
+def get_hold(
+    principal: OperatorReader, transfer_id: TransferId, session: DbSession
+) -> OpsHoldDetail:
+    return holds.get_hold(session, principal, transfer_id)
 
 
 @router.post(

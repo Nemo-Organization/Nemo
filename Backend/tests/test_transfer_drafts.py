@@ -56,6 +56,9 @@ TRANSFER_FIELDS = {
     "assessment",
     "review_reason",
     "replayed",
+    "customer_name",
+    "held_at",
+    "reviewed_by_name",
 }
 OPENAPI = yaml.safe_load(
     (Path(__file__).resolve().parents[2] / "docs/guardian/openapi.yaml").read_text(encoding="utf-8")

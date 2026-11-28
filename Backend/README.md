@@ -10,13 +10,13 @@ FastAPI foundation for Nemo's Guardian anti-fraud application. Python 3.12, Pyda
 - `create_app(settings)` supports isolated test instances and lifespan-managed database engines.
 - Request-scoped sessions close and roll back uncommitted work. Top-level services own commits; helpers only flush.
 - Schema (backend Task 1): SQLAlchemy models for the 19 tables in `app/models.py` and Alembic revision `0001_guardian`, a frozen copy of `docs/guardian/schema.sql`.
-- Contract DTOs (Task 2): `app/api/schemas.py` mirrors every JSON schema in OpenAPI v1.3; a test fails when they drift apart.
+- Contract DTOs (Task 2): `app/api/schemas.py` mirrors every JSON schema in OpenAPI v1.4; a test fails when they drift apart.
 - Demo sessions (Task 3): `POST /api/v1/demo/sessions` (createDemo), `POST /api/v1/demo/actors/select` (selectActor) and `GET /api/v1/me` (getMe). See [Demo sessions](#demo-sessions).
 - Customer reference lists (Task 4): `GET /api/v1/recipients` (listRecipients) and `GET /api/v1/orders` (listOrders), paginated with `limit` (1-100, default 20) and `offset` (>= 0).
 - Transfers and risk (Tasks 5-7): createTransfer, getTransfer, listTransfers, assessTransfer, confirmTransfer and cancelTransfer. See [Transfers and holds](#transfers-and-holds).
-- Hold review and refunds (Task 8): listHolds and reviewHold for operators, and settleDemoRefund for the demo controller.
+- Hold review and refunds (Task 8): listHolds, getOpsHold (`GET /api/v1/ops/holds/{id}`) and reviewHold for operators, and settleDemoRefund for the demo controller.
 
-These are 15 of the 32 contract operations, including health. Not implemented yet: evidence upload and AI analysis/investigation, customer and operator reports, exact trace, recipient restrictions, notices and the audit list (backend Tasks 9-13). Product requirements, the 19-table schema and full API contract live in [the delivery pack](../docs/guardian/README.md).
+These are 16 of the 35 contract operations, including health. Not implemented yet: evidence upload and AI analysis/investigation, customer and operator reports, exact trace, recipient restrictions, notices and the audit list (backend Tasks 9-13). Product requirements, the 19-table schema and full API contract live in [the delivery pack](../docs/guardian/README.md).
 
 ## Start on Windows, macOS or Linux
 
@@ -316,6 +316,6 @@ Inside the backend container, `guardian-postgres:5432` reaches the database cont
 
 ## AI and evidence status
 
-The approved [AI investigation design](../docs/guardian/ai-investigation.md) adds bounded read-only function calling and optional dossier responses to the planned Analysis/Investigation APIs. [Guardian API contract v1.3 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) is the full contract with 32 operations. Version 1.2 added optional additional_actions and finding signals, and 1.3 added optional claimed_transfer_direction; earlier versions are in [the archive](../docs/guardian/archive/README.md). The DTOs already include these fields, but no AI provider/tool adapter, evidence storage or analysis route is implemented yet.
+The approved [AI investigation design](../docs/guardian/ai-investigation.md) adds bounded read-only function calling and optional dossier responses to the planned Analysis/Investigation APIs. [Guardian API contract v1.4 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) is the full contract with 35 operations across 30 paths. Version 1.2 added optional additional_actions and finding signals, 1.3 added optional claimed_transfer_direction, and 1.4 added `getOpsHold`, `listAnalyses`, `markNoticeRead`, restriction recipient filtering and read-only display projections; earlier versions are in [the archive](../docs/guardian/archive/README.md). The DTOs already include these fields, but no AI provider/tool adapter, evidence storage or analysis route is implemented yet.
 
 Neon Object Storage through an S3 adapter is the evidence-storage target. Endpoint/region/scoped storage credentials and bounded-runner settings are documented in the [cloud runbook](../docs/guardian/cloud-deployment.md); they are future settings until implemented. An existing .env or successful health request does not prove DB/storage/model connectivity. Do not add secrets to shared docs or assume that changing AI_MODEL enables an absent adapter.

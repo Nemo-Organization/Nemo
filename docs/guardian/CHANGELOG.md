@@ -1,5 +1,27 @@
 # Guardian specification changes
 
+## 28 November 2026 — API contract 1.4, Frontend integration alignment
+
+Scope: additive API contract update aligned with `docs/guardian/frontend-api-gaps.md`, without modifying the 19-table / 161-column PostgreSQL schema or relaxing any authorization, money, or AI safety invariant.
+
+- Added three additive operations (35 operations across 30 paths):
+  - `GET /api/v1/ops/holds/{id}` (`getOpsHold`, returns `OpsHoldDetail`) so operators can load hold detail, sender identity, linked analysis and recipient restriction history directly.
+  - `GET /api/v1/analyses` (`listAnalyses`, returns `AnalysisList`) so customers can restore analysis history across page reloads without re-invoking the AI provider.
+  - `POST /api/v1/notifications/{id}/read` (`markNoticeRead`, returns `Notice`) backed by the existing `notifications.read_at` column.
+- Added optional `?recipient_account_id={uuid}` query filter to `GET /api/v1/ops/recipient-restrictions`.
+- Added optional additive response projections backed by existing database tables/columns:
+  - `Transfer`: `customer_name`, `held_at`, `reviewed_by_name`.
+  - `OfficialFacts`: `order_reference`, `order_amount_vnd`.
+  - `Analysis`: `created_at`.
+  - `Report`: `recipient`, `reporter`.
+  - `RelatedReport`: `summary`, `status`.
+  - `Investigation`: `ran_at` (raw `model_calls`/`tool_calls` execution metadata remains excluded per `ai-investigation.md`).
+  - `AccessEvent`: `partner_name`, `before_report`.
+  - `ReportDetail`: `reporter`, `recipient`, `linked_transfer`, `linked_order_reference`, `active_restriction`, `restriction_history`, `latest_investigation`.
+  - `Restriction`: `created_by_name`, `revoked_at`, `revoked_by`, `revoked_by_name`.
+  - `NoticePreview`: `batch_label`, `suggested_title`, `suggested_body`, `already_published`, `recipient_orders` (`NoticeRecipientOrder`).
+- Archived OpenAPI 1.3.0 byte-for-byte in [archive/openapi-1.3.0.yaml](archive/openapi-1.3.0.yaml).
+
 ## 26 November 2026 — API contract 1.3, claimed transfer direction
 
 Scope: documentation and executable API specification only.

@@ -1,8 +1,24 @@
-# Frontend ↔ OpenAPI v1.3.0 Mapping & Backend Gap Report
+# Frontend ↔ OpenAPI v1.4.0 Mapping & Backend Gap Report
 
-Tài liệu đối chiếu toàn bộ màn hình hiện có trong `Frontend/` với [openapi.yaml](./openapi.yaml) (`v1.3.0`, base path `/api/v1`).
+Tài liệu đối chiếu toàn bộ màn hình hiện có trong `Frontend/` với [openapi.yaml](./openapi.yaml) (đã nâng cấp lên **`v1.4.0`** ngày 28/11/2026 để đáp ứng các gap hợp lệ từ FE mà không thay đổi 19 bảng / 161 cột của `schema.sql`).
 
-> **Trạng thái hiện tại của Frontend:** Toàn bộ UI vẫn chạy bằng **mock data**. Các tầng API client (Axios + TanStack Query), DTO types và hooks đã được viết sẵn kèm `TODO` để sẵn sàng nối khi Backend hoàn thiện các trường/endpoint bên dưới.
+> **Trạng thái Contract v1.4.0 (28/11/2026):**
+> - **Đã bổ sung vào OpenAPI v1.4.0 & đã chạy sẵn ở Backend (Tasks 1–8):**
+>   - Endpoint mới `GET /api/v1/ops/holds/{id}` (`getOpsHold` → `OpsHoldDetail`, gồm `transfer`, `customer`, `linked_analysis`, `active_restriction`, `restriction_history`).
+>   - `Transfer` bổ sung `customer_name`, `held_at`, `reviewed_by_name` (có sẵn trên `GET /ops/holds`, `GET /ops/holds/{id}`, `POST /ops/transfers/{id}/review` và các route transfer).
+> - **Đã bổ sung vào OpenAPI v1.4.0 & Pydantic DTOs (sẽ lên route theo Tasks 9–13):**
+>   - **Task 9:** `GET /api/v1/analyses` (`listAnalyses` → `AnalysisList`), `Analysis.created_at`, `OfficialFacts.order_reference`, `OfficialFacts.order_amount_vnd`.
+>   - **Task 10:** `Report.recipient`, `Report.reporter`; `ReportDetail` bổ sung `reporter`, `recipient`, `linked_transfer`, `linked_order_reference`, `active_restriction`, `restriction_history`, `latest_investigation`.
+>   - **Task 11:** Filter `?recipient_account_id={uuid}` trên `GET /api/v1/ops/recipient-restrictions`; `Restriction` bổ sung `created_by_name`, `revoked_at`, `revoked_by`, `revoked_by_name`.
+>   - **Task 12:** `Investigation.ran_at`, `RelatedReport.summary`, `RelatedReport.status`, `AccessEvent.partner_name`, `AccessEvent.before_report`, và `ReportDetail.latest_investigation` (khôi phục khi reload trang).
+>   - **Task 13:** `POST /api/v1/notifications/{id}/read` (`markNoticeRead` → `Notice`), `NoticePreview` bổ sung `batch_label`, `suggested_title`, `suggested_body`, `already_published`, `recipient_orders`.
+> - **Không đưa vào Backend (FE xử lý theo rule Guardian để giữ nguyên schema 161 cột & nguyên tắc an toàn):**
+>   - Không cho tạo restriction với `evidence_report_ids: []` từ màn Hold (bắt buộc ≥ 1 report `RESOLVED`; màn Hold chỉ xem/revoke restriction).
+>   - Không trả `model_calls` / `tool_calls` trong `Investigation` (spec cấm lộ raw execution metadata; FE dùng `dossier.activity.length` để hiển thị số bước tool đã hoàn tất).
+>   - Không thêm `active_restriction_action` trên `GET /recipients` (tín hiệu rủi ro luôn lấy từ `assess`/`confirm`).
+>   - Không thêm các cột chưa có trong `schema.sql`: `Report.category`, `Report.priority`, `Notice.kind` (mặc định toàn bộ `/notifications` là cảnh báo phòng ngừa `RISK`), `Refund.updated_at` (khi `settled_at == null` dùng `order.fee_verified_at` hoặc nhãn "Đã duyệt — chờ giải ngân"), `evidence_file_name` (dùng `evidence_available` + `analysis.created_at`).
+>
+> **Trạng thái hiện tại của Frontend:** Toàn bộ UI vẫn chạy bằng **mock data**. Các tầng API client (Axios + TanStack Query), DTO types và hooks đã được viết sẵn kèm `TODO` để sẵn sàng nối khi Backend hoàn thiện Tasks 9–13.
 
 ---
 

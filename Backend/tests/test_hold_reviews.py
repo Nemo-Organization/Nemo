@@ -36,7 +36,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Connection, Engine, func, insert, update
 
 from app import models
-from app.api.schemas import RiskAssessment, Transfer, TransferList
+from app.api.schemas import OpsHoldDetail, RiskAssessment, Transfer, TransferList
 from app.transfers.locking import recipient_policy_key
 from tests.conftest import API
 from tests.money_support import (
@@ -857,6 +857,72 @@ def test_review_waits_for_recipient_policy_lock(bounded_app: FastAPI, pg_engine:
         browser_.client.close()
 
 
+def test_get_hold_detail_returns_transfer_customer_and_restrictions(browser, pg_engine: Engine):
+    linh = open_sandbox(browser())
+    ops = operator_in(browser(), linh)
+    held = linh.held("RISK_RECIPIENT", 20_000)
+    restriction = restriction_of(held)
+
+    response = ops.client.get(f"{HOLDS}/{held['id']}")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    OpsHoldDetail.model_validate(body)
+    assert body["transfer"] == held
+    assert body["transfer"]["customer_name"] == "Linh"
+    assert body["transfer"]["held_at"] is not None
+    assert body["transfer"]["reviewed_by_name"] is None
+    assert body["customer"] == {
+        "id": linh.actor_id("Linh"),
+        "role": "CUSTOMER",
+        "display_name": "Linh",
+    }
+    assert body["linked_analysis"] is None
+    assert body["active_restriction"] is not None
+    assert body["active_restriction"]["id"] == restriction
+    assert body["active_restriction"]["status"] == "ACTIVE"
+    assert body["active_restriction"]["created_by_name"] == "Ops"
+    assert len(body["active_restriction"]["evidence_report_ids"]) >= 1
+    assert [r["id"] for r in body["restriction_history"]] == [restriction]
+
+    # After operator approval, reviewed_by_name is populated on both Transfer and OpsHoldDetail.
+    ready = approved(ops, held["id"])
+    assert ready["reviewed_by_name"] == "Ops"
+    after_approve = ops.client.get(f"{HOLDS}/{held['id']}").json()
+    assert after_approve["transfer"] == ready
+    assert after_approve["transfer"]["reviewed_by_name"] == "Ops"
+
+    # Revoked restriction history surfaces revocation metadata and clears active_restriction.
+    revoke_restriction(pg_engine, linh, restriction)
+    after_revoke = ops.client.get(f"{HOLDS}/{held['id']}").json()
+    assert after_revoke["active_restriction"] is None
+    assert after_revoke["restriction_history"][0]["status"] == "REVOKED"
+    assert after_revoke["restriction_history"][0]["revoked_by"] == linh.actor_id("Ops")
+    assert after_revoke["restriction_history"][0]["revoked_by_name"] == "Ops"
+    assert after_revoke["restriction_history"][0]["revoked_at"] is not None
+
+    # Expiry is reconciled on read.
+    pass_deadline(pg_engine, held["id"])
+    expired = ops.client.get(f"{HOLDS}/{held['id']}")
+    assert expired.status_code == 200, expired.text
+    assert expired.json()["transfer"]["status"] == "EXPIRED"
+    assert expired.json()["transfer"]["reserved_amount_vnd"] == 0
+    assert money(linh.wallet()) == (10_000_000, 0, 10_000_000)
+
+    # Role, auth and sandbox scoping are enforced.
+    other = open_sandbox(browser())
+    other_ops = operator_in(browser(), other)
+    for client, path, status, code in (
+        (linh.client, f"{HOLDS}/{held['id']}", 403, "FORBIDDEN"),
+        (browser(), f"{HOLDS}/{held['id']}", 401, "SESSION_EXPIRED"),
+        (with_controller(browser(), linh), f"{HOLDS}/{held['id']}", 401, "SESSION_EXPIRED"),
+        (other_ops.client, f"{HOLDS}/{held['id']}", 404, "NOT_FOUND"),
+        (ops.client, f"{HOLDS}/{uuid.uuid4()}", 404, "NOT_FOUND"),
+        (ops.client, f"{HOLDS}/not-a-uuid", 422, "VALIDATION_ERROR"),
+    ):
+        denied = client.get(path)
+        assert (denied.status_code, error_code(denied)) == (status, code)
+
+
 def test_task8_hold_operations_match_contract(guardian_app):
     generated = TestClient(guardian_app).get("/openapi.json").json()["paths"]
 
@@ -869,6 +935,7 @@ def test_task8_hold_operations_match_contract(guardian_app):
 
     for path, method, operation_id, model in (
         ("/ops/holds", "get", "listHolds", "TransferList"),
+        ("/ops/holds/{id}", "get", "getOpsHold", "OpsHoldDetail"),
         ("/ops/transfers/{id}/review", "post", "reviewHold", "Transfer"),
     ):
         operation = generated[f"{API}{path}"][method]

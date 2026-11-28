@@ -1,22 +1,166 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Request
+from pydantic.json_schema import SkipJsonSchema
+from sqlalchemy.orm import Session
 
 from app.api.pagination import PageParams
-from app.api.schemas import ReviewHold, Transfer, TransferList
+from app.api.schemas import (
+    AuditEventList,
+    CreateRestriction,
+    InvestigateReport,
+    Investigation,
+    NoticePreview,
+    OpsHoldDetail,
+    PublishNotice,
+    PublishResult,
+    Report,
+    ReportDetail,
+    ReportList,
+    Restriction,
+    RestrictionList,
+    ReviewHold,
+    ReviewReport,
+    RevokeRestriction,
+    Trace,
+    Transfer,
+    TransferList,
+)
 from app.auth.dependencies import (
     CSRF_OPENAPI,
     ORIGIN_NOTE,
     DbSession,
     OperatorReader,
     OperatorWriter,
+    settings_of,
 )
-from app.operations import holds
+from app.investigation.grouping import investigate_report
+from app.operations import audit, holds, notices, reports, restrictions
 
 router = APIRouter(tags=["Operations"])
 Pagination = Annotated[PageParams, Query()]
 TransferId = Annotated[UUID, Path(alias="id")]
+ReportId = Annotated[UUID, Path(alias="id")]
+RestrictionId = Annotated[UUID, Path(alias="id")]
+
+
+@router.get(
+    "/ops/reports/{id}/notice-preview", operation_id="previewNotice", response_model=NoticePreview
+)
+def preview_notice(
+    principal: OperatorReader, report_id: ReportId, batch_id: UUID, session: DbSession
+) -> NoticePreview:
+    return notices.preview_notices(session, principal, report_id, batch_id)
+
+
+@router.post(
+    "/ops/reports/{id}/notices",
+    operation_id="publishNotices",
+    response_model=PublishResult,
+    openapi_extra=CSRF_OPENAPI,
+)
+def publish_notices(
+    principal: OperatorWriter, report_id: ReportId, body: PublishNotice, session: DbSession
+) -> PublishResult:
+    return notices.publish_notices(session, principal, report_id, body)
+
+
+@router.get("/ops/audit-events", operation_id="listAudit", response_model=AuditEventList)
+def list_audit(principal: OperatorReader, page: Pagination, session: DbSession) -> AuditEventList:
+    return audit.list_audit(session, principal, page)
+
+
+@router.get("/ops/reports/{id}/trace", operation_id="traceReport", response_model=Trace)
+def trace_report(principal: OperatorReader, report_id: ReportId, session: DbSession) -> Trace:
+    return reports.trace_report(session, principal, report_id)
+
+
+@router.post(
+    "/ops/reports/{id}/investigate",
+    operation_id="investigateReport",
+    response_model=Investigation,
+    openapi_extra=CSRF_OPENAPI,
+)
+def investigate(
+    principal: OperatorWriter,
+    report_id: ReportId,
+    body: InvestigateReport,
+    request: Request,
+    session: DbSession,
+) -> Investigation:
+    session.close()
+    engine = request.app.state.db_engine
+    return investigate_report(
+        lambda: Session(engine),
+        principal,
+        report_id,
+        body.client_request_id,
+        settings=settings_of(request),
+        reasoning_model=request.app.state.reasoning_model,
+    )
+
+
+@router.get(
+    "/ops/recipient-restrictions", operation_id="listRestrictions", response_model=RestrictionList
+)
+def list_restrictions(
+    principal: OperatorReader,
+    page: Pagination,
+    session: DbSession,
+    recipient_account_id: UUID | SkipJsonSchema[None] = None,
+) -> RestrictionList:
+    return restrictions.list_restrictions(session, principal, page, recipient_account_id)
+
+
+@router.post(
+    "/ops/recipient-restrictions",
+    operation_id="createRestriction",
+    status_code=201,
+    response_model=Restriction,
+    openapi_extra=CSRF_OPENAPI,
+)
+def create_restriction(
+    principal: OperatorWriter, body: CreateRestriction, session: DbSession
+) -> Restriction:
+    return restrictions.create_restriction(session, principal, body)
+
+
+@router.post(
+    "/ops/recipient-restrictions/{id}/revoke",
+    operation_id="revokeRestriction",
+    response_model=Restriction,
+    openapi_extra=CSRF_OPENAPI,
+)
+def revoke_restriction(
+    principal: OperatorWriter,
+    restriction_id: RestrictionId,
+    body: RevokeRestriction,
+    session: DbSession,
+) -> Restriction:
+    return restrictions.revoke_restriction(session, principal, restriction_id, body.reason)
+
+
+@router.get("/ops/reports", operation_id="listOpsReports", response_model=ReportList)
+def list_reports(principal: OperatorReader, page: Pagination, session: DbSession) -> ReportList:
+    return reports.list_reports(session, principal, page)
+
+
+@router.get("/ops/reports/{id}", operation_id="getOpsReport", response_model=ReportDetail)
+def get_report(principal: OperatorReader, report_id: ReportId, session: DbSession) -> ReportDetail:
+    return reports.get_report_detail(session, principal, report_id)
+
+
+@router.patch(
+    "/ops/reports/{id}",
+    operation_id="reviewReport",
+    response_model=Report,
+    openapi_extra=CSRF_OPENAPI,
+)
+def review_report(
+    principal: OperatorWriter, report_id: ReportId, body: ReviewReport, session: DbSession
+) -> Report:
+    return reports.review_report(session, principal, report_id, body)
 
 
 @router.get(
@@ -29,6 +173,20 @@ TransferId = Annotated[UUID, Path(alias="id")]
 )
 def list_holds(principal: OperatorReader, page: Pagination, session: DbSession) -> TransferList:
     return holds.list_holds(session, principal, page)
+
+
+@router.get(
+    "/ops/holds/{id}",
+    operation_id="getOpsHold",
+    response_model=OpsHoldDetail,
+    description="OPERATOR only. Same-sandbox transfer detail for hold review, after expiry "
+    "reconciliation, including sender actor, linked analysis if any, and recipient restriction "
+    "history. Another sandbox's or an unknown transfer is 404.",
+)
+def get_hold(
+    principal: OperatorReader, transfer_id: TransferId, session: DbSession
+) -> OpsHoldDetail:
+    return holds.get_hold(session, principal, transfer_id)
 
 
 @router.post(

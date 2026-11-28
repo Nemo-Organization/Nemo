@@ -6,6 +6,7 @@ fields present as null. Optional, non-nullable fields are omitted rather than se
 """
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -19,6 +20,7 @@ from pydantic import (
     Field,
     StrictInt,
     TypeAdapter,
+    field_validator,
     model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
@@ -30,6 +32,12 @@ MAX_TRANSFER_VND = 1_000_000_000
 
 class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def normalize_timestamps(cls, value: Any) -> Any:
+        """All contract timestamps, including nested source receipts, use UTC on the wire."""
+        return value.astimezone(UTC) if isinstance(value, datetime) else value
 
 
 def _unique[ItemT](values: list[ItemT]) -> list[ItemT]:
@@ -89,6 +97,7 @@ ClaimedTransferDirection = Literal["INCOMING", "OUTGOING", "UNKNOWN"]
 RunStatus = Literal["PENDING", "SUCCEEDED", "FAILED", "TIMED_OUT"]
 QuoteSource = Literal["IMAGE_TRANSCRIPTION", "CUSTOMER_TEXT", "REPORT"]
 RestrictionAction = Literal["WARN", "HOLD"]
+ReportStatus = Literal["RECEIVED", "IN_REVIEW", "RESOLVED", "DISMISSED"]
 
 
 class InvestigationSignal(StrEnum):
@@ -198,6 +207,9 @@ class Transfer(ContractModel):
     assessment: RiskAssessment | None
     review_reason: str | None
     replayed: bool
+    customer_name: str | None = None
+    held_at: AwareDatetime | None = None
+    reviewed_by_name: str | None = None
 
 
 # Evidence analysis and investigation
@@ -233,6 +245,8 @@ class OfficialFacts(ContractModel):
     refund_status: Literal["APPROVED", "SETTLED", "UNKNOWN"]
     return_fee_vnd: NonNegativeInt | None
     fee_source: str | None
+    order_reference: str | None = None
+    order_amount_vnd: NonNegativeInt | None = None
 
 
 class InvestigationSource(ContractModel):
@@ -296,6 +310,7 @@ class Analysis(ContractModel):
     error_code: str | None
     replayed: bool
     dossier: InvestigationDossier | None = None
+    created_at: AwareDatetime | None = None
 
 
 class Report(ContractModel):
@@ -304,15 +319,19 @@ class Report(ContractModel):
     transfer_id: UUID | None
     analysis_id: UUID | None
     narrative: str
-    status: Literal["RECEIVED", "IN_REVIEW", "RESOLVED", "DISMISSED"]
+    status: ReportStatus
     created_at: AwareDatetime
     resolution_reason: str | None
+    recipient: Recipient | None = None
+    reporter: Actor | None = None
 
 
 class RelatedReport(ContractModel):
     report_id: UUID
     rationale: str
     quotes: list[Quote]
+    summary: str | None = None
+    status: ReportStatus | None = None
 
 
 class Investigation(ContractModel):
@@ -322,6 +341,7 @@ class Investigation(ContractModel):
     missing_information: list[str]
     citation_warnings: list[str]
     dossier: InvestigationDossier | None = None
+    ran_at: AwareDatetime | None = None
 
 
 # Tracing, decisions, notices and audit
@@ -343,6 +363,8 @@ class AccessEvent(ContractModel):
     partner_id: UUID
     action: Literal["READ", "EXPORT"]
     occurred_at: AwareDatetime
+    partner_name: str | None = None
+    before_report: bool | None = None
 
 
 class Trace(ContractModel):
@@ -351,12 +373,6 @@ class Trace(ContractModel):
     access_events: list[AccessEvent]
     candidate_customer_count: NonNegativeInt
     limitations: list[str]
-
-
-class ReportDetail(ContractModel):
-    report: Report
-    analysis: Analysis | None
-    trace: Trace
 
 
 class Restriction(ContractModel):
@@ -370,6 +386,31 @@ class Restriction(ContractModel):
     expires_at: AwareDatetime
     created_by: UUID
     revocation_reason: str | None
+    created_by_name: str | None = None
+    revoked_at: AwareDatetime | None = None
+    revoked_by: UUID | None = None
+    revoked_by_name: str | None = None
+
+
+class ReportDetail(ContractModel):
+    report: Report
+    analysis: Analysis | None
+    trace: Trace
+    reporter: Actor | None = None
+    recipient: Recipient | None = None
+    linked_transfer: Transfer | None = None
+    linked_order_reference: str | None = None
+    active_restriction: Restriction | None = None
+    restriction_history: list[Restriction] = Field(default_factory=list)
+    latest_investigation: Investigation | None = None
+
+
+class OpsHoldDetail(ContractModel):
+    transfer: Transfer
+    customer: Actor
+    linked_analysis: Analysis | None
+    active_restriction: Restriction | None
+    restriction_history: list[Restriction]
 
 
 class Notice(ContractModel):
@@ -380,11 +421,21 @@ class Notice(ContractModel):
     read_at: AwareDatetime | None
 
 
+class NoticeRecipientOrder(ContractModel):
+    actor_id: UUID
+    order_reference: str
+
+
 class NoticePreview(ContractModel):
     batch_id: UUID
     source_report_id: UUID
     recipients: list[Actor]
     count: NonNegativeInt
+    batch_label: str | None = None
+    suggested_title: str | None = None
+    suggested_body: str | None = None
+    already_published: bool | None = None
+    recipient_orders: list[NoticeRecipientOrder] = Field(default_factory=list)
 
 
 class PublishResult(ContractModel):
@@ -435,6 +486,10 @@ class TransferList(Page[Transfer]):
     pass
 
 
+class AnalysisList(Page[Analysis]):
+    pass
+
+
 class ReportList(Page[Report]):
     pass
 
@@ -471,6 +526,18 @@ class CreateTransfer(ContractModel):
 
 class ConfirmTransfer(ContractModel):
     acknowledged_assessment_id: OptionalId = None
+
+
+class CreateAnalysis(ContractModel):
+    """Multipart documentation shape; Form/File parsing and image checks run in the route."""
+
+    client_request_id: UUID
+    transfer_id: OptionalId = None
+    order_id: OptionalId = None
+    text: Annotated[str, Field(max_length=12000)] | SkipJsonSchema[None] = None
+    image: Annotated[str, Field(json_schema_extra={"format": "binary"})] | SkipJsonSchema[None] = (
+        None
+    )
 
 
 class CreateReport(ContractModel):
@@ -535,14 +602,17 @@ _MODELS: tuple[type[BaseModel], ...] = (
     AccessEvent,
     Trace,
     ReportDetail,
+    OpsHoldDetail,
     Restriction,
     Notice,
+    NoticeRecipientOrder,
     NoticePreview,
     PublishResult,
     AuditEvent,
     RecipientList,
     OrderList,
     TransferList,
+    AnalysisList,
     ReportList,
     RestrictionList,
     NoticeList,
@@ -551,6 +621,7 @@ _MODELS: tuple[type[BaseModel], ...] = (
     SelectActor,
     CreateTransfer,
     ConfirmTransfer,
+    CreateAnalysis,
     CreateReport,
     ReviewReport,
     InvestigateReport,

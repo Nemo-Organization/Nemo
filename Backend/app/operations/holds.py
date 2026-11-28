@@ -31,7 +31,8 @@ Rulings where the docs are silent:
   reason, from_status and restriction IDs (cleared and currently active) or released amount.
 """
 
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -39,14 +40,26 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.api.pagination import PageParams
-from app.api.schemas import ReviewHold, Transfer, TransferList
+from app.api.schemas import (
+    Actor,
+    OpsHoldDetail,
+    Restriction,
+    ReviewHold,
+    Transfer,
+    TransferList,
+)
 from app.auth.principal import Principal
 from app.errors import ApplicationError
+from app.investigation.service import latest_transfer_analysis
 from app.operations.audit import append_audit
 from app.risk.facts import RiskFacts, collect_facts
 from app.risk.service import state_conflict
 from app.transfers import serialization
-from app.transfers.expiry import expire_due_transfers, lock_sender_transfers
+from app.transfers.expiry import (
+    expire_due_transfers,
+    lock_sender_transfers,
+    reconcile_actor_accounts,
+)
 from app.transfers.locking import database_clock, lock_accounts, lock_recipient_policy
 from app.transfers.ownership import not_found
 
@@ -77,6 +90,131 @@ def list_holds(session: Session, principal: Principal, page: PageParams) -> Tran
         total=total,
         limit=page.limit,
         offset=page.offset,
+    )
+
+
+def _utc(value: datetime) -> datetime:
+    return value.astimezone(UTC)
+
+
+def project_restrictions(
+    session: Session,
+    sandbox_id: UUID,
+    rows: Sequence[models.RecipientRestriction],
+    now: datetime,
+) -> list[Restriction]:
+    """Batch-project restriction rows with one shared `now` (2 IN queries total, no N+1)."""
+    if not rows:
+        return []
+    ids = [row.id for row in rows]
+    evidence_by_restriction: dict[UUID, list[UUID]] = {rid: [] for rid in ids}
+    for restriction_id, report_id in session.execute(
+        select(models.RestrictionReport.restriction_id, models.RestrictionReport.report_id)
+        .where(
+            models.RestrictionReport.sandbox_id == sandbox_id,
+            models.RestrictionReport.restriction_id.in_(ids),
+        )
+        .order_by(models.RestrictionReport.report_id)
+    ).all():
+        evidence_by_restriction[restriction_id].append(report_id)
+    actor_ids = {row.created_by for row in rows} | {
+        row.revoked_by for row in rows if row.revoked_by is not None
+    }
+    actor_names = {
+        actor.id: actor.display_name
+        for actor in session.scalars(
+            select(models.Actor).where(
+                models.Actor.sandbox_id == sandbox_id,
+                models.Actor.id.in_(actor_ids),
+            )
+        )
+    }
+    projected: list[Restriction] = []
+    for row in rows:
+        effective_status = (
+            "EXPIRED" if row.status == "ACTIVE" and row.expires_at <= now else row.status
+        )
+        projected.append(
+            Restriction(
+                id=row.id,
+                recipient_account_id=row.recipient_account_id,
+                action=row.action,
+                status=effective_status,
+                reason=row.reason,
+                evidence_report_ids=evidence_by_restriction[row.id],
+                created_at=_utc(row.created_at),
+                expires_at=_utc(row.expires_at),
+                created_by=row.created_by,
+                revocation_reason=row.revocation_reason,
+                created_by_name=actor_names.get(row.created_by),
+                revoked_at=None if row.revoked_at is None else _utc(row.revoked_at),
+                revoked_by=row.revoked_by,
+                revoked_by_name=(
+                    None if row.revoked_by is None else actor_names.get(row.revoked_by)
+                ),
+            )
+        )
+    return projected
+
+
+def _recipient_restrictions(
+    session: Session, sandbox_id: UUID, recipient_account_id: UUID, now: datetime
+) -> tuple[Restriction | None, list[Restriction]]:
+    """Read-only restriction history for one recipient, computing effective EXPIRED status."""
+    rows = session.scalars(
+        select(models.RecipientRestriction)
+        .where(
+            models.RecipientRestriction.sandbox_id == sandbox_id,
+            models.RecipientRestriction.recipient_account_id == recipient_account_id,
+        )
+        .order_by(
+            models.RecipientRestriction.created_at.desc(),
+            models.RecipientRestriction.id.desc(),
+        )
+    ).all()
+    history = project_restrictions(session, sandbox_id, rows, now)
+    active = next((item for item in history if item.status == "ACTIVE"), None)
+    return active, history
+
+
+def get_hold(session: Session, principal: Principal, transfer_id: UUID) -> OpsHoldDetail:
+    """Operator detail view for one same-sandbox transfer, after expiry reconciliation."""
+    transfer = _sandbox_transfer(session, principal, transfer_id)
+    sender = session.scalar(
+        select(models.Account).where(
+            models.Account.sandbox_id == principal.sandbox_id,
+            models.Account.id == transfer.sender_account_id,
+        )
+    )
+    if sender is None or sender.owner_actor_id is None:
+        raise not_found()
+    if reconcile_actor_accounts(
+        session, principal.sandbox_id, sender.owner_actor_id, request_id=principal.request_id
+    ):
+        session.commit()
+        transfer = _sandbox_transfer(session, principal, transfer_id)
+    customer_row = session.scalar(
+        select(models.Actor).where(
+            models.Actor.sandbox_id == principal.sandbox_id,
+            models.Actor.id == sender.owner_actor_id,
+        )
+    )
+    if customer_row is None:
+        raise not_found()
+    now = database_clock(session)
+    active_restriction, restriction_history = _recipient_restrictions(
+        session, principal.sandbox_id, transfer.recipient_account_id, now
+    )
+    return OpsHoldDetail(
+        transfer=serialization.load_transfer_view(session, transfer),
+        customer=Actor(
+            id=customer_row.id,
+            role=customer_row.role,
+            display_name=customer_row.display_name,
+        ),
+        linked_analysis=latest_transfer_analysis(session, principal.sandbox_id, transfer.id),
+        active_restriction=active_restriction,
+        restriction_history=restriction_history,
     )
 
 

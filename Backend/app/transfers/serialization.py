@@ -41,6 +41,8 @@ def transfer_view(
     recipient: models.Account,
     assessment: models.RiskAssessment | None,
     *,
+    customer_name: str | None = None,
+    reviewed_by_name: str | None = None,
     replayed: bool = False,
 ) -> schemas.Transfer:
     return schemas.Transfer(
@@ -56,6 +58,9 @@ def transfer_view(
         assessment=None if assessment is None else assessment_view(assessment),
         review_reason=transfer.review_reason,
         replayed=replayed,
+        customer_name=customer_name,
+        held_at=None if transfer.held_at is None else _utc(transfer.held_at),
+        reviewed_by_name=reviewed_by_name,
     )
 
 
@@ -84,24 +89,54 @@ def latest_assessments(
 def transfer_views(
     session: Session, sandbox_id: UUID, transfers: Sequence[models.Transfer]
 ) -> list[schemas.Transfer]:
-    """Project already-authorized transfers, loading recipients and latest assessments in bulk."""
+    """Project authorized transfers with accounts, actor names and latest assessments."""
     if not transfers:
         return []
-    recipient_ids = {transfer.recipient_account_id for transfer in transfers}
-    recipients = {
+    account_ids = {t.recipient_account_id for t in transfers} | {
+        t.sender_account_id for t in transfers
+    }
+    accounts = {
         account.id: account
         for account in session.scalars(
             select(models.Account).where(
                 and_(
                     models.Account.sandbox_id == sandbox_id,
-                    models.Account.id.in_(recipient_ids),
+                    models.Account.id.in_(account_ids),
                 )
             )
         )
     }
+    actor_ids = {
+        accounts[t.sender_account_id].owner_actor_id
+        for t in transfers
+        if accounts[t.sender_account_id].owner_actor_id is not None
+    } | {t.reviewed_by for t in transfers if t.reviewed_by is not None}
+    actor_names: dict[UUID, str] = {}
+    if actor_ids:
+        actor_names = {
+            actor.id: actor.display_name
+            for actor in session.scalars(
+                select(models.Actor).where(
+                    and_(
+                        models.Actor.sandbox_id == sandbox_id,
+                        models.Actor.id.in_(actor_ids),
+                    )
+                )
+            )
+        }
     assessments = latest_assessments(session, sandbox_id, [t.id for t in transfers])
     return [
-        transfer_view(t, recipients[t.recipient_account_id], assessments.get(t.id))
+        transfer_view(
+            t,
+            accounts[t.recipient_account_id],
+            assessments.get(t.id),
+            customer_name=(
+                None
+                if (owner := accounts[t.sender_account_id].owner_actor_id) is None
+                else actor_names.get(owner)
+            ),
+            reviewed_by_name=(None if t.reviewed_by is None else actor_names.get(t.reviewed_by)),
+        )
         for t in transfers
     ]
 

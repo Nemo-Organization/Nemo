@@ -10,13 +10,49 @@ FastAPI foundation for Nemo's Guardian anti-fraud application. Python 3.12, Pyda
 - `create_app(settings)` supports isolated test instances and lifespan-managed database engines.
 - Request-scoped sessions close and roll back uncommitted work. Top-level services own commits; helpers only flush.
 - Schema (backend Task 1): SQLAlchemy models for the 19 tables in `app/models.py` and Alembic revision `0001_guardian`, a frozen copy of `docs/guardian/schema.sql`.
-- Contract DTOs (Task 2): `app/api/schemas.py` mirrors every JSON schema in OpenAPI v1.3; a test fails when they drift apart.
+- Contract DTOs (Task 2): `app/api/schemas.py` mirrors every JSON schema in OpenAPI v1.4; a test fails when they drift apart.
 - Demo sessions (Task 3): `POST /api/v1/demo/sessions` (createDemo), `POST /api/v1/demo/actors/select` (selectActor) and `GET /api/v1/me` (getMe). See [Demo sessions](#demo-sessions).
 - Customer reference lists (Task 4): `GET /api/v1/recipients` (listRecipients) and `GET /api/v1/orders` (listOrders), paginated with `limit` (1-100, default 20) and `offset` (>= 0).
 - Transfers and risk (Tasks 5-7): createTransfer, getTransfer, listTransfers, assessTransfer, confirmTransfer and cancelTransfer. See [Transfers and holds](#transfers-and-holds).
-- Hold review and refunds (Task 8): listHolds and reviewHold for operators, and settleDemoRefund for the demo controller.
+- Hold review and refunds (Task 8): listHolds, getOpsHold (`GET /api/v1/ops/holds/{id}`) and reviewHold for operators, and settleDemoRefund for the demo controller.
+- Private evidence and bounded AI analysis (Task 9): createAnalysis (`POST /api/v1/analyses`), listAnalyses (`GET /api/v1/analyses`), getAnalysis (`GET /api/v1/analyses/{id}`), getEvidence (`GET /api/v1/analyses/{id}/evidence`), and `linked_analysis` on `getOpsHold`.
 
-These are 15 of the 32 contract operations, including health. Not implemented yet: evidence upload and AI analysis/investigation, customer and operator reports, exact trace, recipient restrictions, notices and the audit list (backend Tasks 9-13). Product requirements, the 19-table schema and full API contract live in [the delivery pack](../docs/guardian/README.md).
+- Reports and decisions (Tasks 10-11): createReport, listOwnReports, listOpsReports, getOpsReport, reviewReport, listRestrictions (including recipient filtering), createRestriction and revokeRestriction.
+- Exact trace and bounded Ops investigation (Task 12): traceReport and investigateReport, with immutable replay snapshots, validated related-report quotes, four read-only tools and no automatic policy or notice actions.
+- Notices and audit (Task 13): previewNotice, publishNotices, listNotifications, markNoticeRead and listAudit. Publication requires a resolved report and a trace-matched batch; identical retries create no duplicates and changed copy returns 409.
+- Maintenance (Task 14): `python -m app.maintenance` performs transfer expiry, abandoned-run recovery and retryable private-object/sandbox cleanup.
+
+All **35 / 35 OpenAPI v1.4.0 operations across 30 paths** are implemented, including health. The contract has 55 schemas; the database remains 19 tables / 161 columns with the single migration head `0001_guardian`. Product requirements, schema and API contract live in [the delivery pack](../docs/guardian/README.md).
+
+Whole-contract acceptance validates the live OpenAPI document and actual HTTP response bodies against the shared schemas. It exercises the primary journey, failed/timed-out AI variants, false-positive correction and independent concurrent sandboxes on disposable PostgreSQL. Deterministic injected AI/storage adapters prove backend behavior; frontend proxy/browser integration, hosted deployment and live provider/storage verification are separate gates.
+
+## Maintenance and recovery
+
+Use the separate cleanup-owner database credential and private storage configuration when running this command in the intended environment:
+
+```text
+uv run python -m app.maintenance
+```
+
+The command releases due transfer reservations through the shared account-first locking routine, marks abandoned PENDING AI runs TIMED_OUT after 120 seconds, and purges sandboxes only after expiry plus a 24-hour grace period. Completed AI runs are never overwritten. Object keys are saved before upload, while evidence stays unavailable until upload is confirmed. Cleanup deletes private objects before database rows and retains the sandbox/key rows for retry if an object deletion fails. Storage calls run outside database transactions.
+
+Output is redacted JSON with `expired_transfers`, `timed_out_runs`, `purged_sandboxes`, `deleted_objects` and `failed_sandboxes`. Exit status is 0 for success, 1 for incomplete cleanup or dependency failure, and 2 for an unconfigured database. Repeated or overlapping runs converge. There is no HTTP cleanup endpoint.
+
+For Cloud Run, configure `guardian-maintenance` from the backend image with command `python` and arguments `-m,app.maintenance`. Inject its separate `DATABASE_URL`, `EVIDENCE_BUCKET` and the actual `EVIDENCE_S3_*` settings in the configuration table below. The older generic AWS storage names in the planning runbook do not configure this adapter. An authorized operator can invoke the prepared job with:
+
+```text
+gcloud run jobs execute guardian-maintenance --region=REGION --wait
+```
+
+The Scheduler invocation is an authenticated OAuth POST to `https://run.googleapis.com/v2/projects/PROJECT_ID/locations/REGION/jobs/guardian-maintenance:run` with `{}` as its body, scheduled every minute in Asia/Bangkok. The [cloud runbook](../docs/guardian/cloud-deployment.md#7-expiry-and-retention-job) describes identities and provisioning. These instructions prepare the job; this implementation does not deploy or execute it.
+
+## Frontend handoff
+
+Keep the same-origin proxy, both HttpOnly cookies and all `Set-Cookie` headers. Bootstrap returns controller and actor CSRF tokens; actor selection returns a fresh actor token and `/me` restores it. Use controller CSRF only for selection/refund settlement and actor CSRF for other mutations. Every mutation requires the exact configured Origin. Browser-supplied actor, role and sandbox headers grant no authority.
+
+Consume snake_case wire DTOs and preserve required nullable fields. Lists use limit/offset and total before slicing. On `ACKNOWLEDGEMENT_REQUIRED`, display the returned current assessment and ask for a new acknowledgement; a new HOLD always wins. On other state/idempotency conflicts, refetch authoritative state rather than silently changing an immutable instruction. A report never automatically restricts a recipient, and READY never means money was sent.
+
+Investigation replay uses the same POST and client key; it reuses saved sources without another model call. Only an explicit rerun gets a new key. Clear cached actor data on selection. Notice preview can precede resolution; publication requires resolution and a matched batch. Marking an owned notice read preserves its first timestamp. Private images are available only through the authenticated evidence endpoint. See [validation](../docs/guardian/validation.md) for observed checks and the delivery commit range.
 
 ## Start on Windows, macOS or Linux
 
@@ -172,17 +208,19 @@ Settings load environment variables and optional `.env` in the working directory
 | `PUBLIC_APP_ORIGIN` | `http://localhost:3000` | Exact browser origin every mutation's `Origin` header must equal; also decides the cookie Secure flag |
 | `DATABASE_URL` | Unset | `postgresql+psycopg://...`, masked in settings output |
 | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `3`, `2` | Bounded connections with pre-ping |
-| `EVIDENCE_BUCKET` | Unset | Private evidence storage; not used until Task 9 |
-| `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY` | Unset | Model provider; not used until Task 9 |
-| `AI_TIMEOUT_SECONDS` | `20` | Planned total inference deadline; not used until Task 9 |
+| `EVIDENCE_BUCKET`, `EVIDENCE_S3_ENDPOINT`, `EVIDENCE_S3_REGION`, `EVIDENCE_S3_ACCESS_KEY_ID`, `EVIDENCE_S3_SECRET_ACCESS_KEY` | Unset / `auto` | Private S3-compatible evidence object storage (Neon Object Storage target, SigV4 + path-style); masked secrets |
+| `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_PROXY_URL` | Unset | Pluggable vision/text provider (`bedrock_proxy`, `bedrock`, `openai_compatible`); `AI_PROXY_URL` holds the Lambda proxy URL or OpenAI-compatible base URL, and `AI_API_KEY` holds the proxy secret or provider key (masked) |
+| `BEDROCK_REGION`, `BEDROCK_ACCESS_KEY_ID`, `BEDROCK_SECRET_ACCESS_KEY`, `BEDROCK_SESSION_TOKEN` | `ap-southeast-1` / Unset | Direct AWS Bedrock Converse credentials (kept strictly separate from `EVIDENCE_S3_*`) |
+| `AI_TIMEOUT_SECONDS`, `AI_MAX_MODEL_REQUESTS`, `AI_MAX_TOOL_CALLS`, `AI_MAX_OUTPUT_TOKENS` | `20`, `3`, `4`, `1600` | Shared deadline and bounded tool/request caps for each AI analysis run |
+| `AI_MAX_IMAGE_BYTES`, `AI_MAX_TEXT_CHARS` | `5242880`, `12000` | Multipart image (5 MiB, PNG/JPEG/WebP) and text length caps |
 | `SANDBOX_TTL_SECONDS` | `86400` | Demo sandbox lifetime |
 | `SESSION_TTL_SECONDS` | `86400` | Controller/actor session lifetime, capped at the sandbox expiry |
 | `HOLD_TTL_SECONDS` | `900` | Review deadline of a held transfer |
 | `DRAFT_TTL_SECONDS` | `1800` | Draft lifetime |
 | `ASSESSMENT_TTL_SECONDS` | `300` | How long an assessment can be acknowledged |
-| `AI_SANDBOX_HOURLY_LIMIT` | `20` | Planned analysis quota; not used until Task 9 |
-| `GROUP_SANDBOX_HOURLY_LIMIT` | `5` | Planned investigation quota; not used until Task 12 |
-| `AI_DAILY_GLOBAL_LIMIT` | `300` | Planned global model quota; not used until Task 9 |
+| `AI_SANDBOX_HOURLY_LIMIT` | `20` | Customer analysis logical-run limit per sandbox per hour |
+| `GROUP_SANDBOX_HOURLY_LIMIT` | `5` | Operator investigation logical-run limit per sandbox per hour |
+| `AI_DAILY_GLOBAL_LIMIT` | `300` | Global daily cap on actual outbound model requests across sandboxes |
 
 A configured DB creates a lazy engine during lifespan. Liveness stays available when that DB is unreachable. Endpoints that need the database return 503 `SERVICE_UNAVAILABLE` when `DATABASE_URL` is not set. The origin setting is validated here and enforced on every mutation (see below). The app adds no CORS policy; the frontend reaches the API through a same-origin proxy.
 
@@ -236,9 +274,10 @@ app/
   demo/             Scenario fixtures, sandbox bootstrap, reference lists and refund settlement
   transfers/        Drafts, confirmation, cancellation, locking and expiry
   risk/             Behavioral and recipient risk evaluation
-  operations/       Hold review and audit events
-  evidence/         Evidence upload and storage (Task 9, empty)
-  investigation/    AI analysis, investigation and trace (Tasks 9 and 12, empty)
+  operations/       Hold review, reports, recipient restrictions, batch notices and audit projection
+  evidence/         Image decoding/validation, S3 evidence adapter and authenticated evidence route
+  investigation/    Pluggable vision/text provider adapters, bounded runner, customer/Ops read-only tools, exact trace, grouping, citation validator, quotas and analysis routes
+  maintenance.py    One-shot expiry, stale-run timeout and expired-sandbox cleanup CLI (`python -m app.maintenance`)
 migrations/
   env.py            Migration runtime; accepts -x url=... or a test connection
   script.py.mako    Revision template
@@ -316,6 +355,11 @@ Inside the backend container, `guardian-postgres:5432` reaches the database cont
 
 ## AI and evidence status
 
-The approved [AI investigation design](../docs/guardian/ai-investigation.md) adds bounded read-only function calling and optional dossier responses to the planned Analysis/Investigation APIs. [Guardian API contract v1.3 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) is the full contract with 32 operations. Version 1.2 added optional additional_actions and finding signals, and 1.3 added optional claimed_transfer_direction; earlier versions are in [the archive](../docs/guardian/archive/README.md). The DTOs already include these fields, but no AI provider/tool adapter, evidence storage or analysis route is implemented yet.
+The approved [AI investigation design](../docs/guardian/ai-investigation.md) defines bounded read-only function calling and optional dossier responses for the Analysis/Investigation APIs. [Guardian API contract v1.4 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) defines all 35 operations across 30 paths; earlier versions are in [the archive](../docs/guardian/archive/README.md).
 
-Neon Object Storage through an S3 adapter is the evidence-storage target. Endpoint/region/scoped storage credentials and bounded-runner settings are documented in the [cloud runbook](../docs/guardian/cloud-deployment.md); they are future settings until implemented. An existing .env or successful health request does not prove DB/storage/model connectivity. Do not add secrets to shared docs or assume that changing AI_MODEL enables an absent adapter.
+Task 9 implements:
+- Private evidence upload/decoding validation (PNG/JPEG/WebP, 5 MiB cap, decompression-bomb guard), unguessable scoped object keys, an explicit SigV4 path-style S3 adapter (`S3EvidenceStore`) targeting Neon Object Storage, and authenticated owner/same-sandbox-operator bytes delivery (`GET /api/v1/analyses/{id}/evidence`).
+- Bounded read-only AI customer analysis (`POST /api/v1/analyses`, `GET /api/v1/analyses`, `GET /api/v1/analyses/{id}` and `getOpsHold.linked_analysis`): pluggable `bedrock_proxy`, `bedrock` and `openai_compatible` adapters; shared 20-second deadline; at most 3 model requests and 4 tool calls; customer-only `get_customer_context` allowlist; quote/fact citation verification and deterministic Contract 1.2/1.3 finding composition; advisory-locked idempotency, hourly sandbox quotas and global daily `AI_MODEL_REQUEST_RESERVED` reservations; private `_execution` audit isolation without changing physical columns.
+- When `AI_PROVIDER` or `EVIDENCE_BUCKET` is not configured, runtime endpoints fail explicitly (`MODEL_UNAVAILABLE` / `STORAGE_UNAVAILABLE`) without fabricating AI verdicts or claiming `evidence_available=true`.
+
+Automated tests verify these behaviors against real PostgreSQL using injected fake adapters (`InMemoryEvidenceStore`, `ScriptedModel`). Real object-storage round-trip proof (Neon S3 credentials) and live `POST /api/v1/analyses` verification against the configured Bedrock proxy remain separately tracked live-integration checks. Do not add secrets to shared docs or commit `.env`.

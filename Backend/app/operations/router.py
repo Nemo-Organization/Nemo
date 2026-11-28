@@ -4,7 +4,16 @@ from uuid import UUID
 from fastapi import APIRouter, Path, Query
 
 from app.api.pagination import PageParams
-from app.api.schemas import OpsHoldDetail, ReviewHold, Transfer, TransferList
+from app.api.schemas import (
+    OpsHoldDetail,
+    Report,
+    ReportDetail,
+    ReportList,
+    ReviewHold,
+    ReviewReport,
+    Transfer,
+    TransferList,
+)
 from app.auth.dependencies import (
     CSRF_OPENAPI,
     ORIGIN_NOTE,
@@ -12,11 +21,35 @@ from app.auth.dependencies import (
     OperatorReader,
     OperatorWriter,
 )
-from app.operations import holds
+from app.operations import holds, reports
 
 router = APIRouter(tags=["Operations"])
 Pagination = Annotated[PageParams, Query()]
 TransferId = Annotated[UUID, Path(alias="id")]
+
+
+@router.get("/ops/reports", operation_id="listOpsReports", response_model=ReportList)
+def list_reports(principal: OperatorReader, page: Pagination, session: DbSession) -> ReportList:
+    return reports.list_reports(session, principal, page)
+
+
+@router.get("/ops/reports/{id}", operation_id="getOpsReport", response_model=ReportDetail)
+def get_report(
+    principal: OperatorReader, transfer_id: TransferId, session: DbSession
+) -> ReportDetail:
+    return reports.get_report_detail(session, principal, transfer_id)
+
+
+@router.patch(
+    "/ops/reports/{id}",
+    operation_id="reviewReport",
+    response_model=Report,
+    openapi_extra=CSRF_OPENAPI,
+)
+def review_report(
+    principal: OperatorWriter, transfer_id: TransferId, body: ReviewReport, session: DbSession
+) -> Report:
+    return reports.review_report(session, principal, transfer_id, body)
 
 
 @router.get(

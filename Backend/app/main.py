@@ -13,6 +13,7 @@ from app.health import router as health_router
 from app.investigation.provider import build_reasoning_model
 from app.investigation.router import router as investigation_router
 from app.middleware import RequestContextMiddleware
+from app.operations.customer_router import router as reports_router
 from app.operations.router import router as operations_router
 from app.settings import Settings
 from app.transfers.router import router as transfers_router
@@ -56,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(investigation_router, prefix="/api/v1")
     app.include_router(evidence_router, prefix="/api/v1")
     app.include_router(operations_router, prefix="/api/v1")
+    app.include_router(reports_router, prefix="/api/v1")
     return app
 
 

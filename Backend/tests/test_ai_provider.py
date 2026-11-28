@@ -538,3 +538,130 @@ def test_runner_transient_retry_schema_repair_rate_limit_and_not_found_tool_resu
     )
     res = runner.run_customer(ctx)
     assert (res.status, res.error_code, res.model_requests) == ("FAILED", "MODEL_UNAVAILABLE", 0)
+
+
+def test_initial_customer_messages_declare_exact_input_channels_and_targeted_repair_feedback(
+    monkeypatch,
+):
+    from contextlib import nullcontext
+
+    from app.investigation import runner as runner_mod
+    from app.investigation.prompts import CUSTOMER_SYSTEM_PROMPT
+    from app.investigation.runner import _build_initial_customer_messages
+
+    # Prompt must explicitly forbid action codes inside findings[].signal.
+    assert "never put action codes" in CUSTOMER_SYSTEM_PROMPT.lower()
+
+    base_principal = Principal(
+        sandbox_id=uuid.uuid4(),
+        actor_id=uuid.uuid4(),
+        role="CUSTOMER",
+        request_id="req-channels",
+    )
+    img_only_ctx = InvestigationContext(
+        principal=base_principal,
+        run_id=uuid.uuid4(),
+        kind="IMAGE_ANALYSIS",
+        linked_transfer_id=None,
+        linked_order_id=None,
+        customer_text=None,
+        image_bytes=b"\x89PNG",
+        image_mime="image/png",
+        deadline_monotonic=time.monotonic() + 10.0,
+    )
+    img_only_text = _build_initial_customer_messages(img_only_ctx)[0]["content"][-1]["text"]
+    assert "SCREENSHOT ONLY" in img_only_text
+    assert "IMAGE_TRANSCRIPTION" in img_only_text
+    assert "src_image_transcription" in img_only_text
+
+    text_only_ctx = InvestigationContext(
+        principal=base_principal,
+        run_id=uuid.uuid4(),
+        kind="TEXT_ANALYSIS",
+        linked_transfer_id=None,
+        linked_order_id=None,
+        customer_text="Ung truoc 20k",
+        image_bytes=None,
+        image_mime=None,
+        deadline_monotonic=time.monotonic() + 10.0,
+    )
+    text_only_text = _build_initial_customer_messages(text_only_ctx)[0]["content"][-1]["text"]
+    assert "CUSTOMER TEXT ONLY" in text_only_text
+    assert "src_customer_text" in text_only_text
+
+    # When ValidationError occurs on findings.0.signal, repair prompt includes the failing path.
+    bad_signal_turn = ModelTurn(
+        stop_reason="end_turn",
+        tool_calls=[],
+        text='{"evidence": {"requested_action": "PAY_FEE"}, "findings": [{"signal": "PAY_FEE"}]}',
+        structured_output={
+            "evidence": {
+                "transcription": "",
+                "requested_action": "PAY_FEE",
+                "additional_actions": [],
+                "claimed_transfer_direction": "OUTGOING",
+                "claimed_purpose": "Refund fee",
+                "quotes": [],
+                "extracted_references": [],
+                "missing_information": [],
+            },
+            "findings": [
+                {
+                    "id": "f1",
+                    "statement": "Fee demanded",
+                    "relation": "SUPPORTS_CONCERN",
+                    "signal": "PAY_FEE",
+                    "supports": [
+                        {
+                            "kind": "quote",
+                            "source_id": "src_customer_text",
+                            "exact_quote": "20k",
+                        }
+                    ],
+                }
+            ],
+            "recommended_checks": [],
+            "limitations": [],
+        },
+        input_tokens=50,
+        output_tokens=40,
+        provider="fake-provider",
+        model="fake-v1",
+    )
+    fixed_turn = ModelTurn(
+        stop_reason="end_turn",
+        tool_calls=[],
+        text="",
+        structured_output={
+            "evidence": {
+                "transcription": "",
+                "requested_action": "PAY_FEE",
+                "additional_actions": [],
+                "claimed_transfer_direction": "OUTGOING",
+                "claimed_purpose": "Refund fee",
+                "quotes": [{"source": "CUSTOMER_TEXT", "text": "20k"}],
+                "extracted_references": [],
+                "missing_information": [],
+            },
+            "findings": [],
+            "recommended_checks": [],
+            "limitations": [],
+        },
+        input_tokens=60,
+        output_tokens=30,
+        provider="fake-provider",
+        model="fake-v1",
+    )
+    monkeypatch.setattr(runner_mod, "reserve_model_request", lambda *a, **kw: True)
+    model = ScriptedModel(turns=[bad_signal_turn, fixed_turn])
+    runner = InvestigationRunner(
+        model=model,
+        tool_gateway=ToolGateway(lambda: nullcontext()),  # type: ignore[arg-type]
+        session_factory=lambda: nullcontext(),  # type: ignore[arg-type]
+        global_daily_limit=10,
+    )
+    res = runner.run_customer(text_only_ctx)
+    assert res.status == "SUCCEEDED"
+    assert len(model.calls) == 2
+    repair_prompt = model.calls[1].messages[-1]["content"][0]["text"]
+    assert "findings.0.signal" in repair_prompt

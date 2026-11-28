@@ -82,6 +82,15 @@ CUSTOMER_SYSTEM_PROMPT = "\n".join(
         "- Every finding with non-null `signal` MUST include a literal QuoteSupport. "
         "`PAYEE_DIFFERS_FROM_SENDER` ALSO requires FactSupport for `recipient_display_name` "
         "on `src_transfer`.",
+        "- NEVER put action codes (`PAY_FEE`, `SHARE_SECRET`, `CONFIRM_LOGIN`, "
+        "`CONFIRM_TRANSFER`, `PAY_PURCHASE`) into `findings[].signal`; set `signal` to `null` "
+        "for action/fee/direction contradictions and use ONLY the 7 signal codes above.",
+        "- When a screenshot is attached, transcribe ALL visible text verbatim into "
+        "`evidence.transcription` and cite screenshot quotes with `source='IMAGE_TRANSCRIPTION'` "
+        "and `source_id='src_image_transcription'` (never `CUSTOMER_TEXT` / `src_customer_text`).",
+        "- When `PAY_FEE` is demanded and `src_order` shows `return_fee_vnd=0`, include a "
+        "`SUPPORTS_CONCERN` finding with `signal=null` citing both the literal quote and "
+        "FactSupport(`src_order`, `return_fee_vnd`, 0).",
     ]
 )
 

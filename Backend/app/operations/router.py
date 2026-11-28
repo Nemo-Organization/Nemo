@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Path, Query, Request
+from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.orm import Session
 
 from app.api.pagination import PageParams
@@ -40,15 +41,17 @@ from app.operations import audit, holds, notices, reports, restrictions
 router = APIRouter(tags=["Operations"])
 Pagination = Annotated[PageParams, Query()]
 TransferId = Annotated[UUID, Path(alias="id")]
+ReportId = Annotated[UUID, Path(alias="id")]
+RestrictionId = Annotated[UUID, Path(alias="id")]
 
 
 @router.get(
     "/ops/reports/{id}/notice-preview", operation_id="previewNotice", response_model=NoticePreview
 )
 def preview_notice(
-    principal: OperatorReader, transfer_id: TransferId, batch_id: UUID, session: DbSession
+    principal: OperatorReader, report_id: ReportId, batch_id: UUID, session: DbSession
 ) -> NoticePreview:
-    return notices.preview_notices(session, principal, transfer_id, batch_id)
+    return notices.preview_notices(session, principal, report_id, batch_id)
 
 
 @router.post(
@@ -58,9 +61,9 @@ def preview_notice(
     openapi_extra=CSRF_OPENAPI,
 )
 def publish_notices(
-    principal: OperatorWriter, transfer_id: TransferId, body: PublishNotice, session: DbSession
+    principal: OperatorWriter, report_id: ReportId, body: PublishNotice, session: DbSession
 ) -> PublishResult:
-    return notices.publish_notices(session, principal, transfer_id, body)
+    return notices.publish_notices(session, principal, report_id, body)
 
 
 @router.get("/ops/audit-events", operation_id="listAudit", response_model=AuditEventList)
@@ -69,8 +72,8 @@ def list_audit(principal: OperatorReader, page: Pagination, session: DbSession) 
 
 
 @router.get("/ops/reports/{id}/trace", operation_id="traceReport", response_model=Trace)
-def trace_report(principal: OperatorReader, transfer_id: TransferId, session: DbSession) -> Trace:
-    return reports.trace_report(session, principal, transfer_id)
+def trace_report(principal: OperatorReader, report_id: ReportId, session: DbSession) -> Trace:
+    return reports.trace_report(session, principal, report_id)
 
 
 @router.post(
@@ -81,7 +84,7 @@ def trace_report(principal: OperatorReader, transfer_id: TransferId, session: Db
 )
 def investigate(
     principal: OperatorWriter,
-    transfer_id: TransferId,
+    report_id: ReportId,
     body: InvestigateReport,
     request: Request,
     session: DbSession,
@@ -91,7 +94,7 @@ def investigate(
     return investigate_report(
         lambda: Session(engine),
         principal,
-        transfer_id,
+        report_id,
         body.client_request_id,
         settings=settings_of(request),
         reasoning_model=request.app.state.reasoning_model,
@@ -105,7 +108,7 @@ def list_restrictions(
     principal: OperatorReader,
     page: Pagination,
     session: DbSession,
-    recipient_account_id: UUID | None = None,
+    recipient_account_id: UUID | SkipJsonSchema[None] = None,
 ) -> RestrictionList:
     return restrictions.list_restrictions(session, principal, page, recipient_account_id)
 
@@ -130,9 +133,12 @@ def create_restriction(
     openapi_extra=CSRF_OPENAPI,
 )
 def revoke_restriction(
-    principal: OperatorWriter, transfer_id: TransferId, body: RevokeRestriction, session: DbSession
+    principal: OperatorWriter,
+    restriction_id: RestrictionId,
+    body: RevokeRestriction,
+    session: DbSession,
 ) -> Restriction:
-    return restrictions.revoke_restriction(session, principal, transfer_id, body.reason)
+    return restrictions.revoke_restriction(session, principal, restriction_id, body.reason)
 
 
 @router.get("/ops/reports", operation_id="listOpsReports", response_model=ReportList)
@@ -141,10 +147,8 @@ def list_reports(principal: OperatorReader, page: Pagination, session: DbSession
 
 
 @router.get("/ops/reports/{id}", operation_id="getOpsReport", response_model=ReportDetail)
-def get_report(
-    principal: OperatorReader, transfer_id: TransferId, session: DbSession
-) -> ReportDetail:
-    return reports.get_report_detail(session, principal, transfer_id)
+def get_report(principal: OperatorReader, report_id: ReportId, session: DbSession) -> ReportDetail:
+    return reports.get_report_detail(session, principal, report_id)
 
 
 @router.patch(
@@ -154,9 +158,9 @@ def get_report(
     openapi_extra=CSRF_OPENAPI,
 )
 def review_report(
-    principal: OperatorWriter, transfer_id: TransferId, body: ReviewReport, session: DbSession
+    principal: OperatorWriter, report_id: ReportId, body: ReviewReport, session: DbSession
 ) -> Report:
-    return reports.review_report(session, principal, transfer_id, body)
+    return reports.review_report(session, principal, report_id, body)
 
 
 @router.get(

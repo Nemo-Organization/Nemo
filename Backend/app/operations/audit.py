@@ -27,7 +27,17 @@ from app.auth.principal import DemoPrincipal, Principal, SystemPrincipal
 AuditPrincipal = Principal | DemoPrincipal | SystemPrincipal
 
 MAX_TEXT_LENGTH = 500
-_SECRET_MARKERS = ("token", "csrf", "secret", "password", "cookie", "authorization", "api_key")
+_SECRET_MARKERS = (
+    "token",
+    "csrf",
+    "secret",
+    "password",
+    "cookie",
+    "authorization",
+    "api_key",
+    "access_key",
+    "credential",
+)
 
 
 def _is_secret_key(key: str) -> bool:
@@ -107,6 +117,10 @@ _SUMMARIES = {
     "TRANSFER_EXPIRED": "Transfer expired and its reservation was released.",
     "REFUND_SETTLED": "Demo controller settled an approved refund.",
     "AI_MODEL_REQUEST_RESERVED": "A bounded AI provider request was reserved.",
+    "AI_RUNS_TIMED_OUT": "Maintenance timed out abandoned pending AI runs.",
+    "SANDBOX_CLEANUP_FAILED": (
+        "Maintenance retained an expired sandbox after a storage delete failure."
+    ),
 }
 
 

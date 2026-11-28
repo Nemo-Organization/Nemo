@@ -150,17 +150,23 @@ def test_parallel_create_restrictions_have_one_active(bounded_app, pg_engine):
     from app.transfers.locking import recipient_policy_key
     from tests.race_support import advisory_gate, race, same_actor
 
-    customer = open_sandbox(TestClient(bounded_app))
-    ops = operator_in(TestClient(bounded_app), customer)
+    c1, c2 = TestClient(bounded_app), TestClient(bounded_app)
+    customer = open_sandbox(c1)
+    ops = operator_in(c2, customer)
     second = same_actor(bounded_app, ops)
-    body = restriction_body(customer, ops, pg_engine)
-    key = recipient_policy_key(customer.sandbox_id, UUID(body["recipient_account_id"]))
-    responses = race(
-        pg_engine,
-        advisory_gate(pg_engine, key),
-        [lambda: create_restriction(ops, body), lambda: create_restriction(second, body)],
-    )
-    assert sorted(r.status_code for r in responses) == [201, 409]
+    try:
+        body = restriction_body(customer, ops, pg_engine)
+        key = recipient_policy_key(customer.sandbox_id, UUID(body["recipient_account_id"]))
+        responses = race(
+            pg_engine,
+            advisory_gate(pg_engine, key),
+            [lambda: create_restriction(ops, body), lambda: create_restriction(second, body)],
+        )
+        assert sorted(r.status_code for r in responses) == [201, 409]
+    finally:
+        second.client.close()
+        c1.close()
+        c2.close()
     with Session(pg_engine) as db:
         assert (
             db.scalar(
@@ -175,3 +181,38 @@ def test_parallel_create_restrictions_have_one_active(bounded_app, pg_engine):
             )
             == 1
         )
+
+
+def test_list_restrictions_batches_queries_and_projects_read_only_expired(
+    browser, guardian_app, pg_engine
+):
+    from sqlalchemy import event
+
+    customer = open_sandbox(browser())
+    ops = operator_in(browser(), customer)
+    body = restriction_body(customer, ops, pg_engine)
+    created = []
+    for _ in range(5):
+        res = create_restriction(ops, body)
+        assert res.status_code == 201, res.text
+        created.append(res.json()["id"])
+        expire_row(pg_engine, res.json()["id"])
+
+    # Leave the last row with DB status='ACTIVE' but expires_at < now -> GET must project EXPIRED.
+    statements: list[str] = []
+
+    def count_sql(_c, _cu, statement, _p, _ct, _em):
+        statements.append(statement)
+
+    event.listen(guardian_app.state.db_engine, "before_cursor_execute", count_sql)
+    try:
+        listed = ops.client.get(RESTRICTIONS, params={"limit": 50})
+    finally:
+        event.remove(guardian_app.state.db_engine, "before_cursor_execute", count_sql)
+    assert listed.status_code == 200, listed.text
+    items = listed.json()["items"]
+    assert len(items) >= 6
+    by_id = {item["id"]: item for item in items}
+    assert by_id[created[-1]]["status"] == "EXPIRED"
+    # Auth + count + page + clock + 2 batched IN queries <= 9 statements (N+1 was >25).
+    assert len(statements) <= 9, f"Expected batched queries, saw {len(statements)}"

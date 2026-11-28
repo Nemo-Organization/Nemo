@@ -25,7 +25,6 @@ OPENAPI = yaml.safe_load(
 COMPONENTS: dict[str, Any] = OPENAPI["components"]["schemas"]
 # Components that are intentionally not Pydantic JSON models in app.api.schemas.
 NOT_JSON_DTOS = {
-    "CreateAnalysis": "multipart form; image and text are parsed with Form/File in Task 9",
     "Health": "existing skeleton model in app/health.py",
 }
 NOW = datetime(2026, 11, 25, 9, 0, tzinfo=UTC)

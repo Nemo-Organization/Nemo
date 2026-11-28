@@ -1,6 +1,7 @@
 """Customer evidence reports and audited operator decisions; services own commits."""
 
 import hashlib
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -15,6 +16,7 @@ from app.errors import ApplicationError
 from app.investigation.service import analysis_view
 from app.operations.audit import append_audit
 from app.operations.holds import _recipient_restrictions
+from app.transfers.expiry import reconcile_actor_accounts
 from app.transfers.locking import database_clock
 from app.transfers.ownership import not_found, owned_transfer
 from app.transfers.serialization import load_transfer_view
@@ -39,30 +41,55 @@ def scoped_report(session: Session, principal: Principal, report_id: UUID, *, lo
     return row
 
 
+def report_views(
+    session: Session, sandbox_id: UUID, rows: Sequence[models.Report]
+) -> list[dto.Report]:
+    """Batch-project reports using 2 IN queries (actors + recipients) instead of N+1."""
+    if not rows:
+        return []
+    actor_ids = {row.reporter_actor_id for row in rows}
+    recipient_ids = {row.recipient_account_id for row in rows}
+    actors = {
+        actor.id: actor
+        for actor in session.scalars(
+            select(models.Actor).where(
+                models.Actor.sandbox_id == sandbox_id,
+                models.Actor.id.in_(actor_ids),
+            )
+        )
+    }
+    recipients = {
+        account.id: account
+        for account in session.scalars(
+            select(models.Account).where(
+                models.Account.sandbox_id == sandbox_id,
+                models.Account.id.in_(recipient_ids),
+            )
+        )
+    }
+    projected: list[dto.Report] = []
+    for row in rows:
+        actor = actors[row.reporter_actor_id]
+        recipient = recipients[row.recipient_account_id]
+        projected.append(
+            dto.Report(
+                id=row.id,
+                recipient_account_id=row.recipient_account_id,
+                transfer_id=row.transfer_id,
+                analysis_id=row.analysis_id,
+                narrative=row.narrative,
+                status=row.status,
+                created_at=row.created_at,
+                resolution_reason=row.resolution_reason,
+                recipient=recipient_view(recipient),
+                reporter=dto.Actor(id=actor.id, role=actor.role, display_name=actor.display_name),
+            )
+        )
+    return projected
+
+
 def report_view(session: Session, row: models.Report) -> dto.Report:
-    actor = session.scalar(
-        select(models.Actor).where(
-            models.Actor.sandbox_id == row.sandbox_id, models.Actor.id == row.reporter_actor_id
-        )
-    )
-    recipient = session.scalar(
-        select(models.Account).where(
-            models.Account.sandbox_id == row.sandbox_id,
-            models.Account.id == row.recipient_account_id,
-        )
-    )
-    return dto.Report(
-        id=row.id,
-        recipient_account_id=row.recipient_account_id,
-        transfer_id=row.transfer_id,
-        analysis_id=row.analysis_id,
-        narrative=row.narrative,
-        status=row.status,
-        created_at=row.created_at,
-        resolution_reason=row.resolution_reason,
-        recipient=recipient_view(recipient),
-        reporter=dto.Actor(id=actor.id, role=actor.role, display_name=actor.display_name),
-    )
+    return report_views(session, row.sandbox_id, [row])[0]
 
 
 def create_report(session: Session, principal: Principal, command: dto.CreateReport):
@@ -113,10 +140,8 @@ def create_report(session: Session, principal: Principal, command: dto.CreateRep
             raise not_found()
         if analysis.transfer_id is not None:
             linked = owned_transfer(session, principal, analysis.transfer_id)
-            if (
-                linked.recipient_account_id != command.recipient_account_id
-                or command.transfer_id is not None
-                and command.transfer_id != linked.id
+            if linked.recipient_account_id != command.recipient_account_id or (
+                command.transfer_id is not None and command.transfer_id != linked.id
             ):
                 raise ApplicationError(422, "VALIDATION_ERROR", "Report evidence must agree.")
     row = models.Report(
@@ -157,7 +182,7 @@ def list_reports(session: Session, principal: Principal, page: PageParams) -> dt
         .offset(page.offset)
     ).all()
     return dto.ReportList(
-        items=[report_view(session, r) for r in rows],
+        items=report_views(session, principal.sandbox_id, rows),
         total=total,
         limit=page.limit,
         offset=page.offset,
@@ -217,13 +242,18 @@ def get_report_detail(session: Session, principal: Principal, report_id: UUID) -
             )
         )
     )
+    linked_transfer_id = row.transfer_id or (None if analysis is None else analysis.transfer_id)
+    if linked_transfer_id is not None and reconcile_actor_accounts(
+        session, principal.sandbox_id, row.reporter_actor_id, request_id=principal.request_id
+    ):
+        session.commit()
     transfer = (
         None
-        if row.transfer_id is None
+        if linked_transfer_id is None
         else session.scalar(
             select(models.Transfer).where(
                 models.Transfer.sandbox_id == principal.sandbox_id,
-                models.Transfer.id == row.transfer_id,
+                models.Transfer.id == linked_transfer_id,
             )
         )
     )

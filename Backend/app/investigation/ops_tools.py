@@ -1,5 +1,6 @@
 """Ops-only tools: immutable admitted report snapshots and grounded exact trace reads."""
 
+import copy
 import time
 from datetime import datetime
 from typing import Annotated
@@ -59,6 +60,57 @@ OPS_TOOL_SCHEMAS = [
         ),
     )
 ]
+
+
+def _truncate_utf8(value: str, max_bytes: int) -> str:
+    encoded = value.encode("utf-8")
+    if len(encoded) <= max_bytes:
+        return value
+    return encoded[:max_bytes].decode("utf-8", errors="ignore")
+
+
+def _budget_case_payload(root: dict) -> tuple[dict, dict]:
+    """Fit read_case payload under MAX_TOOL_RESULT_BYTES while keeping sources aligned."""
+    case = copy.deepcopy(root)
+    case.pop("summary", None)
+    payload: dict = {"case": case, "source_id": "src_root_report"}
+    for kind in ("transfer", "order", "refund"):
+        if case.get(kind) is not None:
+            payload[f"{kind}_source_id"] = f"src_{kind}"
+    if case.get("analysis_excerpt"):
+        payload["analysis_source_id"] = "src_root_analysis"
+    if case.get("customer_text_excerpt"):
+        payload["customer_text_source_id"] = "src_root_customer_text"
+
+    if _utf8_size(payload) <= MAX_TOOL_RESULT_BYTES:
+        return case, payload
+
+    for text_budget in (800, 500, 300, 180, 100):
+        for field in ("excerpt", "analysis_excerpt", "customer_text_excerpt"):
+            if isinstance(case.get(field), str):
+                case[field] = _truncate_utf8(case[field], text_budget)
+        analysis = case.get("analysis")
+        if isinstance(analysis, dict):
+            ev = (analysis.get("public_result") or {}).get("evidence")
+            if isinstance(ev, dict):
+                ev["transcription"] = _truncate_utf8(
+                    str(ev.get("transcription") or ""), min(120, text_budget)
+                )
+                ev["claimed_purpose"] = _truncate_utf8(
+                    str(ev.get("claimed_purpose") or ""), min(160, text_budget)
+                )
+                if text_budget <= 300:
+                    ev["quotes"] = [
+                        {**q, "text": _truncate_utf8(str(q.get("text") or ""), 100)}
+                        for q in (ev.get("quotes") or [])[:1]
+                    ]
+                    ev["missing_information"] = [
+                        _truncate_utf8(str(m), 100)
+                        for m in (ev.get("missing_information") or [])[:1]
+                    ]
+        if _utf8_size(payload) <= MAX_TOOL_RESULT_BYTES:
+            return case, payload
+    return case, payload
 
 
 def report_source(row, *, root=False):
@@ -125,11 +177,11 @@ def execute_ops_tool(session_factory, context, call):
             root_row = report_row(db, context.principal, context.root_report_id)
             root = context.report_snapshot[str(context.root_report_id)]
             if call.name == "read_case":
-                payload = {"case": root, "source_id": "src_root_report"}
-                sources = [report_source(root, root=True)]
-                for kind in ("transfer", "order"):
-                    if root.get(kind) is not None:
-                        fact_snapshot = root[kind]
+                case_copy, payload = _budget_case_payload(root)
+                sources = [report_source(case_copy, root=True)]
+                for kind in ("transfer", "order", "refund"):
+                    if case_copy.get(kind) is not None:
+                        fact_snapshot = case_copy[kind]
                         sid = f"src_{kind}"
                         sources.append(
                             SourceRecord(
@@ -144,21 +196,32 @@ def execute_ops_tool(session_factory, context, call):
                                 allowed_facts=dict(fact_snapshot["facts"]),
                             )
                         )
-                        payload[f"{kind}_source_id"] = sid
-                if root.get("analysis_excerpt"):
+                if case_copy.get("analysis_excerpt"):
                     src = SourceRecord(
                         source=InvestigationSource(
                             id="src_root_analysis",
                             kind="IMAGE_TRANSCRIPTION",
-                            resource_id=UUID(root["analysis_id"]),
-                            label="Linked analysis transcription",
-                            excerpt=root["analysis_excerpt"],
+                            resource_id=UUID(case_copy["analysis_id"]),
+                            label="Linked analysis transcription (model-derived)",
+                            excerpt=case_copy["analysis_excerpt"],
                             observed_at=None,
                         ),
-                        raw_text=root["analysis_excerpt"],
+                        raw_text=case_copy["analysis_excerpt"],
                     )
                     sources.append(src)
-                    payload["analysis_source_id"] = src.source.id
+                if case_copy.get("customer_text_excerpt"):
+                    source = SourceRecord(
+                        source=InvestigationSource(
+                            id="src_root_customer_text",
+                            kind="CUSTOMER_TEXT",
+                            resource_id=UUID(case_copy["analysis_id"]),
+                            label="Original linked customer message",
+                            excerpt=case_copy["customer_text_excerpt"],
+                            observed_at=None,
+                        ),
+                        raw_text=case_copy["customer_text_excerpt"],
+                    )
+                    sources.append(source)
             elif call.name == "search_related_reports":
                 candidates = [
                     r
@@ -190,6 +253,9 @@ def execute_ops_tool(session_factory, context, call):
                 payload = {"references": [r.model_dump(mode="json") for r in refs]}
                 for r in refs:
                     sid = "src_reference_" + r.batch_id.hex + "_" + r.code.replace("-", "_")
+                    for item in payload["references"]:
+                        if item["code"] == r.code:
+                            item["source_id"] = sid
                     facts = {
                         "code": r.code,
                         "batch_id": str(r.batch_id),
@@ -216,6 +282,9 @@ def execute_ops_tool(session_factory, context, call):
                 )
                 payload = {"access_events": [e.model_dump(mode="json") for e in events]}
                 for e in events:
+                    for item in payload["access_events"]:
+                        if item["id"] == str(e.id):
+                            item["source_id"] = "src_access_" + e.id.hex
                     facts = {
                         "action": e.action,
                         "batch_id": str(e.batch_id),

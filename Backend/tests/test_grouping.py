@@ -334,3 +334,182 @@ def test_ops_tools_validate_arguments_and_enforce_shared_bounds(pg_engine):
             run = db.get(models.AiRun, UUID(response.json()["run_id"]))
             assert run.error_code == "AI_BUDGET_EXCEEDED"
             assert run.output["_execution"]["tool_calls"] == 4
+
+
+def test_read_case_budgets_long_vietnamese_payload_and_exposes_refund_facts(pg_engine):
+    from app.evidence.storage import InMemoryEvidenceStore
+    from tests.ai_support import first_order, make_image_bytes, post_analysis
+
+    long_vn_narrative = (
+        "Chị Linh phản ánh yêu cầu chuyển khoản phí xác minh hoàn tiền đơn SHOP-4502 mã A-017. "
+        * 16
+    )
+    long_vn_customer_text = (
+        "Nhân viên giả mạo yêu cầu ứng trước 20.000đ phí xác minh để mở khóa hoàn tiền gấp ạ. " * 16
+    )
+    long_vn_transcription = (
+        "Hỗ trợ hoàn tiền đơn SHOP-4502 mã A-017: chuyển gấp 20.000đ vào tài khoản cá nhân ạ. " * 16
+    )
+    customer_model = ScriptedModel(
+        [
+            model_turn(
+                {
+                    "evidence": {
+                        "transcription": long_vn_transcription,
+                        "requested_action": "PAY_FEE",
+                        "additional_actions": [],
+                        "claimed_transfer_direction": "OUTGOING",
+                        "claimed_purpose": "Yêu cầu chuyển phí xác minh hoàn tiền đơn hàng " * 4,
+                        "quotes": [
+                            {
+                                "source": "IMAGE_TRANSCRIPTION",
+                                "text": "Hỗ trợ hoàn tiền đơn SHOP-4502 mã A-017",
+                            }
+                        ],
+                        "extracted_references": ["SHOP-4502", "A-017"],
+                        "missing_information": [
+                            "Cần xác minh tài khoản người nhận tiền hoàn trả chính thức"
+                        ],
+                    }
+                }
+            )
+        ]
+    )
+    ops_model = ScriptedModel(
+        [
+            model_turn(calls=[tool("read_case")]),
+            model_turn(
+                calls=[tool("lookup_reference", code="A-017", source_id="src_root_analysis")]
+            ),
+            model_turn({"related_reports": []}),
+        ]
+    )
+    app = make_ai_app(reasoning_model=customer_model, evidence_store=InMemoryEvidenceStore())
+    with TestClient(app):
+        customer = open_sandbox(TestClient(app))
+        ops = operator_in(TestClient(app), customer)
+        transfer = customer.draft("NEW_RECIPIENT", 20_000)
+        order = first_order(customer)
+        ops_model.turns[2] = model_turn(
+            {
+                "related_reports": [],
+                "findings": [
+                    {
+                        "id": "refund_approved",
+                        "statement": "Linked refund is already approved.",
+                        "relation": "SUPPORTS_CONCERN",
+                        "supports": [
+                            {
+                                "kind": "fact",
+                                "source_id": "src_refund",
+                                "field": "refund_status",
+                                "value": order["refund"]["status"],
+                            },
+                            {
+                                "kind": "fact",
+                                "source_id": "src_order",
+                                "field": "merchant_name",
+                                "value": order["merchant_name"],
+                            },
+                        ],
+                    }
+                ],
+            }
+        )
+        analysis = post_analysis(
+            customer,
+            order_id=order["id"],
+            transfer_id=transfer["id"],
+            text=long_vn_customer_text,
+            image=("shot.png", make_image_bytes("PNG"), "image/png"),
+        )
+        assert analysis.status_code == 201 and analysis.json()["status"] == "SUCCEEDED", (
+            analysis.text
+        )
+        root = submit(
+            customer,
+            report_body(
+                customer,
+                transfer_id=transfer["id"],
+                analysis_id=analysis.json()["id"],
+                narrative=long_vn_narrative,
+            ),
+        ).json()
+        app.state.reasoning_model = ops_model
+        res = investigate(ops, root["id"], uuid4())
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["status"] == "SUCCEEDED"
+        assert [a["status"] for a in body["dossier"]["activity"]] == ["SUCCEEDED", "SUCCEEDED"]
+        kinds = {s["kind"] for s in body["dossier"]["sources"]}
+        assert {"REPORT", "TRANSFER", "ORDER", "REFUND", "IMAGE_TRANSCRIPTION"} <= kinds
+        assert len(body["dossier"]["findings"]) == 1
+        assert any("model-derived" in lim.lower() for lim in body["dossier"]["limitations"])
+        with Session(pg_engine) as db:
+            run = db.get(models.AiRun, UUID(body["run_id"]))
+            assert "ops" in run.prompt_version
+
+
+def test_whitespace_only_quote_cannot_link_related_report(pg_engine):
+    def final(call, _):
+        candidate = last_payload(call)["reports"][0]
+        return model_turn(
+            {
+                "related_reports": [
+                    {
+                        "report_id": candidate["report_id"],
+                        "rationale": "Vacuous space quote.",
+                        "quotes": [
+                            {
+                                "source": "REPORT",
+                                "text": " ",
+                                "report_id": candidate["report_id"],
+                            }
+                        ],
+                    }
+                ]
+            }
+        )
+
+    model = ScriptedModel(
+        [model_turn(calls=[tool("search_related_reports", query="", limit=19)]), final]
+    )
+    app = make_ai_app(reasoning_model=model)
+    with TestClient(app):
+        customer, ops, root = setup_case(app)
+        assert submit(customer).status_code == 201
+        res = investigate(ops, root["id"], uuid4())
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["related_reports"] == []
+        assert data["citation_warnings"]
+
+
+def test_ops_grouping_hourly_quota_audit_and_replay_isolation(pg_engine):
+    from tests.ai_support import ai_audit_events, post_analysis
+    from tests.money_support import assert_sanitized, error_code
+
+    model = ScriptedModel([model_turn({"related_reports": [], "missing_information": []})])
+    app = make_ai_app(reasoning_model=model, group_sandbox_hourly_limit=2)
+    with TestClient(app):
+        customer, ops, root = setup_case(app)
+        k1, k2, k3 = uuid4(), uuid4(), uuid4()
+        r1 = investigate(ops, root["id"], k1)
+        r2 = investigate(ops, root["id"], k2)
+        assert r1.status_code == 200 and r2.status_code == 200
+        # 3rd distinct Ops investigation exceeds group_sandbox_hourly_limit=2 -> 429.
+        r3 = investigate(ops, root["id"], k3)
+        assert (r3.status_code, error_code(r3)) == (429, "QUOTA_EXCEEDED")
+        # Replaying an admitted key still succeeds without extra model calls.
+        before = len(model.calls)
+        assert investigate(ops, root["id"], k1).json() == r1.json()
+        assert len(model.calls) == before
+        # Customer analysis quota remains independent of Ops grouping quota.
+        cust_res = post_analysis(customer, text="Independent customer analysis")
+        assert cust_res.status_code == 201
+        # Every Ops model call recorded a sanitized AI_MODEL_REQUEST_RESERVED audit row.
+        events = ai_audit_events(pg_engine, customer.sandbox_id, "AI_MODEL_REQUEST_RESERVED")
+        ops_events = [e for e in events if e.details.get("kind") == "REPORT_GROUPING"]
+        assert len(ops_events) == 2
+        for ev in ops_events:
+            assert_sanitized(ev, ops.csrf)

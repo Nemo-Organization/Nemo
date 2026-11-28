@@ -130,9 +130,7 @@ class RelatedReportProposal(BaseModel):
 
 class OpsModelOutput(BaseModel):
     model_config = ConfigDict(extra="ignore")
-    related_reports: Annotated[list[RelatedReportProposal], Field(max_length=40)] = Field(
-        default_factory=list
-    )
+    related_reports: Annotated[list[RelatedReportProposal], Field(max_length=40)]
     missing_information: list[str] = Field(default_factory=list)
     findings: list[FindingProposal] = Field(default_factory=list)
     recommended_checks: list[str] = Field(default_factory=list)

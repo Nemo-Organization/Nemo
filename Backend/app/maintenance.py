@@ -11,7 +11,6 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 
 from sqlalchemy import delete, func, select, update
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import models
@@ -173,7 +172,9 @@ def main(
             )
         )
         return 1 if cleanup.failed_sandboxes else 0
-    except (SQLAlchemyError, EvidenceStorageError):
+    except Exception:
+        # The CLI boundary also covers SDK/adapter configuration errors, whose raw
+        # exception text can contain an endpoint, connection string or credentials.
         print(json.dumps({"error": "MAINTENANCE_UNAVAILABLE"}))
         return 1
     finally:

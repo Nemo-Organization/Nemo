@@ -50,6 +50,8 @@ def test_extract_json_object_handles_fences_and_braces_in_prose():
         "evidence": {"requested_action": "PAY_PURCHASE"},
         "findings": [],
     }
+    ops_noisy = 'Note {"step": 1}\n{"related_reports": [], "missing_information": []}\nDone.'
+    assert extract_json_object(ops_noisy) == {"related_reports": [], "missing_information": []}
     assert extract_json_object("no json here at all") is None
     assert extract_json_object("[1, 2, 3]") is None
 

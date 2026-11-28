@@ -6,6 +6,7 @@ fields present as null. Optional, non-nullable fields are omitted rather than se
 """
 
 from collections.abc import Callable
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -19,6 +20,7 @@ from pydantic import (
     Field,
     StrictInt,
     TypeAdapter,
+    field_validator,
     model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
@@ -30,6 +32,12 @@ MAX_TRANSFER_VND = 1_000_000_000
 
 class ContractModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("*", mode="after")
+    @classmethod
+    def normalize_timestamps(cls, value: Any) -> Any:
+        """All contract timestamps, including nested source receipts, use UTC on the wire."""
+        return value.astimezone(UTC) if isinstance(value, datetime) else value
 
 
 def _unique[ItemT](values: list[ItemT]) -> list[ItemT]:
@@ -520,6 +528,18 @@ class ConfirmTransfer(ContractModel):
     acknowledged_assessment_id: OptionalId = None
 
 
+class CreateAnalysis(ContractModel):
+    """Multipart documentation shape; Form/File parsing and image checks run in the route."""
+
+    client_request_id: UUID
+    transfer_id: OptionalId = None
+    order_id: OptionalId = None
+    text: Annotated[str, Field(max_length=12000)] | SkipJsonSchema[None] = None
+    image: Annotated[str, Field(json_schema_extra={"format": "binary"})] | SkipJsonSchema[None] = (
+        None
+    )
+
+
 class CreateReport(ContractModel):
     client_request_id: UUID
     recipient_account_id: UUID
@@ -601,6 +621,7 @@ _MODELS: tuple[type[BaseModel], ...] = (
     SelectActor,
     CreateTransfer,
     ConfirmTransfer,
+    CreateAnalysis,
     CreateReport,
     ReviewReport,
     InvestigateReport,

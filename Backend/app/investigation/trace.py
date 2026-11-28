@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.api.schemas import AccessEvent, Trace, TraceReference
 from app.auth.principal import Principal
+from app.investigation.references import literal_reference_present
 from app.transfers.ownership import not_found
 
 CODE_PATTERN = re.compile(r"(?<![\w-])[A-Z]-[0-9]{3}(?![\w-])")
@@ -43,7 +44,17 @@ def candidate_codes(session: Session, row: models.Report) -> list[str]:
         )
         if analysis is not None:
             evidence = (analysis.output or {}).get("public_result", {}).get("evidence") or {}
-            codes.update(c for c in evidence.get("extracted_references", []) if isinstance(c, str))
+            # Old successful runs may predate strict token validation. Recheck original
+            # permitted evidence before allowing any stored candidate to establish scope.
+            texts = (analysis.input_text, evidence.get("transcription"))
+            codes.update(
+                c
+                for c in evidence.get("extracted_references", [])
+                if isinstance(c, str)
+                and any(
+                    literal_reference_present(c, text) for text in texts if isinstance(text, str)
+                )
+            )
     return sorted(codes)
 
 

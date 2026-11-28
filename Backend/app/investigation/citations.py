@@ -21,6 +21,7 @@ from app.api.schemas import (
     Quote,
     RequestedAction,
 )
+from app.investigation.references import literal_reference_present
 from app.investigation.schemas import (
     CustomerModelOutput,
     FactSupport,
@@ -96,15 +97,16 @@ def validate_ops_output(output, context):
             continue
         quotes = []
         for quote in proposal.quotes:
+            cleaned = quote.text.strip() if quote.text else ""
             if (
                 quote.source != "REPORT"
                 or quote.report_id != proposal.report_id
-                or not quote.text
-                or quote.text not in (source.raw_text or "")
+                or not cleaned
+                or cleaned not in (source.raw_text or "")
             ):
                 warnings.append("Dropped an unsupported related-report quotation.")
                 continue
-            quotes.append(Quote(source="REPORT", text=quote.text, report_id=proposal.report_id))
+            quotes.append(Quote(source="REPORT", text=cleaned, report_id=proposal.report_id))
         if not quotes:
             warnings.append("Dropped a related-report link with no supported quotation.")
             continue
@@ -112,7 +114,8 @@ def validate_ops_output(output, context):
         related.append(
             RelatedReport(
                 report_id=proposal.report_id,
-                rationale=proposal.rationale,
+                rationale="Candidate linked for review using the quoted report excerpt; "
+                "the relationship and source of disclosure remain unverified.",
                 quotes=quotes,
                 summary=row["summary"],
                 status=row["status"],
@@ -124,7 +127,8 @@ def validate_ops_output(output, context):
             isinstance(s, QuoteSupport)
             and (
                 s.source_id not in context.source_catalog
-                or s.exact_quote not in (context.source_catalog[s.source_id].raw_text or "")
+                or not s.exact_quote.strip()
+                or s.exact_quote.strip() not in (context.source_catalog[s.source_id].raw_text or "")
             )
             for s in proposal.supports
         ):
@@ -137,17 +141,37 @@ def validate_ops_output(output, context):
             warnings,
         )
         if finding is not None:
+            kinds = {context.source_catalog[sid].source.kind for sid in finding.source_ids}
+            if kinds & {"TRACE_REFERENCE", "ACCESS_EVENT"}:
+                finding.statement = (
+                    "Recorded system facts establish only "
+                    "an investigation scope. Access may be legitimate, and a copied or forwarded "
+                    "reference does not prove who disclosed information or establish fault."
+                )
+                finding.relation = "UNRESOLVED"
+                finding.signal = None
             findings.append(finding)
             supports.append(support)
     warnings = list(dict.fromkeys(warnings))[:10]
+    limitations = list(TRACE_LIMITATIONS) + [
+        s.strip()[:500] for s in output.limitations if s.strip()
+    ]
+    has_transcription = any(
+        s.source.kind == "IMAGE_TRANSCRIPTION" for s in context.source_catalog.values()
+    )
+    if has_transcription and not any(
+        "model-derived" in lim.lower() or "transcription" in lim.lower() for lim in limitations
+    ):
+        limitations.append(
+            "Linked screenshot transcription is model-derived; inspect the original image."
+        )
     dossier = InvestigationDossier(
         version="guardian-dossier-v1",
         sources=[s.source for s in context.source_catalog.values()][:40],
         findings=findings,
         activity=context.activity[:4],
-        recommended_checks=[s[:500] for s in output.recommended_checks if s.strip()][:5],
-        limitations=list(TRACE_LIMITATIONS)
-        + [s[:500] for s in output.limitations if s.strip()][:6],
+        recommended_checks=[s.strip()[:500] for s in output.recommended_checks if s.strip()][:5],
+        limitations=limitations[:8],
         citation_warnings=warnings,
     )
     return related[:19], warnings, dossier, supports
@@ -243,14 +267,13 @@ def _validate_extracted_references(
         )
         if part
     )
-    lowered_corpus = permitted_corpus.lower()
     retained: list[str] = []
     seen: set[str] = set()
     for ref in refs:
         cleaned = ref.strip()
         if not cleaned:
             continue
-        if cleaned.lower() not in lowered_corpus:
+        if not literal_reference_present(cleaned, permitted_corpus):
             warnings.append("Dropped an extracted reference not found in submitted evidence.")
             continue
         if cleaned not in seen:

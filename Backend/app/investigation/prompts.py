@@ -7,6 +7,7 @@ and prompt-injection hardening verified against live AWS Bedrock Nova 2 Lite & K
 from __future__ import annotations
 
 PROMPT_VERSION = "guardian-customer-v1.3"
+OPS_PROMPT_VERSION = "guardian-ops-v1.3"
 
 CUSTOMER_SYSTEM_PROMPT = "\n".join(
     [

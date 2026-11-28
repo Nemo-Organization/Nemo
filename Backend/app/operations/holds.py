@@ -31,6 +31,7 @@ Rulings where the docs are silent:
   reason, from_status and restriction IDs (cleared and currently active) or released amount.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -96,23 +97,15 @@ def _utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def _recipient_restrictions(
-    session: Session, sandbox_id: UUID, recipient_account_id: UUID, now: datetime
-) -> tuple[Restriction | None, list[Restriction]]:
-    """Read-only restriction history for one recipient, computing effective EXPIRED status."""
-    rows = session.scalars(
-        select(models.RecipientRestriction)
-        .where(
-            models.RecipientRestriction.sandbox_id == sandbox_id,
-            models.RecipientRestriction.recipient_account_id == recipient_account_id,
-        )
-        .order_by(
-            models.RecipientRestriction.created_at.desc(),
-            models.RecipientRestriction.id.desc(),
-        )
-    ).all()
+def project_restrictions(
+    session: Session,
+    sandbox_id: UUID,
+    rows: Sequence[models.RecipientRestriction],
+    now: datetime,
+) -> list[Restriction]:
+    """Batch-project restriction rows with one shared `now` (2 IN queries total, no N+1)."""
     if not rows:
-        return None, []
+        return []
     ids = [row.id for row in rows]
     evidence_by_restriction: dict[UUID, list[UUID]] = {rid: [] for rid in ids}
     for restriction_id, report_id in session.execute(
@@ -136,31 +129,51 @@ def _recipient_restrictions(
             )
         )
     }
-    history: list[Restriction] = []
-    active: Restriction | None = None
+    projected: list[Restriction] = []
     for row in rows:
         effective_status = (
             "EXPIRED" if row.status == "ACTIVE" and row.expires_at <= now else row.status
         )
-        dto = Restriction(
-            id=row.id,
-            recipient_account_id=row.recipient_account_id,
-            action=row.action,
-            status=effective_status,
-            reason=row.reason,
-            evidence_report_ids=evidence_by_restriction[row.id],
-            created_at=_utc(row.created_at),
-            expires_at=_utc(row.expires_at),
-            created_by=row.created_by,
-            revocation_reason=row.revocation_reason,
-            created_by_name=actor_names.get(row.created_by),
-            revoked_at=None if row.revoked_at is None else _utc(row.revoked_at),
-            revoked_by=row.revoked_by,
-            revoked_by_name=(None if row.revoked_by is None else actor_names.get(row.revoked_by)),
+        projected.append(
+            Restriction(
+                id=row.id,
+                recipient_account_id=row.recipient_account_id,
+                action=row.action,
+                status=effective_status,
+                reason=row.reason,
+                evidence_report_ids=evidence_by_restriction[row.id],
+                created_at=_utc(row.created_at),
+                expires_at=_utc(row.expires_at),
+                created_by=row.created_by,
+                revocation_reason=row.revocation_reason,
+                created_by_name=actor_names.get(row.created_by),
+                revoked_at=None if row.revoked_at is None else _utc(row.revoked_at),
+                revoked_by=row.revoked_by,
+                revoked_by_name=(
+                    None if row.revoked_by is None else actor_names.get(row.revoked_by)
+                ),
+            )
         )
-        history.append(dto)
-        if effective_status == "ACTIVE" and active is None:
-            active = dto
+    return projected
+
+
+def _recipient_restrictions(
+    session: Session, sandbox_id: UUID, recipient_account_id: UUID, now: datetime
+) -> tuple[Restriction | None, list[Restriction]]:
+    """Read-only restriction history for one recipient, computing effective EXPIRED status."""
+    rows = session.scalars(
+        select(models.RecipientRestriction)
+        .where(
+            models.RecipientRestriction.sandbox_id == sandbox_id,
+            models.RecipientRestriction.recipient_account_id == recipient_account_id,
+        )
+        .order_by(
+            models.RecipientRestriction.created_at.desc(),
+            models.RecipientRestriction.id.desc(),
+        )
+    ).all()
+    history = project_restrictions(session, sandbox_id, rows, now)
+    active = next((item for item in history if item.status == "ACTIVE"), None)
     return active, history
 
 

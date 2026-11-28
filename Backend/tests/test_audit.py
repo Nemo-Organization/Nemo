@@ -41,8 +41,12 @@ def test_audit_records_actor_reason_target_without_secrets(browser, pg_engine):
                 "password": "never",
                 "secret": "never",
                 "api_key": "never",
+                "access_key_id": "never",
+                "credential_blob": "never",
             },
         )
+        append_audit(db, principal, "AI_RUNS_TIMED_OUT", "AI_RUN", None, {"count": 1})
+        append_audit(db, principal, "SANDBOX_CLEANUP_FAILED", "SANDBOX", None, {"count": 1})
         db.commit()
         events = db.scalars(
             select(models.AuditEvent).where(models.AuditEvent.target_id == UUID(report_id))
@@ -50,15 +54,20 @@ def test_audit_records_actor_reason_target_without_secrets(browser, pg_engine):
         assert any(e.details.get("reason", "").startswith("Verified synthetic") for e in events)
         raw = json.dumps([e.details for e in events])
         assert "never" not in raw
-    response = ops.client.get(AUDIT, params={"limit": 2, "offset": 0})
+    response = ops.client.get(AUDIT, params={"limit": 10, "offset": 0})
     assert response.status_code == 200, response.text
-    assert response.json()["total"] == 3
-    assert len(response.json()["items"]) == 2
-    assert all(e["summary"] for e in response.json()["items"])
+    items = response.json()["items"]
+    assert response.json()["total"] == 5
+    by_type = {e["event_type"]: e for e in items}
+    assert by_type["AI_RUNS_TIMED_OUT"]["summary"] != "Recorded sandbox operation."
+    assert by_type["SANDBOX_CLEANUP_FAILED"]["summary"] != "Recorded sandbox operation."
+    assert by_type["REPORT_REVIEWED"]["actor_kind"] == "OPERATOR"
+    assert by_type["REPORT_REVIEWED"]["target_type"] == "REPORT"
+    assert by_type["REPORT_REVIEWED"]["target_id"] == report_id
     assert "do-not-project" not in response.text
     assert "details" not in response.text
     assert customer.client.get(AUDIT).status_code == 403
     foreign_ops = operator_in(browser(), open_sandbox(browser()))
-    assert not {e["id"] for e in response.json()["items"]} & {
+    assert not {e["id"] for e in items} & {
         e["id"] for e in foreign_ops.client.get(AUDIT).json()["items"]
     }

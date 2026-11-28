@@ -1,5 +1,6 @@
 """Immutable reviewed recipient policy, serialized with transfer confirmation."""
 
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, select, update
@@ -12,16 +13,16 @@ from app.auth.principal import Principal
 from app.demo.queries import recipient_scope
 from app.errors import ApplicationError
 from app.operations.audit import append_audit
-from app.operations.holds import _recipient_restrictions
+from app.operations.holds import project_restrictions
 from app.transfers.locking import database_clock, lock_recipient_policy
 from app.transfers.ownership import not_found
 
 
-def restriction_view(session: Session, row: models.RecipientRestriction) -> dto.Restriction:
-    _, history = _recipient_restrictions(
-        session, row.sandbox_id, row.recipient_account_id, database_clock(session)
-    )
-    return next(item for item in history if item.id == row.id)
+def restriction_view(
+    session: Session, row: models.RecipientRestriction, *, now: datetime | None = None
+) -> dto.Restriction:
+    clock = database_clock(session) if now is None else now
+    return project_restrictions(session, row.sandbox_id, [row], clock)[0]
 
 
 def list_restrictions(
@@ -45,8 +46,9 @@ def list_restrictions(
         .limit(page.limit)
         .offset(page.offset)
     ).all()
+    now = database_clock(session)
     return dto.RestrictionList(
-        items=[restriction_view(session, r) for r in rows],
+        items=project_restrictions(session, principal.sandbox_id, rows, now),
         total=total,
         limit=page.limit,
         offset=page.offset,
@@ -71,6 +73,8 @@ def create_restriction(
     sandbox_expiry = session.scalar(
         select(models.Sandbox.expires_at).where(models.Sandbox.id == principal.sandbox_id)
     )
+    if sandbox_expiry is None:
+        raise not_found()
     if not now < command.expires_at <= sandbox_expiry:
         raise ApplicationError(
             422, "VALIDATION_ERROR", "Expiry must be future and within sandbox lifetime."
@@ -133,7 +137,7 @@ def create_restriction(
         },
     )
     session.flush()
-    view = restriction_view(session, row)
+    view = restriction_view(session, row, now=now)
     session.commit()
     return view
 
@@ -152,9 +156,11 @@ def revoke_restriction(
     row = session.scalar(
         select(models.RecipientRestriction).where(*scope).execution_options(populate_existing=True)
     )
+    if row is None:
+        raise not_found()
     now = database_clock(session)
     if row.status == "REVOKED":
-        view = restriction_view(session, row)
+        view = restriction_view(session, row, now=now)
         session.commit()
         return view
     if row.status == "EXPIRED" or row.expires_at <= now:
@@ -177,6 +183,6 @@ def revoke_restriction(
         },
     )
     session.flush()
-    view = restriction_view(session, row)
+    view = restriction_view(session, row, now=now)
     session.commit()
     return view

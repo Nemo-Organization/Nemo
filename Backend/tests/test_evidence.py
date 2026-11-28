@@ -225,6 +225,8 @@ def test_storage_outage_never_claims_evidence_available(pg_engine: Engine):
         row = ai_run_row(pg_engine, body["id"])
         assert row.evidence_object_key.startswith(f"sandboxes/{linh.sandbox_id}/analyses/")
         assert row.evidence_mime is None
+        ev = linh.client.get(f"{ANALYSES}/{body['id']}/evidence")
+        assert (ev.status_code, error_code(ev)) == (404, "NOT_FOUND")
 
 
 def test_s3_store_uses_explicit_neon_endpoint_path_style_and_sigv4(monkeypatch):

@@ -34,40 +34,63 @@ def test_preview_matches_linh_an_binh_not_mai(browser):
     assert preview(ops, report_id, batch_id).json()["already_published"] is True
 
 
-def test_publish_requires_resolved_report_and_traced_batch(browser):
+def test_publish_requires_resolved_report_and_traced_batch(browser, pg_engine):
     customer = open_sandbox(browser())
     ops = operator_in(browser(), customer)
     report_id, batch_id = notice_case(customer, ops, resolve=False)
+    with Session(pg_engine) as db:
+        other_batch_id = str(
+            db.scalar(
+                select(models.DataBatch.id).where(
+                    models.DataBatch.sandbox_id == customer.sandbox_id,
+                    models.DataBatch.id != UUID(batch_id),
+                )
+            )
+        )
     assert publish(ops, report_id, batch_id).status_code == 409
     assert preview(ops, report_id, str(uuid4())).status_code == 409
+    assert preview(ops, report_id, other_batch_id).status_code == 409
     assert review(ops, report_id).status_code == 200
     assert publish(ops, report_id, str(uuid4())).status_code == 409
+    assert publish(ops, report_id, other_batch_id).status_code == 409
     foreign = open_sandbox(browser())
     foreign_ops = operator_in(browser(), foreign)
     assert preview(foreign_ops, report_id, batch_id).status_code == 404
     no_reference = submit(customer, report_body(customer, narrative="No reference supplied")).json()
     assert review(ops, no_reference["id"]).status_code == 200
     assert publish(ops, no_reference["id"], batch_id).status_code == 409
+    dismissed = submit(customer).json()
+    assert review(ops, dismissed["id"], status="DISMISSED").status_code == 200
+    assert publish(ops, dismissed["id"], batch_id).status_code == 409
 
 
 def test_publication_retry_and_parallel_retry_create_no_duplicates(bounded_app, pg_engine):
     from app.operations.notices import publication_key
     from tests.race_support import advisory_gate, race, same_actor
 
-    customer = open_sandbox(TestClient(bounded_app))
-    ops = operator_in(TestClient(bounded_app), customer)
+    c1, c2 = TestClient(bounded_app), TestClient(bounded_app)
+    customer = open_sandbox(c1)
+    ops = operator_in(c2, customer)
     second = same_actor(bounded_app, ops)
-    report_id, batch_id = notice_case(customer, ops)
-    key = publication_key(customer.sandbox_id, UUID(report_id), UUID(batch_id))
-    results = race(
-        pg_engine,
-        advisory_gate(pg_engine, key),
-        [lambda: publish(ops, report_id, batch_id), lambda: publish(second, report_id, batch_id)],
-    )
-    assert [r.status_code for r in results] == [200, 200]
-    assert sorted(r.json()["created_count"] for r in results) == [0, 3]
-    assert {r.json()["recipient_count"] for r in results} == {3}
-    assert publish(ops, report_id, batch_id).json()["created_count"] == 0
+    try:
+        report_id, batch_id = notice_case(customer, ops)
+        key = publication_key(customer.sandbox_id, UUID(report_id), UUID(batch_id))
+        results = race(
+            pg_engine,
+            advisory_gate(pg_engine, key),
+            [
+                lambda: publish(ops, report_id, batch_id),
+                lambda: publish(second, report_id, batch_id),
+            ],
+        )
+        assert [r.status_code for r in results] == [200, 200]
+        assert sorted(r.json()["created_count"] for r in results) == [0, 3]
+        assert {r.json()["recipient_count"] for r in results} == {3}
+        assert publish(ops, report_id, batch_id).json()["created_count"] == 0
+    finally:
+        second.client.close()
+        c1.close()
+        c2.close()
     with Session(pg_engine) as db:
         assert (
             db.scalar(

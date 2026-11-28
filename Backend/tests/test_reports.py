@@ -72,12 +72,17 @@ def test_report_ownership_and_recipient_consistency(browser):
         assert error_code(response) == "VALIDATION_ERROR"
 
 
-@pytest.mark.parametrize("terminal", [False, True])
-def test_canceled_transfer_remains_reportable(browser, terminal):
+@pytest.mark.parametrize("state", ["DRAFT", "CANCELED", "EXPIRED"])
+def test_canceled_transfer_remains_reportable(browser, pg_engine, state):
+    from tests.money_support import pass_deadline
+
     customer = open_sandbox(browser())
     draft = customer.draft("NEW_RECIPIENT", 20_000)
-    if terminal:
+    if state == "CANCELED":
         assert customer.cancel(draft["id"]).status_code == 200
+    elif state == "EXPIRED":
+        pass_deadline(pg_engine, draft["id"])
+        assert customer.client.get(f"/api/v1/transfers/{draft['id']}").json()["status"] == "EXPIRED"
     response = submit(customer, report_body(customer, transfer_id=draft["id"]))
     assert response.status_code == 201, response.text
     assert response.json()["transfer_id"] == draft["id"]
@@ -143,16 +148,68 @@ def test_parallel_report_replay(bounded_app, pg_engine):
 
     from app.operations.reports import report_key
 
-    customer = open_sandbox(TestClient(bounded_app))
+    c1 = TestClient(bounded_app)
+    customer = open_sandbox(c1)
     second = same_actor(bounded_app, customer)
-    body = report_body(customer)
-    key = report_key(
-        customer.sandbox_id, UUID(customer.actor_id("Linh")), UUID(body["client_request_id"])
+    try:
+        body = report_body(customer)
+        key = report_key(
+            customer.sandbox_id,
+            UUID(customer.actor_id("Linh")),
+            UUID(body["client_request_id"]),
+        )
+        responses = race(
+            pg_engine,
+            advisory_gate(pg_engine, key),
+            [lambda: submit(customer, body), lambda: submit(second, body)],
+        )
+        assert sorted(r.status_code for r in responses) == [200, 201]
+        assert responses[0].json()["id"] == responses[1].json()["id"]
+        assert len(audit_of(pg_engine, responses[0].json()["id"], "REPORT_CREATED")) == 1
+    finally:
+        second.client.close()
+        c1.close()
+
+
+def test_get_report_detail_resolves_indirect_analysis_transfer_and_batches_list(
+    browser, guardian_app
+):
+    from sqlalchemy import event
+
+    customer = open_sandbox(browser())
+    ops = operator_in(browser(), customer)
+    draft = customer.draft("NEW_RECIPIENT", 20_000)
+    analysis = post_analysis(customer, text="A-017", transfer_id=draft["id"])
+    assert analysis.status_code == 201, analysis.text
+    # Omit transfer_id on report, linking transfer only through analysis_id.
+    created = submit(
+        customer,
+        report_body(customer, analysis_id=analysis.json()["id"], narrative="Indirect transfer"),
     )
-    responses = race(
-        pg_engine,
-        advisory_gate(pg_engine, key),
-        [lambda: submit(customer, body), lambda: submit(second, body)],
-    )
-    assert sorted(r.status_code for r in responses) == [200, 201]
-    assert responses[0].json()["id"] == responses[1].json()["id"]
+    assert created.status_code == 201, created.text
+    assert created.json()["transfer_id"] is None
+
+    detail = ops.client.get(f"{OPS_REPORTS}/{created.json()['id']}")
+    assert detail.status_code == 200, detail.text
+    data = detail.json()
+    assert data["linked_transfer"] is not None
+    assert data["linked_transfer"]["id"] == draft["id"]
+
+    # Batched list_reports avoids N+1 per-row Actor/Account queries across 8+ reports.
+    for i in range(6):
+        assert (
+            submit(customer, report_body(customer, narrative=f"Batch item {i}")).status_code == 201
+        )
+    statements: list[str] = []
+
+    def count_sql(_c, _cu, statement, _p, _ct, _em):
+        statements.append(statement)
+
+    event.listen(guardian_app.state.db_engine, "before_cursor_execute", count_sql)
+    try:
+        listed = ops.client.get(OPS_REPORTS, params={"limit": 50})
+    finally:
+        event.remove(guardian_app.state.db_engine, "before_cursor_execute", count_sql)
+    assert listed.status_code == 200 and listed.json()["total"] >= 9
+    # Auth + count + page + 2 batched IN queries <= 8 statements total (N+1 would be >20).
+    assert len(statements) <= 8, f"Expected batched queries, saw {len(statements)}"

@@ -39,7 +39,15 @@ ALLOWED_ANALYSIS_FORM_FIELDS = frozenset(
     status_code=201,
     response_model=Analysis,
     responses={200: {"model": Analysis, "description": "Exact idempotent replay"}},
-    openapi_extra=CSRF_OPENAPI,
+    openapi_extra={
+        **CSRF_OPENAPI,
+        "requestBody": {
+            "required": True,
+            "content": {
+                "multipart/form-data": {"schema": {"$ref": "#/components/schemas/CreateAnalysis"}}
+            },
+        },
+    },
     description="CUSTOMER only. Bounded synchronous live evidence analysis (20s deadline, "
     "at most 3 model requests and 4 read-only tools). Accepts text and/or PNG/JPEG/WebP image "
     f"up to 5 MiB. Exact replay returns 200 without re-invoking the model. {ORIGIN_NOTE}",

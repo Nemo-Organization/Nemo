@@ -81,7 +81,7 @@ def extract_json_object(text: str) -> dict[str, Any] | None:
     if not candidates:
         return None
     for candidate in candidates:
-        if "evidence" in candidate:
+        if "evidence" in candidate or "related_reports" in candidate:
             return candidate
     return candidates[0]
 

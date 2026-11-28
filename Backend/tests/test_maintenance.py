@@ -31,20 +31,24 @@ def expire_sandbox(engine, sandbox_id, *, age_hours=25):
 def test_overlapping_sweeps_release_once(bounded_app, pg_engine):
     from app.maintenance import sweep_transfers
 
-    customer = open_sandbox(TestClient(bounded_app))
-    held = customer.held("RISK_RECIPIENT", 20_000)
-    pass_deadline(pg_engine, held["id"])
-    results = race(
-        pg_engine,
-        row_gate(pg_engine, "accounts", customer.wallet_id),
-        [
-            lambda: sweep_transfers(lambda: Session(bounded_app.state.db_engine)),
-            lambda: sweep_transfers(lambda: Session(bounded_app.state.db_engine)),
-        ],
-    )
-    assert sum(results) == 1
-    assert account_row(pg_engine, customer.wallet_id).reserved_vnd == 0
-    assert_money_invariants(pg_engine, customer.sandbox_id)
+    c1 = TestClient(bounded_app)
+    try:
+        customer = open_sandbox(c1)
+        held = customer.held("RISK_RECIPIENT", 20_000)
+        pass_deadline(pg_engine, held["id"])
+        results = race(
+            pg_engine,
+            row_gate(pg_engine, "accounts", customer.wallet_id),
+            [
+                lambda: sweep_transfers(lambda: Session(bounded_app.state.db_engine)),
+                lambda: sweep_transfers(lambda: Session(bounded_app.state.db_engine)),
+            ],
+        )
+        assert sum(results) == 1
+        assert account_row(pg_engine, customer.wallet_id).reserved_vnd == 0
+        assert_money_invariants(pg_engine, customer.sandbox_id)
+    finally:
+        c1.close()
 
 
 def test_abandoned_pending_run_becomes_timed_out(browser, pg_engine):
@@ -253,7 +257,37 @@ def test_crash_after_upload_retains_cleanup_anchor(pg_engine):
         assert run.evidence_object_key in store.objects
         assert run.evidence_mime is None
         assert analysis_view(run).evidence_available is False
+        run_id = run.id
+    with TestClient(app) as client:
+        client.cookies.set("guardian_session", customer.client.cookies.get("guardian_session"))
+        assert client.get(f"/api/v1/analyses/{run_id}/evidence").status_code == 404
     expire_sandbox(pg_engine, customer.sandbox_id)
     result = purge_expired_sandboxes(lambda: Session(pg_engine), store)
     assert result.purged_sandboxes == 1 and result.deleted_objects == 1
     assert not store.objects
+
+
+def test_concurrent_purge_expired_sandboxes_converges_safely(pg_engine):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.maintenance import purge_expired_sandboxes
+
+    store = InMemoryEvidenceStore()
+    customer, key = stored_case(pg_engine, store)
+    barrier = threading.Barrier(2, timeout=10)
+
+    def worker():
+        barrier.wait()
+        return purge_expired_sandboxes(lambda: Session(pg_engine), store)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f1 = pool.submit(worker)
+        f2 = pool.submit(worker)
+        r1, r2 = f1.result(timeout=15), f2.result(timeout=15)
+
+    assert r1.failed_sandboxes == 0 and r2.failed_sandboxes == 0
+    assert r1.purged_sandboxes + r2.purged_sandboxes == 1
+    assert key not in store.objects
+    with Session(pg_engine) as db:
+        assert db.get(models.Sandbox, customer.sandbox_id) is None

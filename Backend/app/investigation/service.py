@@ -301,6 +301,18 @@ def create_analysis(
     # Outside any DB transaction: upload validated image bytes if present.
     if validated_image is not None:
         object_key = make_evidence_key(principal.sandbox_id, run_id, validated_image.mime)
+        # Durable cleanup anchor BEFORE uploading. MIME remains NULL until the upload is
+        # confirmed, so a pending/crashed upload never claims evidence is available.
+        with session_factory() as db:
+            db.execute(
+                update(models.AiRun)
+                .where(
+                    models.AiRun.sandbox_id == principal.sandbox_id,
+                    models.AiRun.id == run_id,
+                )
+                .values(evidence_object_key=object_key, evidence_mime=None)
+            )
+            db.commit()
         try:
             evidence_store.put(object_key, validated_image.content, validated_image.mime)
         except EvidenceStorageError:

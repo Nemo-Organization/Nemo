@@ -223,7 +223,8 @@ def test_storage_outage_never_claims_evidence_available(pg_engine: Engine):
         assert body["error_code"] == "EVIDENCE_STORAGE_UNAVAILABLE"
         assert model.calls == []
         row = ai_run_row(pg_engine, body["id"])
-        assert row.evidence_object_key is None
+        assert row.evidence_object_key.startswith(f"sandboxes/{linh.sandbox_id}/analyses/")
+        assert row.evidence_mime is None
 
 
 def test_s3_store_uses_explicit_neon_endpoint_path_style_and_sigv4(monkeypatch):
@@ -316,12 +317,12 @@ def test_db_failure_after_s3_upload_triggers_compensating_delete(pg_engine: Engi
     with TestClient(app) as client:
         linh = open_sandbox(client)
 
-    calls = 0
+    failed_after_upload = False
 
     def flaky_session_factory() -> Session:
-        nonlocal calls
-        calls += 1
-        if calls == 2:
+        nonlocal failed_after_upload
+        if store.objects and not failed_after_upload:
+            failed_after_upload = True
             raise RuntimeError("Simulated DB drop right after S3 put")
         return Session(pg_engine)
 

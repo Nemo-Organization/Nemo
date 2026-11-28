@@ -1,0 +1,259 @@
+import json
+from datetime import timedelta
+from uuid import UUID, uuid4
+
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app import models
+from app.evidence.storage import EvidenceStorageError, InMemoryEvidenceStore, make_evidence_key
+from tests.ai_support import make_ai_app, post_analysis
+from tests.money_support import (
+    account_row,
+    assert_money_invariants,
+    db_clock,
+    open_sandbox,
+    pass_deadline,
+)
+from tests.race_support import race, row_gate
+
+
+def expire_sandbox(engine, sandbox_id, *, age_hours=25):
+    with engine.begin() as conn:
+        conn.execute(
+            update(models.Sandbox)
+            .where(models.Sandbox.id == sandbox_id)
+            .values(expires_at=func.clock_timestamp() - timedelta(hours=age_hours))
+        )
+
+
+def test_overlapping_sweeps_release_once(bounded_app, pg_engine):
+    from app.maintenance import sweep_transfers
+
+    customer = open_sandbox(TestClient(bounded_app))
+    held = customer.held("RISK_RECIPIENT", 20_000)
+    pass_deadline(pg_engine, held["id"])
+    results = race(
+        pg_engine,
+        row_gate(pg_engine, "accounts", customer.wallet_id),
+        [
+            lambda: sweep_transfers(lambda: Session(bounded_app.state.db_engine)),
+            lambda: sweep_transfers(lambda: Session(bounded_app.state.db_engine)),
+        ],
+    )
+    assert sum(results) == 1
+    assert account_row(pg_engine, customer.wallet_id).reserved_vnd == 0
+    assert_money_invariants(pg_engine, customer.sandbox_id)
+
+
+def test_abandoned_pending_run_becomes_timed_out(browser, pg_engine):
+    from app.investigation.service import _conditional_finalize
+    from app.maintenance import reconcile_stale_runs
+
+    customer = open_sandbox(browser())
+    cutoff = db_clock(pg_engine) - timedelta(seconds=120)
+    stale_id, fresh_id, finished_id = uuid4(), uuid4(), uuid4()
+    with Session(pg_engine) as db:
+        for rid, status, created_at in (
+            (stale_id, "PENDING", cutoff),
+            (fresh_id, "PENDING", db_clock(pg_engine)),
+            (finished_id, "SUCCEEDED", cutoff - timedelta(seconds=1)),
+        ):
+            db.add(
+                models.AiRun(
+                    id=rid,
+                    sandbox_id=customer.sandbox_id,
+                    owner_actor_id=UUID(customer.actor_id("Linh")),
+                    client_request_id=uuid4(),
+                    kind="TEXT_ANALYSIS",
+                    input_digest="synthetic",
+                    prompt_version="test",
+                    status=status,
+                    created_at=created_at,
+                    output={"public_result": {}},
+                )
+            )
+        db.commit()
+        assert reconcile_stale_runs(db, cutoff) == 1
+        assert reconcile_stale_runs(db, cutoff) == 0
+    with Session(pg_engine) as db:
+        stale = db.get(models.AiRun, stale_id)
+        assert stale.status == "TIMED_OUT" and stale.error_code == "MODEL_TIMEOUT"
+        assert stale.finished_at is not None
+        assert db.get(models.AiRun, fresh_id).status == "PENDING"
+        assert db.get(models.AiRun, finished_id).status == "SUCCEEDED"
+        late = _conditional_finalize(
+            db,
+            sandbox_id=customer.sandbox_id,
+            run_id=stale_id,
+            status="SUCCEEDED",
+            output={"public_result": {"invented": True}},
+            provider="fake",
+            model="fake",
+            error_code=None,
+        )
+        assert late.status == "TIMED_OUT"
+        assert "invented" not in json.dumps(late.output)
+        events = db.scalars(
+            select(models.AuditEvent).where(
+                models.AuditEvent.sandbox_id == customer.sandbox_id,
+                models.AuditEvent.event_type == "AI_RUNS_TIMED_OUT",
+            )
+        ).all()
+        assert len(events) == 1 and events[0].actor_kind == "SYSTEM"
+
+
+def test_grace_period_preserves_live_sandbox(browser, pg_engine):
+    from app.maintenance import purge_expired_sandboxes
+
+    live = open_sandbox(browser())
+    recent = open_sandbox(browser())
+    expire_sandbox(pg_engine, recent.sandbox_id, age_hours=23)
+    result = purge_expired_sandboxes(lambda: Session(pg_engine), InMemoryEvidenceStore())
+    assert result.purged_sandboxes == 0
+    with Session(pg_engine) as db:
+        assert db.get(models.Sandbox, live.sandbox_id) is not None
+        assert db.get(models.Sandbox, recent.sandbox_id) is not None
+
+
+def stored_case(pg_engine, store):
+    app = make_ai_app(evidence_store=store)
+    with TestClient(app):
+        customer = open_sandbox(TestClient(app))
+        run = post_analysis(customer, text="Synthetic evidence").json()
+        run_id = UUID(run["id"])
+        key = make_evidence_key(customer.sandbox_id, run_id, "image/png")
+        store.put(key, b"synthetic", "image/png")
+        with pg_engine.begin() as conn:
+            conn.execute(
+                update(models.AiRun)
+                .where(models.AiRun.id == run_id)
+                .values(evidence_object_key=key, evidence_mime="image/png")
+            )
+        expire_sandbox(pg_engine, customer.sandbox_id)
+    return customer, key
+
+
+def test_failed_object_delete_preserves_retryable_sandbox(pg_engine):
+    from app.maintenance import purge_expired_sandboxes
+
+    class FailingDelete(InMemoryEvidenceStore):
+        def delete(self, key):
+            assert pg_engine.pool.checkedout() == 0
+            raise EvidenceStorageError("secret-db-url-never-log")
+
+    store = FailingDelete()
+    customer, key = stored_case(pg_engine, store)
+    result = purge_expired_sandboxes(lambda: Session(pg_engine), store)
+    assert result.failed_sandboxes == 1 and result.purged_sandboxes == 0
+    with Session(pg_engine) as db:
+        assert db.get(models.Sandbox, customer.sandbox_id) is not None
+        assert (
+            db.scalar(
+                select(models.AiRun.evidence_object_key).where(
+                    models.AiRun.sandbox_id == customer.sandbox_id
+                )
+            )
+            == key
+        )
+    store.delete = InMemoryEvidenceStore.delete.__get__(store)
+    retry = purge_expired_sandboxes(lambda: Session(pg_engine), store)
+    assert retry.purged_sandboxes == 1 and retry.failed_sandboxes == 0
+
+
+def test_second_cleanup_is_safe(pg_engine):
+    from app.maintenance import purge_expired_sandboxes
+
+    class CheckingDelete(InMemoryEvidenceStore):
+        def delete(self, key):
+            assert pg_engine.pool.checkedout() == 0
+            with Session(pg_engine) as db:
+                assert (
+                    db.scalar(
+                        select(models.AiRun.id).where(models.AiRun.evidence_object_key == key)
+                    )
+                    is not None
+                )
+            super().delete(key)
+
+    store = CheckingDelete()
+    customer, key = stored_case(pg_engine, store)
+    first = purge_expired_sandboxes(lambda: Session(pg_engine), store)
+    assert first.purged_sandboxes == 1 and first.deleted_objects == 1
+    with Session(pg_engine) as db:
+        assert db.get(models.Sandbox, customer.sandbox_id) is None
+        assert (
+            db.scalar(
+                select(func.count())
+                .select_from(models.Actor)
+                .where(models.Actor.sandbox_id == customer.sandbox_id)
+            )
+            == 0
+        )
+    assert key not in store.objects
+    second = purge_expired_sandboxes(lambda: Session(pg_engine), store)
+    assert second.purged_sandboxes == second.deleted_objects == second.failed_sandboxes == 0
+
+
+def test_cli_redacts_failure_and_exits_nonzero(pg_engine, capsys):
+    from app.maintenance import main
+
+    class FailingDelete(InMemoryEvidenceStore):
+        def delete(self, _key):
+            raise EvidenceStorageError("secret-db-url-never-log")
+
+    store = FailingDelete()
+    stored_case(pg_engine, store)
+    result = main(session_factory=lambda: Session(pg_engine), evidence_store=store)
+    assert result == 1
+    output = capsys.readouterr().out
+    assert "secret-db-url" not in output and "postgresql" not in output
+    assert json.loads(output)["failed_sandboxes"] == 1
+    from app.maintenance import purge_expired_sandboxes
+
+    store.delete = InMemoryEvidenceStore.delete.__get__(store)
+    assert purge_expired_sandboxes(lambda: Session(pg_engine), store).failed_sandboxes == 0
+
+
+def test_crash_after_upload_retains_cleanup_anchor(pg_engine):
+    import pytest
+
+    from app.auth.principal import Principal
+    from app.investigation.service import AnalysisInput, analysis_view, create_analysis
+    from app.maintenance import purge_expired_sandboxes
+    from tests.ai_support import ScriptedModel, make_image_bytes
+    from tests.conftest import guardian_test_settings
+
+    class CrashAfterPut(InMemoryEvidenceStore):
+        def put(self, key, content, mime):
+            super().put(key, content, mime)
+            raise SystemExit("Synthetic process death after storing evidence")
+
+    app = make_ai_app()
+    with TestClient(app):
+        customer = open_sandbox(TestClient(app))
+    store = CrashAfterPut()
+    principal = Principal(
+        customer.sandbox_id, UUID(customer.actor_id("Linh")), "CUSTOMER", "crash-test"
+    )
+    with pytest.raises(SystemExit):
+        create_analysis(
+            lambda: Session(pg_engine),
+            principal,
+            AnalysisInput(
+                client_request_id=uuid4(), image_bytes=make_image_bytes(), image_mime="image/png"
+            ),
+            settings=guardian_test_settings(),
+            evidence_store=store,
+            reasoning_model=ScriptedModel([]),
+        )
+    with Session(pg_engine) as db:
+        run = db.scalar(select(models.AiRun).where(models.AiRun.sandbox_id == customer.sandbox_id))
+        assert run.evidence_object_key in store.objects
+        assert run.evidence_mime is None
+        assert analysis_view(run).evidence_available is False
+    expire_sandbox(pg_engine, customer.sandbox_id)
+    result = purge_expired_sandboxes(lambda: Session(pg_engine), store)
+    assert result.purged_sandboxes == 1 and result.deleted_objects == 1
+    assert not store.objects

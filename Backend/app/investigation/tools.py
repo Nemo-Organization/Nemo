@@ -89,6 +89,10 @@ class ToolGateway:
     def schemas_for(self, context: InvestigationContext) -> list[ToolSchema]:
         if context.principal.role == "CUSTOMER":
             return list(CUSTOMER_TOOL_SCHEMAS)
+        if context.principal.role == "OPERATOR" and context.kind == "REPORT_GROUPING":
+            from app.investigation.ops_tools import OPS_TOOL_SCHEMAS
+
+            return list(OPS_TOOL_SCHEMAS)
         return []
 
     def execute(self, context: InvestigationContext, call: ToolCallRequest) -> ToolReceipt:
@@ -109,6 +113,10 @@ class ToolGateway:
 
         if call.name == "get_customer_context":
             return self._get_customer_context(context, call)
+        if context.principal.role == "OPERATOR" and context.kind == "REPORT_GROUPING":
+            from app.investigation.ops_tools import execute_ops_tool
+
+            return execute_ops_tool(self._session_factory, context, call)
 
         summary = "Requested tool is unavailable."
         step = _record_activity(context, tool=call.name, status="UNAVAILABLE", summary=summary)

@@ -195,18 +195,14 @@ def review_report(
 
 
 def trace_report(session: Session, principal: Principal, report_id: UUID) -> dto.Trace:
-    """Shared interface completed with exact issued-reference queries in Task 12."""
-    scoped_report(session, principal, report_id)
-    return dto.Trace(
-        status="NO_REFERENCE",
-        references=[],
-        access_events=[],
-        candidate_customer_count=0,
-        limitations=["Exact tracing is not yet available; source remains uncertain."],
-    )
+    from app.investigation.trace import trace_report as exact_trace
+
+    return exact_trace(session, principal, report_id)
 
 
 def get_report_detail(session: Session, principal: Principal, report_id: UUID) -> dto.ReportDetail:
+    from app.investigation.grouping import latest_investigation
+
     row = scoped_report(session, principal, report_id)
     report = report_view(session, row)
     analysis = (
@@ -253,5 +249,5 @@ def get_report_detail(session: Session, principal: Principal, report_id: UUID) -
         linked_order_reference=order_reference,
         active_restriction=active,
         restriction_history=history,
-        latest_investigation=None,
+        latest_investigation=latest_investigation(session, principal, report_id),
     )

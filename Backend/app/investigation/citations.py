@@ -70,6 +70,89 @@ def _scalar_equals_typed(actual: object, expected: object) -> bool:
     return type(actual) is type(expected) and actual == expected
 
 
+def validate_ops_output(output, context):
+    """Only observed admitted reports and literal quotes can become related-case links."""
+    from app.api.schemas import RelatedReport
+    from app.investigation.trace import TRACE_LIMITATIONS
+
+    warnings = list(context.citation_warnings)
+    observed = {
+        str(r.source.resource_id): r
+        for r in context.source_catalog.values()
+        if r.source.kind == "REPORT"
+    }
+    related, seen = [], set()
+    for proposal in output.related_reports:
+        rid = str(proposal.report_id)
+        source = observed.get(rid)
+        row = context.report_snapshot.get(rid)
+        if (
+            row is None
+            or source is None
+            or proposal.report_id == context.root_report_id
+            or rid in seen
+        ):
+            warnings.append("Dropped an unobserved, duplicate, target or inaccessible report link.")
+            continue
+        quotes = []
+        for quote in proposal.quotes:
+            if (
+                quote.source != "REPORT"
+                or quote.report_id != proposal.report_id
+                or not quote.text
+                or quote.text not in (source.raw_text or "")
+            ):
+                warnings.append("Dropped an unsupported related-report quotation.")
+                continue
+            quotes.append(Quote(source="REPORT", text=quote.text, report_id=proposal.report_id))
+        if not quotes:
+            warnings.append("Dropped a related-report link with no supported quotation.")
+            continue
+        seen.add(rid)
+        related.append(
+            RelatedReport(
+                report_id=proposal.report_id,
+                rationale=proposal.rationale,
+                quotes=quotes,
+                summary=row["summary"],
+                status=row["status"],
+            )
+        )
+    findings, supports = [], []
+    for proposal in output.findings[:8]:
+        if any(
+            isinstance(s, QuoteSupport)
+            and (
+                s.source_id not in context.source_catalog
+                or s.exact_quote not in (context.source_catalog[s.source_id].raw_text or "")
+            )
+            for s in proposal.supports
+        ):
+            warnings.append("Dropped a finding with a nonliteral or unknown quote source.")
+            continue
+        finding, support = _validate_finding_proposal(
+            proposal,
+            context,
+            CUSTOMER_SOURCE_KINDS | {"REPORT", "TRACE_REFERENCE", "ACCESS_EVENT"},
+            warnings,
+        )
+        if finding is not None:
+            findings.append(finding)
+            supports.append(support)
+    warnings = list(dict.fromkeys(warnings))[:10]
+    dossier = InvestigationDossier(
+        version="guardian-dossier-v1",
+        sources=[s.source for s in context.source_catalog.values()][:40],
+        findings=findings,
+        activity=context.activity[:4],
+        recommended_checks=[s[:500] for s in output.recommended_checks if s.strip()][:5],
+        limitations=list(TRACE_LIMITATIONS)
+        + [s[:500] for s in output.limitations if s.strip()][:6],
+        citation_warnings=warnings,
+    )
+    return related[:19], warnings, dossier, supports
+
+
 @dataclass(frozen=True, slots=True)
 class ValidatedCustomerAnalysis:
     finding: Literal["MISMATCH", "CONSISTENT", "UNCERTAIN"]
@@ -379,10 +462,11 @@ def build_partial_dossier(
 ) -> InvestigationDossier:
     """Build a safe partial dossier for FAILED or TIMED_OUT runs with permitted sources/activity."""
     register_customer_input_sources(context)
+    allowed = CUSTOMER_SOURCE_KINDS
+    if context.principal.role == "OPERATOR" and context.kind == "REPORT_GROUPING":
+        allowed = allowed | {"REPORT", "TRACE_REFERENCE", "ACCESS_EVENT"}
     public_sources = [
-        record.source
-        for record in context.source_catalog.values()
-        if record.source.kind in CUSTOMER_SOURCE_KINDS
+        record.source for record in context.source_catalog.values() if record.source.kind in allowed
     ][:40]
     dedup_warnings = list(dict.fromkeys(w[:500] for w in context.citation_warnings if w.strip()))[
         :10

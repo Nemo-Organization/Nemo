@@ -121,6 +121,24 @@ class CustomerModelOutput(BaseModel):
     limitations: list[str] = Field(default_factory=list)
 
 
+class RelatedReportProposal(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    report_id: UUID
+    rationale: Annotated[str, Field(min_length=1, max_length=1500)]
+    quotes: Annotated[list[ModelQuoteInput], Field(max_length=10)] = Field(default_factory=list)
+
+
+class OpsModelOutput(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    related_reports: Annotated[list[RelatedReportProposal], Field(max_length=40)] = Field(
+        default_factory=list
+    )
+    missing_information: list[str] = Field(default_factory=list)
+    findings: list[FindingProposal] = Field(default_factory=list)
+    recommended_checks: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+
+
 @dataclass(slots=True)
 class SourceRecord:
     source: InvestigationSource
@@ -157,12 +175,15 @@ class InvestigationContext:
     activity: list[InvestigationActivity] = field(default_factory=list)
     citation_warnings: list[str] = field(default_factory=list)
     total_tool_bytes: int = 0
+    root_report_id: UUID | None = None
+    report_snapshot: dict[str, Any] = field(default_factory=dict)
+    established_batch_ids: set[UUID] = field(default_factory=set)
 
 
 @dataclass(slots=True)
 class InvestigationRunResult:
     status: RunStatus
-    parsed_output: CustomerModelOutput | None
+    parsed_output: CustomerModelOutput | OpsModelOutput | None
     provider: str | None
     model: str | None
     error_code: str | None

@@ -1,11 +1,14 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Path, Query
+from fastapi import APIRouter, Path, Query, Request
+from sqlalchemy.orm import Session
 
 from app.api.pagination import PageParams
 from app.api.schemas import (
     CreateRestriction,
+    InvestigateReport,
+    Investigation,
     OpsHoldDetail,
     Report,
     ReportDetail,
@@ -15,6 +18,7 @@ from app.api.schemas import (
     ReviewHold,
     ReviewReport,
     RevokeRestriction,
+    Trace,
     Transfer,
     TransferList,
 )
@@ -24,12 +28,44 @@ from app.auth.dependencies import (
     DbSession,
     OperatorReader,
     OperatorWriter,
+    settings_of,
 )
+from app.investigation.grouping import investigate_report
 from app.operations import holds, reports, restrictions
 
 router = APIRouter(tags=["Operations"])
 Pagination = Annotated[PageParams, Query()]
 TransferId = Annotated[UUID, Path(alias="id")]
+
+
+@router.get("/ops/reports/{id}/trace", operation_id="traceReport", response_model=Trace)
+def trace_report(principal: OperatorReader, transfer_id: TransferId, session: DbSession) -> Trace:
+    return reports.trace_report(session, principal, transfer_id)
+
+
+@router.post(
+    "/ops/reports/{id}/investigate",
+    operation_id="investigateReport",
+    response_model=Investigation,
+    openapi_extra=CSRF_OPENAPI,
+)
+def investigate(
+    principal: OperatorWriter,
+    transfer_id: TransferId,
+    body: InvestigateReport,
+    request: Request,
+    session: DbSession,
+) -> Investigation:
+    session.close()
+    engine = request.app.state.db_engine
+    return investigate_report(
+        lambda: Session(engine),
+        principal,
+        transfer_id,
+        body.client_request_id,
+        settings=settings_of(request),
+        reasoning_model=request.app.state.reasoning_model,
+    )
 
 
 @router.get(

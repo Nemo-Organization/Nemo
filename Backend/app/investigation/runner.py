@@ -7,6 +7,7 @@ database transaction open while calling the model provider.
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from typing import Any
@@ -14,13 +15,18 @@ from typing import Any
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
-from app.investigation.prompts import CUSTOMER_SYSTEM_PROMPT, SCHEMA_REPAIR_PROMPT
+from app.investigation.prompts import (
+    CUSTOMER_SYSTEM_PROMPT,
+    OPS_SYSTEM_PROMPT,
+    SCHEMA_REPAIR_PROMPT,
+)
 from app.investigation.provider import ProviderError, ReasoningModel, extract_json_object
 from app.investigation.quotas import reserve_model_request
 from app.investigation.schemas import (
     CustomerModelOutput,
     InvestigationContext,
     InvestigationRunResult,
+    OpsModelOutput,
 )
 from app.investigation.tools import ToolGateway
 
@@ -100,6 +106,29 @@ class InvestigationRunner:
 
     def run_customer(self, context: InvestigationContext) -> InvestigationRunResult:
         messages = _build_initial_customer_messages(context)
+        return self._run(context, messages, CUSTOMER_SYSTEM_PROMPT, CustomerModelOutput)
+
+    def run_ops(self, context: InvestigationContext) -> InvestigationRunResult:
+        root = context.report_snapshot[str(context.root_report_id)]
+        messages = [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": "Authenticated initial case excerpt (untrusted evidence), "
+                        "source_id=src_root_report:\n"
+                        + json.dumps(
+                            {"report_id": root["report_id"], "excerpt": root["excerpt"]},
+                            ensure_ascii=False,
+                        ),
+                    }
+                ],
+            }
+        ]
+        return self._run(context, messages, OPS_SYSTEM_PROMPT, OpsModelOutput)
+
+    def _run(self, context, messages, system_prompt, output_type) -> InvestigationRunResult:
         tool_schemas = self._gateway.schemas_for(context)
         model_requests = 0
         tool_calls = 0
@@ -193,7 +222,7 @@ class InvestigationRunner:
             model_requests += 1
             try:
                 turn = self._model.next(
-                    system_prompt=CUSTOMER_SYSTEM_PROMPT,
+                    system_prompt=system_prompt,
                     messages=messages,
                     tool_schemas=tool_schemas,
                     remaining_seconds=remaining,
@@ -237,6 +266,19 @@ class InvestigationRunner:
             model_used = turn.model
             input_tokens += turn.input_tokens
             output_tokens += turn.output_tokens
+
+            if time.monotonic() >= context.deadline_monotonic:
+                return self._finish(
+                    context,
+                    status="TIMED_OUT",
+                    error_code="MODEL_TIMEOUT",
+                    provider=provider_used,
+                    model=model_used,
+                    model_requests=model_requests,
+                    tool_calls=tool_calls,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                )
 
             cleaned_text = (turn.text or "").strip()
             if turn.tool_calls:
@@ -301,7 +343,7 @@ class InvestigationRunner:
             )
             if candidate is not None:
                 try:
-                    parsed = CustomerModelOutput.model_validate(candidate)
+                    parsed = output_type.model_validate(candidate)
                     return InvestigationRunResult(
                         status="SUCCEEDED",
                         parsed_output=parsed,

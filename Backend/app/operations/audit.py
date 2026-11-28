@@ -16,9 +16,12 @@ from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import models
+from app.api import schemas as dto
+from app.api.pagination import PageParams
 from app.auth.principal import DemoPrincipal, Principal, SystemPrincipal
 
 AuditPrincipal = Principal | DemoPrincipal | SystemPrincipal
@@ -87,3 +90,48 @@ def append_audit(
             details=sanitize_details(dict(details)),
         )
     )
+
+
+_SUMMARIES = {
+    "REPORT_CREATED": "Customer report submitted for review.",
+    "REPORT_REVIEWED": "Operator recorded a report review.",
+    "RESTRICTION_CREATED": "Operator created a reviewed recipient restriction.",
+    "RESTRICTION_REVOKED": "Operator revoked a recipient restriction.",
+    "NOTICES_PUBLISHED": "Operator published precautionary batch notices.",
+    "NOTICE_READ": "Customer read a safety notice.",
+    "TRANSFER_SUCCEEDED": "Transfer posted to the synthetic ledger.",
+    "TRANSFER_HELD": "Transfer held for recipient review.",
+    "TRANSFER_CANCELED": "Customer canceled a transfer.",
+    "TRANSFER_APPROVED": "Operator cleared a hold for customer reconfirmation.",
+    "TRANSFER_REJECTED": "Operator rejected a held transfer.",
+    "TRANSFER_EXPIRED": "Transfer expired and its reservation was released.",
+    "REFUND_SETTLED": "Demo controller settled an approved refund.",
+    "AI_MODEL_REQUEST_RESERVED": "A bounded AI provider request was reserved.",
+}
+
+
+def list_audit(session: Session, principal: Principal, page: PageParams) -> dto.AuditEventList:
+    scope = models.AuditEvent.sandbox_id == principal.sandbox_id
+    total = session.scalar(select(func.count()).select_from(models.AuditEvent).where(scope))
+    rows = session.scalars(
+        select(models.AuditEvent)
+        .where(scope)
+        .order_by(models.AuditEvent.created_at.desc(), models.AuditEvent.id.desc())
+        .limit(page.limit)
+        .offset(page.offset)
+    ).all()
+    # Free-form reasons and arbitrary JSON never enter the public audit summary.
+    items = [
+        dto.AuditEvent(
+            id=r.id,
+            actor_id=r.actor_id,
+            actor_kind=r.actor_kind,
+            event_type=r.event_type,
+            target_type=r.target_type,
+            target_id=r.target_id,
+            created_at=r.created_at,
+            summary=_SUMMARIES.get(r.event_type, "Recorded sandbox operation."),
+        )
+        for r in rows
+    ]
+    return dto.AuditEventList(items=items, total=total, limit=page.limit, offset=page.offset)

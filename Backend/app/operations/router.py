@@ -6,10 +6,14 @@ from sqlalchemy.orm import Session
 
 from app.api.pagination import PageParams
 from app.api.schemas import (
+    AuditEventList,
     CreateRestriction,
     InvestigateReport,
     Investigation,
+    NoticePreview,
     OpsHoldDetail,
+    PublishNotice,
+    PublishResult,
     Report,
     ReportDetail,
     ReportList,
@@ -31,11 +35,37 @@ from app.auth.dependencies import (
     settings_of,
 )
 from app.investigation.grouping import investigate_report
-from app.operations import holds, reports, restrictions
+from app.operations import audit, holds, notices, reports, restrictions
 
 router = APIRouter(tags=["Operations"])
 Pagination = Annotated[PageParams, Query()]
 TransferId = Annotated[UUID, Path(alias="id")]
+
+
+@router.get(
+    "/ops/reports/{id}/notice-preview", operation_id="previewNotice", response_model=NoticePreview
+)
+def preview_notice(
+    principal: OperatorReader, transfer_id: TransferId, batch_id: UUID, session: DbSession
+) -> NoticePreview:
+    return notices.preview_notices(session, principal, transfer_id, batch_id)
+
+
+@router.post(
+    "/ops/reports/{id}/notices",
+    operation_id="publishNotices",
+    response_model=PublishResult,
+    openapi_extra=CSRF_OPENAPI,
+)
+def publish_notices(
+    principal: OperatorWriter, transfer_id: TransferId, body: PublishNotice, session: DbSession
+) -> PublishResult:
+    return notices.publish_notices(session, principal, transfer_id, body)
+
+
+@router.get("/ops/audit-events", operation_id="listAudit", response_model=AuditEventList)
+def list_audit(principal: OperatorReader, page: Pagination, session: DbSession) -> AuditEventList:
+    return audit.list_audit(session, principal, page)
 
 
 @router.get("/ops/reports/{id}/trace", operation_id="traceReport", response_model=Trace)

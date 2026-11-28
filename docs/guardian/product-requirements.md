@@ -16,7 +16,7 @@ Success means a judge can change the evidence and observe a correspondingly diff
 | Operator | Reports, evidence and reviews | Read sandbox reports and trace evidence; resolve reports; create/revoke restrictions; approve/reject held transfers; publish batch notices |
 | Demo controller | Scenario toolbar | Create a new isolated sandbox, choose a seeded actor, settle a seeded approved refund |
 
-The customer screen contains a balance/available-balance summary, transfer form, risk result, optional screenshot action, refund context and notices. A separate full customer dashboard is unnecessary. The operator screen contains report and hold queues and a detail drawer/page. The detail view includes source evidence, trace matches, recipient decision and notice preview.
+The customer starts with available funds and a transfer form. Opening “Review transfer” shows recipient, amount and any applicable reasons. From this review or the held transfer, the customer can check a message and return to that same transfer. Orders, reports, transaction history and safety notices have their own entry points. Surface a published notice for its recipient on the wallet. Grouping these destinations into tabs is a layout choice. The operator screen contains report and hold queues and a detail drawer/page. The detail view includes source evidence, trace matches, recipient decision and notice preview.
 
 ## Functional requirements
 
@@ -43,9 +43,13 @@ The customer screen contains a balance/available-balance summary, transfer form,
 
 ## Risk presentation
 
-`ALLOW` means no configured intervention was triggered with the available evidence. Use customer copy such as “No additional warning identified.” `WARN` shows specific reasons and provides Cancel/Continue controls. `HOLD` indicates a pending review, funds reserved, deadline and cancellation. Never display “Guaranteed safe.”
+For a draft, assessment only describes what confirmation would do. At ALLOW, use a quiet line such as “No additional warning identified.” At WARN, show the actual reasons and ask the customer to cancel or acknowledge the current warning and continue. At HOLD, explain the verified recipient restriction, the amount that would be reserved and the option to cancel. Label the continuation “Tiếp tục để rà soát”. Message checking is available on all three paths.
 
-Recipient findings and behavioral reasons remain separate in the response. A behavioral warning does not label a merchant fraudulent. The primary video uses a verified `HOLD` recipient; the anomaly branch remains available on the live product.
+After confirmation returns RISK_HELD, show the actual reservation, reason, review status, original deadline and cancellation action. The held amount applies to this transfer; the customer can start another within their remaining available funds. READY keeps the reservation and original deadline. Offer final confirmation or cancellation. Show a payment receipt only for SUCCEEDED.
+
+The wallet emphasizes available funds. When reserved funds are zero, all three figures are available in balance details. When positive, also show the wallet’s total reserved funds and posted balance beside the available figure. Transfer detail identifies the amount held for that specific transfer.
+
+Recipient findings and behavioral reasons remain separate in the response. Localize the applicable reasons with their source; show only relevant information by default. A behavioral warning does not label a merchant fraudulent. The primary video uses a verified `HOLD` recipient; the anomaly branch remains available on the live product.
 
 ## Transfer state machine
 

@@ -49,6 +49,7 @@ from app.api.schemas import (
 )
 from app.auth.principal import Principal
 from app.errors import ApplicationError
+from app.investigation.service import latest_transfer_analysis
 from app.operations.audit import append_audit
 from app.risk.facts import RiskFacts, collect_facts
 from app.risk.service import state_conflict
@@ -198,7 +199,7 @@ def get_hold(session: Session, principal: Principal, transfer_id: UUID) -> OpsHo
             role=customer_row.role,
             display_name=customer_row.display_name,
         ),
-        linked_analysis=None,
+        linked_analysis=latest_transfer_analysis(session, principal.sandbox_id, transfer.id),
         active_restriction=active_restriction,
         restriction_history=restriction_history,
     )

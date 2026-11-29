@@ -47,14 +47,16 @@ def candidate_codes(session: Session, row: models.Report) -> list[str]:
             # Old successful runs may predate strict token validation. Recheck original
             # permitted evidence before allowing any stored candidate to establish scope.
             texts = (analysis.input_text, evidence.get("transcription"))
-            codes.update(
-                c
-                for c in evidence.get("extracted_references", [])
-                if isinstance(c, str)
-                and any(
-                    literal_reference_present(c, text) for text in texts if isinstance(text, str)
-                )
-            )
+            for raw_ref in evidence.get("extracted_references", []):
+                if not isinstance(raw_ref, str):
+                    continue
+                token = raw_ref.strip()
+                if CODE_PATTERN.fullmatch(token) and any(
+                    literal_reference_present(token, text)
+                    for text in texts
+                    if isinstance(text, str)
+                ):
+                    codes.add(token)
     return sorted(codes)
 
 

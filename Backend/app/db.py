@@ -20,7 +20,7 @@ def create_database_engine(settings: Settings) -> Engine:
         pool_pre_ping=True,
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
-        connect_args={"connect_timeout": 5},
+        connect_args={"connect_timeout": settings.db_connect_timeout},
         hide_parameters=True,
     )
 

@@ -30,6 +30,7 @@ from app.api.schemas import (
 )
 from app.auth.principal import Principal
 from app.errors import ApplicationError
+from app.evidence.ocr import OcrExtractor
 from app.evidence.storage import EvidenceStorageError, EvidenceStore, make_evidence_key
 from app.evidence.validation import ValidatedImage, validate_image_upload
 from app.investigation.citations import build_partial_dossier, validate_customer_output
@@ -240,6 +241,7 @@ def create_analysis(
     settings: Settings,
     evidence_store: EvidenceStore,
     reasoning_model: ReasoningModel,
+    ocr_extractor: OcrExtractor | None = None,
 ) -> Analysis:
     """Validate input, admit PENDING run, upload evidence, run bounded AI, and finalize."""
     if data.text is not None and len(data.text) > settings.ai_max_text_chars:
@@ -363,7 +365,21 @@ def create_analysis(
                 pass
             raise
 
-    # Outside any DB transaction: execute bounded read-only AI runner.
+    # Outside any DB transaction: run optional bounded OCR (counted inside shared 20s deadline)
+    # once for this newly admitted run, then execute the bounded read-only AI runner.
+    deadline_monotonic = time.monotonic() + float(settings.ai_timeout_seconds)
+    ocr_text: str | None = None
+    ocr_status = "SKIPPED"
+    ocr_seconds: float | None = None
+    if validated_image is not None and ocr_extractor is not None:
+        remaining_for_ocr = deadline_monotonic - time.monotonic()
+        ocr_result = ocr_extractor.extract(
+            validated_image.content, remaining_seconds=remaining_for_ocr
+        )
+        ocr_text = ocr_result.text
+        ocr_status = ocr_result.status
+        ocr_seconds = round(ocr_result.elapsed_seconds, 3)
+
     context = InvestigationContext(
         principal=principal,
         run_id=run_id,
@@ -373,7 +389,9 @@ def create_analysis(
         customer_text=normalized_text,
         image_bytes=None if validated_image is None else validated_image.content,
         image_mime=None if validated_image is None else validated_image.mime,
-        deadline_monotonic=time.monotonic() + float(settings.ai_timeout_seconds),
+        deadline_monotonic=deadline_monotonic,
+        ocr_text=ocr_text,
+        ocr_status=ocr_status,
         max_model_requests=settings.ai_max_model_requests,
         max_tool_calls=settings.ai_max_tool_calls,
         max_output_tokens=settings.ai_max_output_tokens,
@@ -384,10 +402,26 @@ def create_analysis(
         session_factory=session_factory,
         global_daily_limit=settings.ai_daily_global_limit,
     )
-    result = runner.run_customer(context)
+    result = runner.run_customer(context, official_facts=official_facts)
 
     if result.status == "SUCCEEDED" and result.parsed_output is not None:
-        validated = validate_customer_output(result.parsed_output, official_facts, context)
+        validated = (
+            result.validated_result
+            if result.validated_result is not None
+            else validate_customer_output(result.parsed_output, official_facts, context)
+        )
+        exec_payload: dict[str, Any] = {
+            "model_requests": result.model_requests,
+            "tool_calls": result.tool_calls,
+            "input_tokens": result.input_tokens,
+            "output_tokens": result.output_tokens,
+            "validated_supports": validated.validated_supports,
+            "ocr_status": ocr_status,
+        }
+        if ocr_seconds is not None:
+            exec_payload["ocr_seconds"] = ocr_seconds
+        if result.global_quota_remaining is not None:
+            exec_payload["global_quota_remaining"] = result.global_quota_remaining
         envelope: dict[str, Any] = {
             "output_version": OUTPUT_VERSION,
             "public_result": {
@@ -396,13 +430,7 @@ def create_analysis(
                 "official_facts": official_facts.model_dump(mode="json"),
             },
             "dossier": validated.dossier.model_dump(mode="json"),
-            "_execution": {
-                "model_requests": result.model_requests,
-                "tool_calls": result.tool_calls,
-                "input_tokens": result.input_tokens,
-                "output_tokens": result.output_tokens,
-                "validated_supports": validated.validated_supports,
-            },
+            "_execution": exec_payload,
         }
         final_status = "SUCCEEDED"
         final_error = None
@@ -413,6 +441,18 @@ def create_analysis(
             else "Analysis could not complete; official facts remain valid."
         )
         partial = build_partial_dossier(context, limitation=limitation)
+        exec_payload = {
+            "model_requests": result.model_requests,
+            "tool_calls": result.tool_calls,
+            "input_tokens": result.input_tokens,
+            "output_tokens": result.output_tokens,
+            "error_code": result.error_code,
+            "ocr_status": ocr_status,
+        }
+        if ocr_seconds is not None:
+            exec_payload["ocr_seconds"] = ocr_seconds
+        if result.global_quota_remaining is not None:
+            exec_payload["global_quota_remaining"] = result.global_quota_remaining
         envelope = {
             "output_version": OUTPUT_VERSION,
             "public_result": {
@@ -421,13 +461,7 @@ def create_analysis(
                 "official_facts": official_facts.model_dump(mode="json"),
             },
             "dossier": partial.model_dump(mode="json"),
-            "_execution": {
-                "model_requests": result.model_requests,
-                "tool_calls": result.tool_calls,
-                "input_tokens": result.input_tokens,
-                "output_tokens": result.output_tokens,
-                "error_code": result.error_code,
-            },
+            "_execution": exec_payload,
         }
         final_status = result.status
         final_error = result.error_code

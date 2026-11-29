@@ -103,6 +103,7 @@ async def create_analysis(
         settings=settings,
         evidence_store=request.app.state.evidence_store,
         reasoning_model=request.app.state.reasoning_model,
+        ocr_extractor=getattr(request.app.state, "ocr_extractor", None),
     )
     if result.replayed:
         response.status_code = 200

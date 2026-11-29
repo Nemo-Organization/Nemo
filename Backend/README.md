@@ -54,6 +54,24 @@ Consume snake_case wire DTOs and preserve required nullable fields. Lists use li
 
 Investigation replay uses the same POST and client key; it reuses saved sources without another model call. Only an explicit rerun gets a new key. Clear cached actor data on selection. Notice preview can precede resolution; publication requires resolution and a matched batch. Marking an owned notice read preserves its first timestamp. Private images are available only through the authenticated evidence endpoint. See [validation](../docs/guardian/validation.md) for observed checks and the delivery commit range.
 
+### Local quickstart for Frontend developers
+
+Keep `PUBLIC_APP_ORIGIN=http://localhost:3000` in `Backend/.env` and choose one of two ways to run the API on `http://localhost:8080`:
+
+1. **Docker (recommended — zero Python/Tesseract setup, includes Vietnamese OCR `AI_OCR_ENABLED=true` by default):**
+   - Ask the team for the private development `Backend/.env` (contains the Neon dev `DATABASE_URL`, `EVIDENCE_*` storage vars, and `AI_PROVIDER=bedrock_proxy` / `AI_MODEL` / `AI_PROXY_URL` / `AI_API_KEY`).
+   - From the repository root (`-e AI_OCR_ENABLED=true` ensures container OCR stays enabled even if your local `.env` copied `AI_OCR_ENABLED=false` from `.env.example`):
+     ```powershell
+     docker build -t guardian-backend:local Backend
+     docker run --rm --env-file Backend/.env -p 8080:8080 -e PORT=8080 -e AI_OCR_ENABLED=true guardian-backend:local
+     ```
+2. **Native Python (`run.bat` / `bash run.sh` — works without installing Tesseract):**
+   - Run `uv sync --locked` once inside `Backend/`, put the development `Backend/.env` in place, run `uv run alembic upgrade head` if pointing at an empty DB, then start with `run.bat` (Windows) or `bash run.sh` (macOS/Linux).
+   - **What works with minimal `.env`:** With only `DATABASE_URL`, all money, hold, report, restriction, trace, notice and audit flows work end-to-end; AI analysis/investigation routes additionally need `AI_*` (and `EVIDENCE_*` for screenshot uploads).
+   - **OCR on host:** Bare Python defaults to `AI_OCR_ENABLED=false` (screenshot analysis runs in vision-only mode without installing Tesseract). To enable hybrid Vietnamese OCR natively on your machine, install Tesseract + the `vie` traineddata (`brew install tesseract tesseract-lang` on macOS, or `scoop install tesseract` plus `vie.traineddata` and `AI_OCR_TESSDATA_DIR=<dir>` on Windows), then set `AI_OCR_ENABLED=true` in `Backend/.env`.
+
+Once `http://localhost:8080/api/v1/health` returns `{"status":"ok"}`, start `Frontend/` on `http://localhost:3000` (`npm run dev`).
+
 ## Start on Windows, macOS or Linux
 
 From `Backend/`, choose the launcher for your operating system. The Python environment must already be installed using the one-time setup below.
@@ -207,12 +225,13 @@ Settings load environment variables and optional `.env` in the working directory
 | `PORT` | `8080` | Listener used by `python -m app` and Cloud Run |
 | `PUBLIC_APP_ORIGIN` | `http://localhost:3000` | Exact browser origin every mutation's `Origin` header must equal; also decides the cookie Secure flag |
 | `DATABASE_URL` | Unset | `postgresql+psycopg://...`, masked in settings output |
-| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `3`, `2` | Bounded connections with pre-ping |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_CONNECT_TIMEOUT` | `3`, `2`, `10` | Bounded connections with pre-ping and Neon cold-start connect timeout (seconds) |
 | `EVIDENCE_BUCKET`, `EVIDENCE_S3_ENDPOINT`, `EVIDENCE_S3_REGION`, `EVIDENCE_S3_ACCESS_KEY_ID`, `EVIDENCE_S3_SECRET_ACCESS_KEY` | Unset / `auto` | Private S3-compatible evidence object storage (Neon Object Storage target, SigV4 + path-style); masked secrets |
-| `AI_PROVIDER`, `AI_MODEL`, `AI_API_KEY`, `AI_PROXY_URL` | Unset | Pluggable vision/text provider (`bedrock_proxy`, `bedrock`, `openai_compatible`); `AI_PROXY_URL` holds the Lambda proxy URL or OpenAI-compatible base URL, and `AI_API_KEY` holds the proxy secret or provider key (masked) |
+| `AI_PROVIDER`, `AI_MODEL`, `AI_CUSTOMER_MODEL`, `AI_OPS_MODEL`, `AI_API_KEY`, `AI_PROXY_URL` | Unset | Pluggable vision/text provider (`bedrock_proxy`, `bedrock`, `openai_compatible`); `AI_CUSTOMER_MODEL`/`AI_OPS_MODEL` optionally override `AI_MODEL` per role without cross-model auto-fallback; `AI_PROXY_URL` holds the Lambda proxy URL or OpenAI-compatible base URL, and `AI_API_KEY` holds the proxy secret or provider key (masked) |
 | `BEDROCK_REGION`, `BEDROCK_ACCESS_KEY_ID`, `BEDROCK_SECRET_ACCESS_KEY`, `BEDROCK_SESSION_TOKEN` | `ap-southeast-1` / Unset | Direct AWS Bedrock Converse credentials (kept strictly separate from `EVIDENCE_S3_*`) |
-| `AI_TIMEOUT_SECONDS`, `AI_MAX_MODEL_REQUESTS`, `AI_MAX_TOOL_CALLS`, `AI_MAX_OUTPUT_TOKENS` | `20`, `3`, `4`, `1600` | Shared deadline and bounded tool/request caps for each AI analysis run |
+| `AI_TIMEOUT_SECONDS`, `AI_MAX_MODEL_REQUESTS`, `AI_OPS_MAX_MODEL_REQUESTS`, `AI_MAX_TOOL_CALLS`, `AI_MAX_OUTPUT_TOKENS` | `20`, `3`, `5`, `4`, `1600` | Shared deadline, Customer (3) and Ops (5) request caps with enforced no-tool finalization, and bounded tool/output caps |
 | `AI_MAX_IMAGE_BYTES`, `AI_MAX_TEXT_CHARS` | `5242880`, `12000` | Multipart image (5 MiB, PNG/JPEG/WebP) and text length caps |
+| `AI_OCR_ENABLED`, `AI_OCR_LANG`, `AI_OCR_TIMEOUT_SECONDS`, `AI_OCR_TESSDATA_DIR` | `false` (`true` in Docker), `vie`, `3.0`, Unset | In-memory Tesseract Vietnamese OCR attached alongside the original screenshot as untrusted user data (`Backend/Dockerfile` sets `AI_OCR_ENABLED=true`; set `AI_OCR_ENABLED=false` to disable -> `DISABLED`; falls back to vision-only if unavailable/timed out/empty) |
 | `SANDBOX_TTL_SECONDS` | `86400` | Demo sandbox lifetime |
 | `SESSION_TTL_SECONDS` | `86400` | Controller/actor session lifetime, capped at the sandbox expiry |
 | `HOLD_TTL_SECONDS` | `900` | Review deadline of a held transfer |
@@ -315,7 +334,7 @@ The schema tests drop and recreate the `public` schema of `TEST_DATABASE_URL`, t
 | Job | Checks |
 | --- | --- |
 | Lint, contract, tests and migrations | `uv sync --locked`, `uv lock --check`, ruff check and format, OpenAPI validation, the full pytest suite on a PostgreSQL 16 service container (any skipped test fails the job), then downgrade, upgrade twice and offline SQL generation |
-| Container image and health smoke | Builds `Backend/Dockerfile`, starts it and expects `{"status":"ok"}` from `/api/v1/health` with the process running as UID 10001 |
+| Container image and health smoke | Builds `Backend/Dockerfile`, starts it and checks `{"status":"ok"}` from `/api/v1/health` as UID 10001, `tesseract --list-langs` includes `vie`, default `AI_OCR_ENABLED=true` extracts `"Mã hồ sơ"` and `"A-017"` from `tests/fixtures/ocr_smoke_vie.png` via stdin, and `-e AI_OCR_ENABLED=false` returns `DISABLED` |
 
 The workflow has read-only repository permission and uses no secrets. It does not deploy.
 

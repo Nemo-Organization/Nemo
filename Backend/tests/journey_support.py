@@ -35,7 +35,7 @@ class JourneyModel:
         self.failure = failure
 
     def next(self, *, system_prompt, messages, tool_schemas, **_kwargs):
-        ops = "read_case" in {t.name for t in tool_schemas}
+        ops = "read_case" in {t.name for t in tool_schemas} or "read_case" in system_prompt
         payloads = [
             b["payload"] for m in messages for b in m["content"] if b["type"] == "tool_result"
         ]

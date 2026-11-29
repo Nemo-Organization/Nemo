@@ -9,6 +9,7 @@ from app.db import create_database_engine
 from app.demo.router import customer_router as demo_customer_router
 from app.demo.router import router as demo_router
 from app.errors import ErrorEnvelope, install_error_handlers
+from app.evidence.ocr import build_ocr_extractor
 from app.evidence.router import router as evidence_router
 from app.evidence.storage import build_evidence_store
 from app.health import router as health_router
@@ -48,7 +49,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = configuration
     app.state.evidence_store = build_evidence_store(configuration)
-    app.state.reasoning_model = build_reasoning_model(configuration)
+    app.state.ocr_extractor = build_ocr_extractor(configuration)
+    has_customer_override = bool(
+        configuration.ai_customer_model and configuration.ai_customer_model.strip()
+    )
+    has_ops_override = bool(configuration.ai_ops_model and configuration.ai_ops_model.strip())
+    app.state.reasoning_model = build_reasoning_model(configuration, role="CUSTOMER")
+    app.state.ops_reasoning_model = (
+        build_reasoning_model(configuration, role="OPERATOR")
+        if (has_ops_override or has_customer_override)
+        else None
+    )
     app.add_middleware(RequestContextMiddleware)
     install_error_handlers(app)
     app.include_router(health_router, prefix="/api/v1")

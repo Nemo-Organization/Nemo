@@ -133,11 +133,21 @@ class ToolGateway:
         self, context: InvestigationContext, call: ToolCallRequest
     ) -> ToolReceipt:
         """Read ONLY the explicitly linked owned transfer/order/refund; ignore any model args."""
+        remaining = context.deadline_monotonic - time.monotonic()
+        if remaining <= 0:
+            summary = "Tool query skipped because investigation deadline expired."
+            step = _record_activity(context, tool=call.name, status="UNAVAILABLE", summary=summary)
+            return ToolReceipt(
+                call_id=call.call_id,
+                step=step,
+                tool=call.name,
+                status="UNAVAILABLE",
+                summary=summary,
+                payload={"status": "UNAVAILABLE"},
+            )
         sources: list[SourceRecord] = []
         payload: dict[str, Any] = {"transfer": None, "order": None, "refund": None}
-        timeout_ms = min(
-            5_000, max(500, int((context.deadline_monotonic - time.monotonic()) * 1000))
-        )
+        timeout_ms = min(5_000, max(1, int(remaining * 1000)))
 
         try:
             with self._session_factory() as db:

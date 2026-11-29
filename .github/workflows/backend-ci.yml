@@ -126,6 +126,9 @@ jobs:
           echo "$body"
           test "$body" = '{"status":"ok"}'
           test "$(docker exec guardian-backend-ci id -u)" = "10001"
+          docker exec guardian-backend-ci sh -c "tesseract --list-langs | tr -d '\r' | grep -qx vie"
+          docker exec -i guardian-backend-ci python -c "import sys; from app.settings import Settings; from app.evidence.ocr import build_ocr_extractor; s = Settings(); assert s.ai_ocr_enabled is True, s.ai_ocr_enabled; r = build_ocr_extractor(s).extract(sys.stdin.buffer.read(), remaining_seconds=5.0); assert r.status == 'SUCCEEDED' and 'M\u00e3 h\u1ed3 s\u01a1' in (r.text or '') and 'A-017' in (r.text or ''), r" < tests/fixtures/ocr_smoke_vie.png
+          docker exec -i -e AI_OCR_ENABLED=false guardian-backend-ci python -c "import sys; from app.settings import Settings; from app.evidence.ocr import build_ocr_extractor; s = Settings(); assert s.ai_ocr_enabled is False, s.ai_ocr_enabled; r = build_ocr_extractor(s).extract(sys.stdin.buffer.read(), remaining_seconds=5.0); assert r.status == 'DISABLED' and r.text is None, r" < tests/fixtures/ocr_smoke_vie.png
 
       - name: Stop container
         if: always()

@@ -278,7 +278,7 @@ def investigate_report(
         image_bytes=None,
         image_mime=None,
         deadline_monotonic=time.monotonic() + min(20, settings.ai_timeout_seconds),
-        max_model_requests=min(3, settings.ai_max_model_requests),
+        max_model_requests=min(5, settings.ai_ops_max_model_requests),
         max_tool_calls=min(4, settings.ai_max_tool_calls),
         max_output_tokens=settings.ai_max_output_tokens,
         root_report_id=report_id,
@@ -294,7 +294,16 @@ def investigate_report(
     ).run_ops(context)
     supports = []
     if result.status == "SUCCEEDED" and isinstance(result.parsed_output, OpsModelOutput):
-        related, warnings, dossier, supports = validate_ops_output(result.parsed_output, context)
+        if result.validated_result is not None:
+            validated_ops = result.validated_result
+            related = validated_ops.related_reports
+            warnings = validated_ops.warnings
+            dossier = validated_ops.dossier
+            supports = validated_ops.validated_supports
+        else:
+            related, warnings, dossier, supports = validate_ops_output(
+                result.parsed_output, context
+            )
         missing = [s.strip()[:500] for s in result.parsed_output.missing_information if s.strip()][
             :10
         ]
@@ -308,6 +317,16 @@ def investigate_report(
         dossier = build_partial_dossier(context, limitation=missing[0])
         dossier.limitations = list(TRACE_LIMITATIONS) + dossier.limitations[:6]
         warnings = list(dossier.citation_warnings)
+    exec_payload = {
+        "model_requests": result.model_requests,
+        "tool_calls": result.tool_calls,
+        "input_tokens": result.input_tokens,
+        "output_tokens": result.output_tokens,
+        "validated_supports": supports,
+        "error_code": result.error_code,
+    }
+    if result.global_quota_remaining is not None:
+        exec_payload["global_quota_remaining"] = result.global_quota_remaining
     envelope = {
         "output_version": OUTPUT_VERSION,
         "public_result": {
@@ -317,14 +336,7 @@ def investigate_report(
             "citation_warnings": warnings,
         },
         "dossier": dossier.model_dump(mode="json"),
-        "_execution": {
-            "model_requests": result.model_requests,
-            "tool_calls": result.tool_calls,
-            "input_tokens": result.input_tokens,
-            "output_tokens": result.output_tokens,
-            "validated_supports": supports,
-            "error_code": result.error_code,
-        },
+        "_execution": exec_payload,
     }
     with session_factory() as db:
         row = _conditional_finalize(

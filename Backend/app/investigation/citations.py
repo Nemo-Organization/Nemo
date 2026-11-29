@@ -8,6 +8,7 @@ source record. Unsupported proposals are dropped with citation_warnings.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Literal
 
@@ -50,10 +51,51 @@ HIGHER_RISK_ACTIONS: frozenset[RequestedAction] = frozenset(
 )
 
 _WS_RE = re.compile(r"\s+")
+_ACTIONABLE_QUOTE_ACTIONS = frozenset(
+    {"SHARE_SECRET", "CONFIRM_LOGIN", "PAY_FEE", "CONFIRM_TRANSFER", "PAY_PURCHASE"}
+)
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[.!?;,:\n]+|\b(?:nhưng mà|nhung ma|nhưng|nhung|tuy nhiên|tuy nhien|"
+    r"chỉ cần|chi can|thay vào đó|thay vao do|but|however)\b",
+    re.IGNORECASE,
+)
+_OTP_REQUEST_RE = re.compile(
+    r"\b(?:đọc|doc|gửi|gui|cung cấp|cung cap|chia sẻ|chia se|nhắn|nhan|"
+    r"chụp|chup|đưa|dua|send|share|read)\b(?:\s+[\w]+){0,5}\s+(?:(?:mã|ma)\s+)?OTP\b",
+    re.IGNORECASE,
+)
+_OTP_NEGATION_RE = re.compile(
+    r"\b(?:không|khong|đừng|chớ|tránh|cấm|k[o0]|chưa|never|do not|don't)\b|"
+    r"\bdung(?=\s+(?:doc|gui|cung|chia|nhan|chup|dua)\b)",
+    re.IGNORECASE,
+)
+OTP_ADVISORY_CHECK = (
+    "Possible OTP/secret request detected in quoted evidence; never share OTP, PIN, "
+    "or verification codes with anyone."
+)
 
 
-def _normalize_ws(text: str) -> str:
-    return _WS_RE.sub(" ", text.strip())
+def needs_otp_review(quotes: list[str], actions: set[str] | list[str]) -> bool:
+    """Soft advisory check for OTP disclosure requests missed by SHARE_SECRET classification.
+
+    Splits on punctuation and contrast conjunctions so multi-clause sentences like
+    "Không cần chuyển tiền nhưng hãy đọc mã OTP" are not falsely suppressed by negation in an
+    earlier clause. Leaves requested_action and composed verdict untouched.
+    """
+    if "SHARE_SECRET" in actions:
+        return False
+    combined = unicodedata.normalize("NFC", "\n".join(q for q in quotes if q))
+    if not combined:
+        return False
+    for clause in _CLAUSE_SPLIT_RE.split(combined):
+        for match in _OTP_REQUEST_RE.finditer(clause):
+            if not any(neg.start() < match.start() for neg in _OTP_NEGATION_RE.finditer(clause)):
+                return True
+    return False
+
+
+def _normalize_quote_text(text: str) -> str:
+    return _WS_RE.sub(" ", unicodedata.normalize("NFC", text).strip())
 
 
 def _literal_quote_matches(quote: str, haystack: str | None) -> bool:
@@ -64,19 +106,31 @@ def _literal_quote_matches(quote: str, haystack: str | None) -> bool:
         return False
     if cleaned_quote in haystack:
         return True
-    return _normalize_ws(cleaned_quote) in _normalize_ws(haystack)
+    return _normalize_quote_text(cleaned_quote) in _normalize_quote_text(haystack)
 
 
 def _scalar_equals_typed(actual: object, expected: object) -> bool:
     return type(actual) is type(expected) and actual == expected
 
 
-def validate_ops_output(output, context):
+@dataclass(frozen=True, slots=True)
+class ValidatedOpsAnalysis:
+    related_reports: list[object]
+    warnings: list[str]
+    dossier: InvestigationDossier
+    validated_supports: list[dict[str, object]]
+    dropped_quote_count: int = 0
+    quote_mismatch_details: tuple[str, ...] = ()
+
+
+def validate_ops_candidate(output, context) -> ValidatedOpsAnalysis:
     """Only observed admitted reports and literal quotes can become related-case links."""
     from app.api.schemas import RelatedReport
     from app.investigation.trace import TRACE_LIMITATIONS
 
     warnings = list(context.citation_warnings)
+    dropped_quotes = 0
+    mismatch_details: list[str] = []
     observed = {
         str(r.source.resource_id): r
         for r in context.source_catalog.values()
@@ -102,9 +156,12 @@ def validate_ops_output(output, context):
                 quote.source != "REPORT"
                 or quote.report_id != proposal.report_id
                 or not cleaned
-                or cleaned not in (source.raw_text or "")
+                or not _literal_quote_matches(cleaned, source.raw_text)
             ):
                 warnings.append("Dropped an unsupported related-report quotation.")
+                if quote.source == "REPORT" and quote.report_id == proposal.report_id and cleaned:
+                    dropped_quotes += 1
+                    mismatch_details.append(f"related_reports[{rid}] quote mismatch")
                 continue
             quotes.append(Quote(source="REPORT", text=cleaned, report_id=proposal.report_id))
         if not quotes:
@@ -123,18 +180,27 @@ def validate_ops_output(output, context):
         )
     findings, supports = [], []
     for proposal in output.findings[:8]:
-        if any(
-            isinstance(s, QuoteSupport)
-            and (
-                s.source_id not in context.source_catalog
-                or not s.exact_quote.strip()
-                or s.exact_quote.strip() not in (context.source_catalog[s.source_id].raw_text or "")
-            )
-            for s in proposal.supports
-        ):
+        bad_quote = False
+        for s in proposal.supports:
+            if isinstance(s, QuoteSupport):
+                if (
+                    s.source_id not in context.source_catalog
+                    or not s.exact_quote.strip()
+                    or not _literal_quote_matches(
+                        s.exact_quote, context.source_catalog[s.source_id].raw_text
+                    )
+                ):
+                    bad_quote = True
+                    if s.source_id in context.source_catalog and s.exact_quote.strip():
+                        dropped_quotes += 1
+                        mismatch_details.append(
+                            f"finding '{proposal.id}' quote mismatch on {s.source_id}"
+                        )
+                    break
+        if bad_quote:
             warnings.append("Dropped a finding with a nonliteral or unknown quote source.")
             continue
-        finding, support = _validate_finding_proposal(
+        finding, support, _quote_failed = _validate_finding_proposal(
             proposal,
             context,
             CUSTOMER_SOURCE_KINDS | {"REPORT", "TRACE_REFERENCE", "ACCESS_EVENT"},
@@ -159,22 +225,54 @@ def validate_ops_output(output, context):
     has_transcription = any(
         s.source.kind == "IMAGE_TRANSCRIPTION" for s in context.source_catalog.values()
     )
+    caveat = "Linked screenshot transcription is model-derived; inspect the original image."
+    bounded_limitations = limitations[:8]
     if has_transcription and not any(
-        "model-derived" in lim.lower() or "transcription" in lim.lower() for lim in limitations
+        "model-derived" in lim.lower() or "transcription" in lim.lower()
+        for lim in bounded_limitations
     ):
-        limitations.append(
-            "Linked screenshot transcription is model-derived; inspect the original image."
-        )
+        if len(bounded_limitations) >= 8:
+            bounded_limitations = [*bounded_limitations[:7], caveat]
+        else:
+            bounded_limitations.append(caveat)
     dossier = InvestigationDossier(
         version="guardian-dossier-v1",
         sources=[s.source for s in context.source_catalog.values()][:40],
         findings=findings,
         activity=context.activity[:4],
         recommended_checks=[s.strip()[:500] for s in output.recommended_checks if s.strip()][:5],
-        limitations=limitations[:8],
+        limitations=bounded_limitations,
         citation_warnings=warnings,
     )
-    return related[:19], warnings, dossier, supports
+    return ValidatedOpsAnalysis(
+        related_reports=related[:19],
+        warnings=warnings,
+        dossier=dossier,
+        validated_supports=supports,
+        dropped_quote_count=dropped_quotes,
+        quote_mismatch_details=tuple(mismatch_details[:4]),
+    )
+
+
+def validate_ops_output(output, context):
+    """Backward-compatible 4-tuple wrapper around `validate_ops_candidate`."""
+    validated = validate_ops_candidate(output, context)
+    return (
+        validated.related_reports,
+        validated.warnings,
+        validated.dossier,
+        validated.validated_supports,
+    )
+
+
+def is_better_ops_candidate(new: ValidatedOpsAnalysis, old: ValidatedOpsAnalysis) -> bool:
+    if len(old.related_reports) > 0 and len(new.related_reports) == 0:
+        return False
+    if len(old.dossier.findings) > 0 and len(new.dossier.findings) == 0:
+        return False
+    old_key = (-old.dropped_quote_count, len(old.related_reports), len(old.dossier.findings))
+    new_key = (-new.dropped_quote_count, len(new.related_reports), len(new.dossier.findings))
+    return new_key > old_key
 
 
 @dataclass(frozen=True, slots=True)
@@ -183,12 +281,42 @@ class ValidatedCustomerAnalysis:
     evidence: ModelEvidence
     dossier: InvestigationDossier
     validated_supports: list[dict[str, object]]
+    dropped_quote_count: int = 0
+    quote_mismatch_details: tuple[str, ...] = ()
+
+
+def is_better_customer_candidate(
+    new: ValidatedCustomerAnalysis, old: ValidatedCustomerAnalysis
+) -> bool:
+    old_decisive = 1 if old.finding in {"MISMATCH", "CONSISTENT"} else 0
+    new_decisive = 1 if new.finding in {"MISMATCH", "CONSISTENT"} else 0
+    if new_decisive < old_decisive:
+        return False
+    if len(old.evidence.quotes) > 0 and len(new.evidence.quotes) == 0:
+        return False
+    old_key = (
+        old_decisive,
+        -old.dropped_quote_count,
+        len(old.dossier.findings),
+        len(old.evidence.quotes),
+    )
+    new_key = (
+        new_decisive,
+        -new.dropped_quote_count,
+        len(new.dossier.findings),
+        len(new.evidence.quotes),
+    )
+    return new_key > old_key
 
 
 def register_customer_input_sources(
     context: InvestigationContext, *, transcription: str | None = None
 ) -> None:
-    """Populate run-local input text and model-derived image transcription sources."""
+    """Populate run-local input text and screenshot transcription sources.
+
+    When server-side OCR succeeded (`context.ocr_text`), it is the immutable source of truth for
+    `src_image_transcription` and is never overwritten by model-generated transcription text.
+    """
     if context.customer_text and context.customer_text.strip():
         excerpt = context.customer_text.strip()[:1000]
         context.source_catalog["src_customer_text"] = SourceRecord(
@@ -202,19 +330,33 @@ def register_customer_input_sources(
             ),
             raw_text=context.customer_text,
         )
-    if context.image_bytes is not None and transcription and transcription.strip():
-        excerpt = transcription.strip()[:1000]
-        context.source_catalog["src_image_transcription"] = SourceRecord(
-            source=InvestigationSource(
-                id="src_image_transcription",
-                kind="IMAGE_TRANSCRIPTION",
-                resource_id=None,
-                label="Submitted screenshot transcription (model-derived)",
-                excerpt=excerpt,
-                observed_at=None,
-            ),
-            raw_text=transcription,
-        )
+    if context.image_bytes is not None:
+        if context.ocr_text and context.ocr_text.strip():
+            excerpt = context.ocr_text.strip()[:1000]
+            context.source_catalog["src_image_transcription"] = SourceRecord(
+                source=InvestigationSource(
+                    id="src_image_transcription",
+                    kind="IMAGE_TRANSCRIPTION",
+                    resource_id=None,
+                    label="Submitted screenshot transcription (OCR-extracted)",
+                    excerpt=excerpt,
+                    observed_at=None,
+                ),
+                raw_text=context.ocr_text,
+            )
+        elif transcription and transcription.strip():
+            excerpt = transcription.strip()[:1000]
+            context.source_catalog["src_image_transcription"] = SourceRecord(
+                source=InvestigationSource(
+                    id="src_image_transcription",
+                    kind="IMAGE_TRANSCRIPTION",
+                    resource_id=None,
+                    label="Submitted screenshot transcription (model-derived)",
+                    excerpt=excerpt,
+                    observed_at=None,
+                ),
+                raw_text=transcription,
+            )
 
 
 def _normalize_actions(
@@ -233,8 +375,9 @@ def _validate_evidence_quotes(
     quotes: list[ModelQuoteInput] | list[Quote],
     context: InvestigationContext,
     warnings: list[str],
-) -> list[Quote]:
+) -> tuple[list[Quote], int]:
     retained: list[Quote] = []
+    dropped = 0
     for q in quotes:
         if q.source == "CUSTOMER_TEXT":
             src = context.source_catalog.get("src_customer_text")
@@ -244,9 +387,11 @@ def _validate_evidence_quotes(
             src = None
         if src is None or not _literal_quote_matches(q.text, src.raw_text):
             warnings.append("Dropped an unsupported evidence quote not present in permitted input.")
+            if q.text and q.text.strip():
+                dropped += 1
             continue
         retained.append(Quote(source=q.source, text=q.text.strip(), report_id=None))
-    return retained
+    return retained, dropped
 
 
 def _validate_extracted_references(
@@ -287,7 +432,7 @@ def _validate_finding_proposal(
     context: InvestigationContext,
     allowed_kinds: frozenset[str],
     warnings: list[str],
-) -> tuple[InvestigationFinding | None, dict[str, object] | None]:
+) -> tuple[InvestigationFinding | None, dict[str, object] | None, bool]:
     valid_source_ids: list[str] = []
     has_text_quote = False
     has_payee_fact = False
@@ -297,19 +442,19 @@ def _validate_finding_proposal(
         record = context.source_catalog.get(support.source_id)
         if record is None or record.source.kind not in allowed_kinds:
             warnings.append(f"Dropped finding '{proposal.id}': unknown or unpermitted source_id.")
-            return None, None
+            return None, None, False
 
         if isinstance(support, QuoteSupport):
             if record.source.kind not in QUOTE_SOURCE_KINDS:
                 warnings.append(
                     f"Dropped finding '{proposal.id}': quote support targeted non-text source."
                 )
-                return None, None
+                return None, None, False
             if not _literal_quote_matches(support.exact_quote, record.raw_text):
                 warnings.append(
                     f"Dropped finding '{proposal.id}': exact_quote did not match source text."
                 )
-                return None, None
+                return None, None, True
             has_text_quote = True
             verified_supports.append(
                 {
@@ -324,12 +469,12 @@ def _validate_finding_proposal(
                 warnings.append(
                     f"Dropped finding '{proposal.id}': fact field not allowlisted on source."
                 )
-                return None, None
+                return None, None, False
             if not _scalar_equals_typed(support.value, facts[support.field]):
                 warnings.append(
                     f"Dropped finding '{proposal.id}': fact value disagreed with official record."
                 )
-                return None, None
+                return None, None, False
             if record.source.kind == "TRANSFER" and support.field == "recipient_display_name":
                 has_payee_fact = True
             verified_supports.append(
@@ -346,20 +491,20 @@ def _validate_finding_proposal(
 
     if not valid_source_ids:
         warnings.append(f"Dropped finding '{proposal.id}': no valid supports remained.")
-        return None, None
+        return None, None, False
 
     if proposal.signal is not None:
         if not has_text_quote:
             warnings.append(
                 f"Dropped finding '{proposal.id}': signal requires a literal text quote."
             )
-            return None, None
+            return None, None, True
         if proposal.signal == InvestigationSignal.PAYEE_DIFFERS_FROM_SENDER and not has_payee_fact:
             warnings.append(
                 f"Dropped finding '{proposal.id}': PAYEE_DIFFERS_FROM_SENDER requires "
                 "recipient_display_name FactSupport on TRANSFER."
             )
-            return None, None
+            return None, None, False
 
     public_finding = InvestigationFinding(
         id=proposal.id,
@@ -368,7 +513,7 @@ def _validate_finding_proposal(
         source_ids=valid_source_ids[:8],
         signal=proposal.signal,
     )
-    return public_finding, {"finding_id": proposal.id, "supports": verified_supports}
+    return public_finding, {"finding_id": proposal.id, "supports": verified_supports}, False
 
 
 def compose_customer_finding(
@@ -415,9 +560,25 @@ def validate_customer_output(
 ) -> ValidatedCustomerAnalysis:
     """Validate model output against permitted sources and compose the customer verdict."""
     warnings = list(context.citation_warnings)
-    register_customer_input_sources(context, transcription=output.evidence.transcription)
+    has_server_ocr = context.image_bytes is not None and bool(
+        context.ocr_text and context.ocr_text.strip()
+    )
+    effective_transcription = (
+        context.ocr_text
+        if has_server_ocr
+        else (output.evidence.transcription if context.image_bytes is not None else "")
+    )
+    register_customer_input_sources(context, transcription=effective_transcription)
 
-    valid_quotes = _validate_evidence_quotes(output.evidence.quotes, context, warnings)
+    valid_quotes, dropped_evidence_quotes = _validate_evidence_quotes(
+        output.evidence.quotes, context, warnings
+    )
+    dropped_quotes = dropped_evidence_quotes
+    mismatch_details: list[str] = []
+    if dropped_evidence_quotes > 0:
+        mismatch_details.append(
+            f"{dropped_evidence_quotes} evidence quote(s) did not match permitted source text"
+        )
     valid_refs = _validate_extracted_references(
         output.evidence.extracted_references, context, warnings
     )
@@ -425,7 +586,7 @@ def validate_customer_output(
         output.evidence.requested_action, output.evidence.additional_actions
     )
     sanitized_evidence = ModelEvidence(
-        transcription=output.evidence.transcription if context.image_bytes is not None else "",
+        transcription=effective_transcription or "",
         requested_action=primary_action,
         additional_actions=additional_actions,
         claimed_transfer_direction=output.evidence.claimed_transfer_direction,
@@ -438,24 +599,56 @@ def validate_customer_output(
     retained_findings: list[InvestigationFinding] = []
     validated_supports: list[dict[str, object]] = []
     for proposal in output.findings[:8]:
-        public_finding, bound = _validate_finding_proposal(
+        public_finding, bound, quote_failed = _validate_finding_proposal(
             proposal, context, CUSTOMER_SOURCE_KINDS, warnings
         )
+        if quote_failed:
+            dropped_quotes += 1
+            mismatch_details.append(f"finding '{proposal.id}' quote mismatch")
         if public_finding is not None and bound is not None:
             retained_findings.append(public_finding)
             validated_supports.append(bound)
 
+    has_permitted_text = (
+        "src_customer_text" in context.source_catalog
+        or "src_image_transcription" in context.source_catalog
+    )
+    if (
+        has_permitted_text
+        and len(valid_quotes) == 0
+        and (
+            primary_action in _ACTIONABLE_QUOTE_ACTIONS
+            or sanitized_evidence.claimed_transfer_direction == "INCOMING"
+        )
+    ):
+        dropped_quotes += 1
+        mismatch_details.append("no valid literal quote supported the classified action")
+
     finding = compose_customer_finding(sanitized_evidence, official_facts, retained_findings)
     limitations = [item.strip()[:500] for item in output.limitations if item.strip()][:8]
-    if context.image_bytes is not None and not any(
-        "model-derived" in lim.lower() or "transcription" in lim.lower() for lim in limitations
-    ):
-        if len(limitations) < 8:
-            limitations.append(
-                "Screenshot transcription is model-derived; inspect the original image."
-            )
+    if context.image_bytes is not None:
+        img_caveat = (
+            "Screenshot transcription is OCR-extracted; inspect the original image."
+            if has_server_ocr
+            else "Screenshot transcription is model-derived; inspect the original image."
+        )
+        if not any(
+            marker in lim.lower()
+            for lim in limitations
+            for marker in ("model-derived", "ocr-extracted", "transcription")
+        ):
+            if len(limitations) >= 8:
+                limitations = [*limitations[:7], img_caveat]
+            else:
+                limitations.append(img_caveat)
 
     recommended = [item.strip()[:500] for item in output.recommended_checks if item.strip()][:5]
+    if needs_otp_review(
+        [q.text for q in valid_quotes],
+        {primary_action, *additional_actions},
+    ):
+        dedup_rec = [item for item in recommended if item != OTP_ADVISORY_CHECK]
+        recommended = [OTP_ADVISORY_CHECK, *dedup_rec][:5]
     dedup_warnings = list(dict.fromkeys(w[:500] for w in warnings if w.strip()))[:10]
     public_sources = [
         record.source
@@ -477,6 +670,8 @@ def validate_customer_output(
         evidence=sanitized_evidence,
         dossier=dossier,
         validated_supports=validated_supports,
+        dropped_quote_count=dropped_quotes,
+        quote_mismatch_details=tuple(mismatch_details[:4]),
     )
 
 

@@ -9,7 +9,19 @@
     "language": "Ngôn ngữ",
     "theme": "Đổi giao diện sáng/tối",
     "transfer": "Chuyển tiền",
-    "operator": "Vận hành"
+    "operator": "Vận hành",
+    "signIn": "Đăng nhập",
+    "signOut": "Đăng xuất",
+    "roles": {
+      "CUSTOMER": "Khách hàng",
+      "OPERATOR": "Vận hành"
+    }
+  },
+  "states": {
+    "errorTitle": "Không tải được dữ liệu",
+    "errorDescription": "Không kết nối được máy chủ. Hãy kiểm tra Backend đang chạy rồi thử lại.",
+    "retry": "Thử lại",
+    "loading": "Đang tải..."
   },
   "errors": {
     "title": "Đã xảy ra lỗi",

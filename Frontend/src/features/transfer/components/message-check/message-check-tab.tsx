@@ -1,0 +1,95 @@
+"use client";
+
+import { useState } from "react";
+
+import { PanelSkeleton } from "@/components/shared/feedback/panel-skeleton";
+import { QueryErrorState } from "@/components/shared/feedback/query-error-state";
+import { useApiErrorToast } from "@/hooks/use-api-error-toast";
+import { useCreateAnalysisMutation } from "../../hooks/use-transfer-mutations";
+import {
+  useAnalysesQuery,
+  useOrdersQuery,
+  useTransfersQuery,
+} from "../../hooks/use-transfer-queries";
+import type { AnalysisDto } from "../../types/transfer.types";
+import { AnalysisResultCard } from "./analysis-result-card";
+import { MessageCheckForm } from "./message-check-form";
+
+export function MessageCheckTab({
+  onCreateReport,
+}: {
+  onCreateReport: (analysis: AnalysisDto) => void;
+}) {
+  const notifyError = useApiErrorToast();
+  const analysesQuery = useAnalysesQuery({ limit: 50 });
+  const ordersQuery = useOrdersQuery({ limit: 50 });
+  const transfersQuery = useTransfersQuery({ limit: 50 });
+  const createAnalysisMutation = useCreateAnalysisMutation();
+
+  const [file, setFile] = useState<File | null>(null);
+  const [text, setText] = useState("");
+  const [transferId, setTransferId] = useState("");
+  const [orderId, setOrderId] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  if (analysesQuery.isPending || ordersQuery.isPending || transfersQuery.isPending) {
+    return <PanelSkeleton />;
+  }
+  if (analysesQuery.isError) {
+    return (
+      <QueryErrorState
+        error={analysesQuery.error}
+        onRetry={() => void analysesQuery.refetch()}
+      />
+    );
+  }
+
+  const analyses = analysesQuery.data.items;
+  const selectedAnalysis =
+    analyses.find((a) => a.id === selectedId) ?? analyses[0] ?? null;
+
+  const handleAnalyze = async (payload: {
+    image?: File;
+    text?: string;
+    transferId?: string;
+    orderId?: string;
+  }) => {
+    try {
+      const result = await createAnalysisMutation.mutateAsync({
+        client_request_id: crypto.randomUUID(),
+        image: payload.image,
+        text: payload.text,
+        transfer_id: payload.transferId,
+        order_id: payload.orderId,
+      });
+      setSelectedId(result.id);
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <MessageCheckForm
+        transfers={transfersQuery.data?.items ?? []}
+        orders={ordersQuery.data?.items ?? []}
+        file={file}
+        text={text}
+        transferId={transferId}
+        orderId={orderId}
+        isPending={createAnalysisMutation.isPending}
+        onFileChange={setFile}
+        onTextChange={setText}
+        onTransferChange={setTransferId}
+        onOrderChange={setOrderId}
+        onAnalyze={(payload) => void handleAnalyze(payload)}
+      />
+      <AnalysisResultCard
+        result={selectedAnalysis}
+        history={analyses}
+        onSelectHistory={setSelectedId}
+        onCreateReport={onCreateReport}
+      />
+    </div>
+  );
+}

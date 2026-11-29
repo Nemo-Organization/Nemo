@@ -8,6 +8,7 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 · shadcn/ui
 
 - Node.js 20+
 - npm
+- Backend FastAPI server running on `http://localhost:8080` (or custom `BACKEND_ORIGIN`)
 
 ## Getting Started
 
@@ -24,7 +25,8 @@ Copy `.env.example` to `.env.local` and configure the values (never commit real 
 | Variable | Description | Default / Example |
 | --- | --- | --- |
 | `NEXT_PUBLIC_APP_URL` | Public base URL of the app (metadata, absolute links) | `http://localhost:3000` |
-| `API_BASE_URL` | Backend API base URL *(planned — uncomment when backend is ready)* | — |
+| `NEXT_PUBLIC_API_BASE_URL` | Browser API prefix (proxied by Next.js rewrites) | `/api/v1` |
+| `BACKEND_ORIGIN` | Upstream FastAPI server origin for `/api/:path*` rewrite | `http://localhost:8080` |
 
 ## Scripts
 
@@ -50,62 +52,84 @@ src/
 ├─ app/
 │  ├─ globals.css            Tailwind CSS 4 entry, custom @theme type scale, theme tokens
 │  └─ [locale]/
-│     ├─ layout.tsx          Root locale layout, fonts, ThemeSync, StoreProvider, Toaster
+│     ├─ layout.tsx          Root locale layout, fonts, ThemeSync, StoreProvider, QueryProvider, Toaster
 │     ├─ error.tsx / loading.tsx / not-found.tsx
 │     └─ (app)/              App shell route group (`page.tsx`, `transfer/page.tsx`, `operator/...`)
-├─ features/                 Domain modules (components, constants, hooks, lib, mocks, services, types, index.ts)
-│  ├─ home/                  Landing overview and feature highlights
-│  ├─ transfer/              Balance summary + 5 tabs: transfer, suspicious check, refunds & alerts, history, reports
-│  │  ├─ components/         `transfer-view`, `balance-summary`, `transfer-form`, `risk-result`,
-│  │  │                      `screenshot-analysis`, `analysis-result`, `refund-context`, `alerts-list`,
-│  │  │                      `recent-transfers`, `reports-panel`
-│  │  ├─ constants/          `transfer.constants.ts` (currency, thresholds, quick amounts)
-│  │  ├─ hooks/              `use-transfer-recipients.ts`, `use-transfer-api.ts` (TanStack Query, ready to wire)
-│  │  ├─ lib/                `evaluate-risk.ts`, `analyze-message.ts` (mock engines)
-│  │  ├─ mocks/              `transfer.mock.ts`
-│  │  ├─ services/           `transfer.service.ts` (Axios API functions, ready to wire)
-│  │  └─ types/              `transfer.types.ts`, `transfer-api.types.ts` (OpenAPI DTOs)
-│  ├─ operator/              Operator queues (reports, holds), case review, restrictions, notices
-│  │  ├─ services/           `operator.service.ts` (Axios API functions, ready to wire)
-│  │  ├─ hooks/              `use-operator-api.ts` (TanStack Query), mock hooks
-│  │  └─ types/              `operator.types.ts`, `operator-api.types.ts` (OpenAPI DTOs)
+├─ features/                 Domain modules (components, constants, hooks, lib, services, types, index.ts)
+│  ├─ auth/                  Sandbox actor sign-in (`/sign-in`) selecting Customer or Operator role
+│  ├─ home/                  Landing overview and role-aware hero CTA
+│  ├─ transfer/              Customer workflow: balance + 5 lazy-fetched tabs
+│  │  ├─ components/
+│  │  │  ├─ transfer-view.tsx / balance-summary.tsx
+│  │  │  ├─ new-transfer/    `transfer-tab`, `transfer-form`, `risk-assessment-card`, `risk-signal-group`, `risk-action-footer`
+│  │  │  ├─ message-check/   `message-check-tab`, `message-check-form`, `analysis-result-card`, `official-facts-box`, `analysis-dossier-sections`
+│  │  │  ├─ refunds/         `refunds-tab`, `refund-list-card`, `notice-list-card`
+│  │  │  ├─ history/         `transfer-history-tab`, `transfer-history-card`
+│  │  │  └─ reports/         `reports-tab`, `report-create-card`, `my-reports-card`
+│  │  ├─ constants/          `transfer.constants.ts` (currency, quick amounts, upload limits)
+│  │  ├─ hooks/              `use-transfer-queries.ts`, `use-transfer-mutations.ts`
+│  │  ├─ services/           `transfers.service.ts`, `analyses.service.ts`, `orders.service.ts`, `reports.service.ts`, `index.ts`
+│  │  └─ types/              `transfer.types.ts` (re-exports shared DTOs + customer request types)
+│  ├─ operator/              Operator queues (reports, holds), case review, AI investigation, restrictions, notices
+│  │  ├─ components/
+│  │  │  ├─ operator-view.tsx
+│  │  │  ├─ shared/          `detail-skeleton`, `evidence-card`
+│  │  │  ├─ queues/          `queue-toolbar`, `report-columns`, `hold-columns`
+│  │  │  ├─ report/          `report-detail-view`, `report-summary-card`, `report-review-actions`, `report-status-badge`
+│  │  │  ├─ investigation/   `investigation-card`, `investigation-findings`, `trace-result-section`
+│  │  │  ├─ restriction/     `recipient-restriction-card`, `active-restriction-box`, `restriction-create-form`, `restriction-history-list`
+│  │  │  ├─ notice/          `notice-preview-card`, `notice-audience-list`, `notice-publish-footer`
+│  │  │  └─ hold/            `hold-detail-view`, `hold-signal-boxes`, `hold-decision-card`, `hold-status-badge`
+│  │  ├─ constants/          `operator.constants.ts`
+│  │  ├─ hooks/              `use-operator-queries.ts`, `use-operator-mutations.ts`, `use-report-detail-actions.ts`
+│  │  ├─ lib/                `queue-filters.ts`, `restriction-expiry.ts`
+│  │  ├─ services/           `reports.service.ts`, `holds.service.ts`, `restrictions.service.ts`, `notices.service.ts`, `audit.service.ts`, `index.ts`
+│  │  └─ types/              `report.types.ts`, `hold.types.ts`, `restriction.types.ts`, `notice.types.ts`, `audit.types.ts`, `index.ts`
 │  └─ _template/             Starter template for new features (type-checked; see its README)
 ├─ layouts/                  Full-page layout shells shared across route groups (`app-layout.tsx`, `app-topbar.tsx`)
 ├─ components/
 │  ├─ ui/                    shadcn/ui primitives — DO NOT edit manually (CLI overwrites)
-│  ├─ layout/                Reusable page building blocks (`page-header`, `page-container`, `page-tabs`)
+│  ├─ layout/                Page chrome (`page-header`, `page-container`, `page-tabs`, `back-link`)
 │  ├─ motion/                Motion primitives (`motion-provider`, `motion-card`, `collapse`, `animated-number`, `tab-panel-motion`)
 │  ├─ data-table/            Reusable TanStack Table v9 wrapper, pagination, sorting, faceted filters
-│  └─ shared/                Cross-feature shared components (`date-time`, `query-provider`, `theme-sync`, `theme-toggle`)
+│  └─ shared/                Cross-feature primitives grouped by role:
+│     ├─ providers/          `query-provider`, `session-gate`
+│     ├─ theme/              `theme-sync`, `theme-toggle`
+│     ├─ forms/              `form-field`, `native-select`
+│     ├─ feedback/           `panel-skeleton`, `query-error-state`, `state-box`
+│     └─ display/            `date-time`, `evidence-image`, `status-badge`
 ├─ config/                   App-wide configuration (`routes.ts`, `fonts.ts`)
-├─ hooks/                    Shared React hooks (`use-date-formatter.ts`, `use-mobile.ts`, `use-tab-param.ts`)
+├─ hooks/                    Shared React hooks (`use-api-error-toast.ts`, `use-date-formatter.ts`, `use-mobile.ts`, `use-session.ts`, `use-tab-param.ts`)
 ├─ i18n/                     next-intl setup (`routing.ts`, `request.ts`, `navigation.ts`, `messages/{en,vi}/`)
-├─ lib/                      Pure utility helpers (`api-client.ts`, `format.ts`, `motion.ts`, `theme.ts`, `utils.ts`)
+├─ lib/
+│  ├─ api/                   `client.ts`, `session.ts`, `types/{actor,analysis,report,transfer}.types.ts`, `index.ts`
+│  ├─ ui/                    `motion.ts`, `status-tones.ts`, `theme.ts`
+│  └─ format.ts / utils.ts   Pure formatting and Tailwind class merge (`cn`)
 ├─ store/                    Redux Toolkit store, typed hooks, provider, and slices (`ui-slice.ts`)
-└─ styles/overrides/         Per-component CSS overrides (`tokens`, `base`, `card`, `table`, `chart`, `input`, `overlay`, `progress`, `theme-toggle`)
+└─ styles/overrides/         CSS overrides (`base/{tokens,base}.css`, `components/{card,overlay,chart,table,progress,input,theme-toggle}.css`)
 ```
 
 ## Architecture & Conventions
 
-- **Next.js 16 Config**: Turbopack CSS loader (`@tailwindcss/turbopack`), React Compiler (`reactCompiler: true`), `cacheComponents: true`, and `partialPrefetching: true` are enabled in `next.config.ts`.
+- **Next.js 16 Config**: Turbopack CSS loader (`@tailwindcss/turbopack`), React Compiler (`reactCompiler: true`), `cacheComponents: true`, `partialPrefetching: true`, and `/api/:path*` backend proxy rewrites are configured in `next.config.ts`.
 - **Naming**:
   - Files: `kebab-case`
   - Components: `PascalCase`
   - Hooks: `useXxx` in `use-xxx.ts`
-  - Feature modules: `*.types.ts`, `*.service.ts`, `*.mock.ts`, `*.constants.ts`
+  - Feature modules: `*.types.ts`, `*.service.ts`, `*.constants.ts`
 - **Feature Boundaries**: Import across features only through their public barrel (`@/features/<name>`), never from internal paths.
 - **Thin Routes**: Keep files in `src/app/[locale]/` thin — delegate UI and domain logic to feature views.
 - **Styling & Theming**:
   - Use Tailwind and shadcn semantic tokens (`bg-background`, `text-foreground`, `border`, etc.).
-  - The custom design tokens (Teal primary palette, sharp `0rem` corner radius) live in `src/styles/overrides/tokens.css`, and the shared type scale (one step above Tailwind defaults) lives under `@theme` in `src/app/globals.css`.
-  - Never edit `src/components/ui/*` directly. Add overrides in `src/styles/overrides/<component>.css` and import them in `src/styles/overrides/index.css`.
+  - The custom design tokens (Teal primary palette, sharp `0rem` corner radius) live in `src/styles/overrides/base/tokens.css`, and the shared type scale (one step above Tailwind defaults) lives under `@theme` in `src/app/globals.css`.
+  - Never edit `src/components/ui/*` directly. Add overrides in `src/styles/overrides/components/<component>.css` and import them in `src/styles/overrides/index.css`.
 - **Typography**: `Inter Tight` (`latin`, `vietnamese`) loaded via `next/font/google` in `src/config/fonts.ts` and bound to `--font-inter-tight`.
 - **Internationalization (`next-intl`)**:
   - Supported locales: `vi` (default) and `en` (configured in `src/i18n/routing.ts`).
   - Do not hardcode user-facing copy. Create one namespace per feature in `src/i18n/messages/{en,vi}/<feature>.json`, then run `npm run gen:i18n`.
 - **Routing**: Define route paths in `src/config/routes.ts` and use `Link`, `useRouter`, `usePathname`, and `redirect` from `@/i18n/navigation`.
 - **Data Tables**: Reuse components and the shared `dataTableFeatures` preset from `src/components/data-table/`.
-- **Data & Mocks**: Features currently read mock data from `src/features/*/mocks/`. Replace with real API calls in `services/` once the backend is available, then remove the mock files.
+- **API & Session**: `src/lib/api/client.ts` (Axios + CSRF header) and `src/lib/api/session.ts` back `/sign-in` over the `MAIN_REFUND` sandbox cookie session (`POST /demo/sessions` + `POST /demo/actors/select`), while `<SessionGate>` enforces strict role isolation (`CUSTOMER` → `/transfer`, `OPERATOR` → `/operator`).
 
 ## Adding a New Feature
 

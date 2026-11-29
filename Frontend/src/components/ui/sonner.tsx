@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CheckCircleIcon, InfoIcon, WarningIcon, XCircleIcon, SpinnerIcon } from "@phosphor-icons/react/ssr"
 
-import { DEFAULT_THEME, getThemeSnapshot, subscribeTheme } from "@/lib/theme"
+import { DEFAULT_THEME, getThemeSnapshot, subscribeTheme } from "@/lib/ui/theme"
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const theme = useSyncExternalStore(

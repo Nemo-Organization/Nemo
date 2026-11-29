@@ -1,6 +1,5 @@
 import { useTranslations } from "next-intl";
 import {
-  ArrowRightIcon,
   ArrowsLeftRightIcon,
   ReceiptIcon,
   ShieldCheckIcon,
@@ -8,10 +7,8 @@ import {
 } from "@phosphor-icons/react/ssr";
 
 import { PageContainer } from "@/components/layout/page-container";
-import { buttonVariants } from "@/components/ui/button";
-import { ROUTES } from "@/config/routes";
-import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { HomeHeroActions } from "./home-hero-actions";
 
 // Regular weight on transfer arrows avoids stray duotone fill.
 const FEATURES = [
@@ -49,25 +46,7 @@ export function HomeView() {
           <p className="text-base leading-relaxed text-muted-foreground">
             {t("hero.description")}
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            <Link
-              href={ROUTES.transfer}
-              className={cn(buttonVariants({ size: "lg" }), "group")}
-            >
-              {t("hero.cta")}
-              <ArrowRightIcon
-                data-icon="inline-end"
-                className="transition-transform group-hover:translate-x-1"
-                aria-hidden
-              />
-            </Link>
-            <Link
-              href={ROUTES.operator}
-              className={buttonVariants({ variant: "outline", size: "lg" })}
-            >
-              {t("hero.operatorCta")}
-            </Link>
-          </div>
+          <HomeHeroActions />
         </div>
       </section>
 

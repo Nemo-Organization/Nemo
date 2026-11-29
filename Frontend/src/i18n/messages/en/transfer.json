@@ -27,10 +27,7 @@
     "amountHint": "Positive whole numbers only (VND).",
     "quickAmounts": "Quick amounts",
     "submit": "Assess risk",
-    "restrictionTag": {
-      "WARN": "Warning",
-      "HOLD": "Hold"
-    },
+    "submitting": "Assessing...",
     "errors": {
       "recipient": "Please select a recipient.",
       "amount": "Enter a positive whole number in VND.",
@@ -48,66 +45,119 @@
       "title": "Please review before continuing",
       "description": "We identified signals you should double-check before confirming."
     },
+    "holdDraft": {
+      "title": "Transfer will be held for review",
+      "description": "Confirm to reserve funds for operator review, or cancel this transfer."
+    },
     "hold": {
       "title": "Transfer held for review",
       "description": "Funds are reserved from your available balance and have not been sent."
+    },
+    "ready": {
+      "title": "Hold approved by operator",
+      "description": "The hold was cleared. Money will only be sent once you confirm again."
     },
     "reservedAmount": "Reserved amount: {amount}",
     "acknowledge": "I have read the warnings above and confirm I still want to proceed.",
     "allowDisclaimer": "No additional warning is not a guarantee. Always verify the recipient yourself.",
     "recipientWarnings": "Recipient warnings",
     "behavioralWarnings": "Behavioral warnings",
+    "recipientSignal": {
+      "NONE": "No restriction",
+      "WARN": "Warning",
+      "HOLD": "Hold"
+    },
+    "behaviorSignal": {
+      "NORMAL": "Normal",
+      "ANOMALOUS": "Anomalous",
+      "INSUFFICIENT_HISTORY": "Limited history"
+    },
     "none": "No warnings in this group.",
     "deadline": "Review deadline: {date}. You can cancel the hold at any time before then.",
+    "reviewNote": "Operator note: {reason}",
     "continue": "Confirm transfer",
+    "confirmHold": "Confirm and hold",
+    "confirming": "Processing...",
     "cancel": "Cancel",
     "cancelHold": "Cancel hold",
+    "newTransfer": "New transfer",
     "status": {
-      "completed": "Transfer completed.",
-      "cancelled": "Transfer cancelled. No money was moved."
+      "SUCCEEDED": "Transfer completed.",
+      "CANCELED": "Transfer cancelled. No money was moved.",
+      "REJECTED": "Transfer was rejected by an operator. Reserved funds were released.",
+      "EXPIRED": "Transfer review expired. Reserved funds were released."
     },
-    "signals": {
-      "newRecipient": "You have not transferred to this recipient before.",
-      "reportedRecipient": "This recipient has an active restriction from verified reports.",
-      "unusualAmount": "This amount is higher than your usual transfers.",
-      "drainsBalance": "This transfer uses most of your available balance.",
-      "highAmount": "This amount exceeds the automatic approval limit."
-    }
+    "recheckToast": "Risk assessment changed. Please review and acknowledge the updated warnings."
   },
   "screenshot": {
     "title": "Check suspicious message",
     "description": "Upload a screenshot or paste a message so AI can cross-check official order records.",
     "upload": "Screenshot",
-    "uploadHint": "Choose a PNG, JPG, or WebP image",
+    "uploadHint": "Choose a PNG, JPG, or WebP image (max 5 MB)",
     "removeFile": "Remove image",
     "text": "Or paste message text",
     "textPlaceholder": "Paste the message asking for a transfer, fee, or refund step...",
-    "fillSample": "Fill sample message",
-    "linkDraft": "Link to a draft (optional)",
+    "linkTransfer": "Link to a transfer (optional)",
     "linkOrder": "Link to an order (optional)",
     "none": "None",
-    "analyze": "Analyze with AI"
+    "analyze": "Analyze with AI",
+    "analyzing": "Analyzing with AI...",
+    "errors": {
+      "fileType": "Only PNG, JPEG, or WebP images are supported.",
+      "fileSize": "Image exceeds the 5 MB limit."
+    }
   },
   "analysis": {
     "title": "Analysis result",
     "description": "AI extracts the request, cross-checks official records, and highlights missing facts.",
     "empty": "Upload an image or paste text on the left and click Analyze to view results.",
+    "historyLabel": "Recent analyses",
     "verdict": {
       "MISMATCH": "Mismatch detected",
       "CONSISTENT": "Consistent with records",
       "UNCERTAIN": "Inconclusive"
     },
+    "runStatus": {
+      "PENDING": "Pending",
+      "SUCCEEDED": "Completed",
+      "FAILED": "Analysis failed",
+      "TIMED_OUT": "Timed out"
+    },
+    "actions": {
+      "PAY_FEE": "Pay a fee",
+      "PAY_PURCHASE": "Pay for a purchase",
+      "CONFIRM_TRANSFER": "Confirm a transfer",
+      "SHARE_SECRET": "Share OTP / secret",
+      "CONFIRM_LOGIN": "Confirm login",
+      "OTHER": "Other request",
+      "UNKNOWN": "Unknown"
+    },
+    "directions": {
+      "INCOMING": "Incoming funds",
+      "OUTGOING": "Outgoing transfer",
+      "UNKNOWN": "Not specified"
+    },
     "requestedAction": "Requested action",
+    "additionalActions": "Additional requests",
     "claimedPurpose": "Claimed purpose",
+    "claimedDirection": "Claimed transfer direction",
     "references": "Extracted references",
     "noReferences": "No reference codes extracted.",
-    "orderCheck": "Official order cross-check",
+    "officialFacts": "Official records cross-check",
+    "orderRef": "Order: {ref}",
     "orderAmount": "Order amount: {amount}",
+    "refundSummary": "Refund: {amount} ({status})",
+    "transferSummary": "Linked transfer: {amount} ({direction})",
     "orderFee": "Recorded system fee: {fee}",
     "feeUnknown": "No fee recorded",
     "feeZero": "0 ₫ (no fee)",
     "excerpts": "Source excerpts",
     "missingInfo": "Missing information / caveats",
+    "dossierFindings": "Grounded findings",
+    "recommendedChecks": "Recommended checks",
+    "limitations": "Limitations",
+    "evidenceImage": "Uploaded evidence image",
+    "openEvidence": "Open original image",
     "disclaimer": "AI analysis supports review only and never certifies a sender as legitimate.",
     "reportCta": "Create report from this evidence"
   },
@@ -117,37 +167,41 @@
     "empty": "No refunds yet.",
     "refundAmount": "Refund: {amount}",
     "orderAmount": "Order: {amount}",
+    "feeLabel": "Return fee: {fee}",
+    "feeZero": "0 ₫ (no fee)",
+    "settledAt": "Settled {date}",
     "status": {
-      "pending": "Pending",
-      "approved": "Approved",
-      "completed": "Completed",
-      "rejected": "Rejected"
+      "APPROVED": "Approved",
+      "SETTLED": "Settled"
     }
   },
   "alerts": {
     "title": "Alerts & updates",
     "description": "Precautionary fraud alerts and refund updates sent to your account.",
     "empty": "No alerts or updates yet.",
+    "unread": "Unread",
+    "markRead": "Mark as read",
     "kind": {
       "risk": "Risk alert",
       "refund": "Refund update",
       "info": "Security tip"
-    },
-    "items": {
-      "refundImpersonation": "Precaution: Reports mention fake refund-fee messages referencing recent orders. Never transfer money outside official flows.",
-      "refundApproved": "Your refund for Order #5001 (1,250,000 ₫) is approved and settles directly to your wallet with no fee.",
-      "stayAlert": "Nemo will never ask you to transfer funds upfront, share an OTP, or give your password to receive a refund."
     }
   },
   "history": {
     "title": "Recent transfers",
-    "description": "History of completed, held, and cancelled transfers.",
+    "description": "History of draft, held, approved, completed, and cancelled transfers.",
     "empty": "No transfers yet.",
+    "cancel": "Cancel",
     "cancelHold": "Cancel hold",
+    "confirmReady": "Confirm transfer",
     "status": {
-      "completed": "Completed",
-      "held": "On hold",
-      "cancelled": "Cancelled"
+      "DRAFT": "Draft",
+      "RISK_HELD": "On hold",
+      "READY": "Ready to confirm",
+      "SUCCEEDED": "Completed",
+      "CANCELED": "Cancelled",
+      "REJECTED": "Rejected",
+      "EXPIRED": "Expired"
     }
   },
   "reports": {
@@ -158,27 +212,25 @@
     "empty": "You have not submitted any reports yet.",
     "recipient": "Related recipient",
     "recipientPlaceholder": "Select a recipient",
-    "category": "Report category",
-    "evidence": "Attached evidence",
+    "transfer": "Related transfer (optional)",
+    "noTransfer": "No transfer linked",
+    "evidence": "Analyzed evidence (optional)",
     "noEvidence": "No analyzed evidence attached",
     "descriptionLabel": "Details",
     "descriptionPlaceholder": "Describe the request, suspicious details, or related reference codes...",
     "submit": "Submit report",
-    "submittedToast": "Report received (mock data).",
+    "submitting": "Submitting...",
+    "submittedToast": "Report submitted for operator review.",
+    "resolutionReason": "Resolution note: {reason}",
     "errors": {
       "recipient": "Please select a related recipient.",
       "description": "Please provide details."
     },
-    "categories": {
-      "scamRecipient": "Suspicious recipient",
-      "phishingMessage": "Fake refund / fee message",
-      "fraudOrder": "Fraudulent order"
-    },
     "status": {
-      "received": "Received",
-      "inReview": "In review",
-      "resolved": "Resolved",
-      "dismissed": "Dismissed"
+      "RECEIVED": "Received",
+      "IN_REVIEW": "In review",
+      "RESOLVED": "Resolved",
+      "DISMISSED": "Dismissed"
     }
   }
 }

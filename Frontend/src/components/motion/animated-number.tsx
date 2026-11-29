@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { animate, useReducedMotion } from "motion/react";
 
-import { EASE_OUT } from "@/lib/motion";
+import { EASE_OUT } from "@/lib/ui/motion";
 
 // Animates numeric transitions on client; SSR renders final value.
 export function AnimatedNumber({

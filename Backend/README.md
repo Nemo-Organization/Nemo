@@ -213,7 +213,7 @@ Settings load environment variables and optional `.env` in the working directory
 | `BEDROCK_REGION`, `BEDROCK_ACCESS_KEY_ID`, `BEDROCK_SECRET_ACCESS_KEY`, `BEDROCK_SESSION_TOKEN` | `ap-southeast-1` / Unset | Direct AWS Bedrock Converse credentials (kept strictly separate from `EVIDENCE_S3_*`) |
 | `AI_TIMEOUT_SECONDS`, `AI_MAX_MODEL_REQUESTS`, `AI_OPS_MAX_MODEL_REQUESTS`, `AI_MAX_TOOL_CALLS`, `AI_MAX_OUTPUT_TOKENS` | `20`, `3`, `5`, `4`, `1600` | Shared deadline, Customer (3) and Ops (5) request caps with enforced no-tool finalization, and bounded tool/output caps |
 | `AI_MAX_IMAGE_BYTES`, `AI_MAX_TEXT_CHARS` | `5242880`, `12000` | Multipart image (5 MiB, PNG/JPEG/WebP) and text length caps |
-| `AI_OCR_ENABLED`, `AI_OCR_LANG`, `AI_OCR_TIMEOUT_SECONDS`, `AI_OCR_TESSDATA_DIR` | `false`, `vie`, `3.0`, Unset | Optional feature-flagged in-memory Tesseract Vietnamese OCR attached alongside the original screenshot as untrusted user data (with automatic fallback to vision-only if unavailable/timed out/empty) |
+| `AI_OCR_ENABLED`, `AI_OCR_LANG`, `AI_OCR_TIMEOUT_SECONDS`, `AI_OCR_TESSDATA_DIR` | `false` (`true` in Docker), `vie`, `3.0`, Unset | In-memory Tesseract Vietnamese OCR attached alongside the original screenshot as untrusted user data (`Backend/Dockerfile` sets `AI_OCR_ENABLED=true`; set `AI_OCR_ENABLED=false` to disable -> `DISABLED`; falls back to vision-only if unavailable/timed out/empty) |
 | `SANDBOX_TTL_SECONDS` | `86400` | Demo sandbox lifetime |
 | `SESSION_TTL_SECONDS` | `86400` | Controller/actor session lifetime, capped at the sandbox expiry |
 | `HOLD_TTL_SECONDS` | `900` | Review deadline of a held transfer |

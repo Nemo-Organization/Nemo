@@ -5,7 +5,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
     PATH="/app/.venv/bin:$PATH" \
-    PORT=8080
+    PORT=8080 \
+    AI_OCR_ENABLED=true
 
 WORKDIR /app
 

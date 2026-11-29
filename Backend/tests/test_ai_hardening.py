@@ -2048,3 +2048,64 @@ def test_citation_repair_prompt_includes_ocr_transcript_and_short_quote_guidance
     repair_msg = model.calls[1].messages[-1]["content"][0]["text"]
     assert "<untrusted_ocr_transcript>" in repair_msg
     assert "cần chị ứng trước 20.000đ" in repair_msg
+
+
+def test_ocr_default_disabled_on_host_and_enabled_in_dockerfile(monkeypatch):
+    import subprocess
+    from pathlib import Path
+
+    from app.evidence import ocr as ocr_mod
+    from app.evidence.ocr import (
+        DisabledOcrExtractor,
+        TesseractOcrExtractor,
+        build_ocr_extractor,
+    )
+
+    fixture_path = Path(__file__).resolve().parent / "fixtures" / "ocr_smoke_vie.png"
+    assert fixture_path.is_file(), f"Missing OCR smoke fixture: {fixture_path}"
+    fixture_bytes = fixture_path.read_bytes()
+
+    # Bare host default (env var explicitly removed so process env cannot mask default).
+    monkeypatch.delenv("AI_OCR_ENABLED", raising=False)
+    default_settings = Settings(_env_file=None)
+    assert default_settings.ai_ocr_enabled is False
+    disabled_extractor = build_ocr_extractor(default_settings)
+    assert isinstance(disabled_extractor, DisabledOcrExtractor)
+    disabled_res = disabled_extractor.extract(fixture_bytes, remaining_seconds=5.0)
+    assert disabled_res.status == "DISABLED"
+    assert disabled_res.text is None
+
+    # Explicit enablement selects TesseractOcrExtractor; mock subprocess so host CI never skips.
+    monkeypatch.setenv("AI_OCR_ENABLED", "true")
+    enabled_settings = Settings(_env_file=None)
+    assert enabled_settings.ai_ocr_enabled is True
+    enabled_extractor = build_ocr_extractor(enabled_settings)
+    assert isinstance(enabled_extractor, TesseractOcrExtractor)
+
+    def _fake_ok(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0],
+            returncode=0,
+            stdout=b"M\xc3\xa3 h\xe1\xbb\x93 s\xc6\xa1: A-017\n",
+            stderr=b"",
+        )
+
+    monkeypatch.setattr(ocr_mod.subprocess, "run", _fake_ok)
+    ok_res = enabled_extractor.extract(fixture_bytes, remaining_seconds=5.0)
+    assert ok_res.status == "SUCCEEDED"
+    assert ok_res.text == "Mã hồ sơ: A-017"
+
+    def _fake_missing(*args, **kwargs):
+        raise FileNotFoundError("tesseract not installed")
+
+    monkeypatch.setattr(ocr_mod.subprocess, "run", _fake_missing)
+    fb_res = enabled_extractor.extract(fixture_bytes, remaining_seconds=5.0)
+    assert fb_res.status == "FALLBACK_UNAVAILABLE"
+    assert fb_res.text is None
+
+    # Container image enables Vietnamese OCR by default and installs tesseract-ocr-vie.
+    dockerfile_text = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(
+        encoding="utf-8"
+    )
+    assert "AI_OCR_ENABLED=true" in dockerfile_text
+    assert "tesseract-ocr-vie" in dockerfile_text

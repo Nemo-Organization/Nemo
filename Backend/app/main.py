@@ -48,10 +48,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = configuration
     app.state.evidence_store = build_evidence_store(configuration)
+    has_customer_override = bool(
+        configuration.ai_customer_model and configuration.ai_customer_model.strip()
+    )
+    has_ops_override = bool(configuration.ai_ops_model and configuration.ai_ops_model.strip())
     app.state.reasoning_model = build_reasoning_model(configuration, role="CUSTOMER")
     app.state.ops_reasoning_model = (
         build_reasoning_model(configuration, role="OPERATOR")
-        if configuration.ai_ops_model and configuration.ai_ops_model.strip()
+        if (has_ops_override or has_customer_override)
         else None
     )
     app.add_middleware(RequestContextMiddleware)

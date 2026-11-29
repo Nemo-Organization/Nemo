@@ -156,6 +156,22 @@ def test_create_app_wires_separate_ops_model_only_when_configured():
     app_shared = create_app(s_shared)
     assert app_shared.state.ops_reasoning_model is None
 
+    # Regression: setting only AI_CUSTOMER_MODEL must NOT hijack Ops away from AI_MODEL.
+    s_customer_only = Settings(
+        _env_file=None,
+        ai_provider="bedrock_proxy",
+        ai_proxy_url="https://proxy.example.invalid",
+        ai_api_key=SecretStr("test-secret-value"),
+        ai_model="global.amazon.nova-2-lite-v1:0",
+        ai_customer_model="apac.amazon.nova-pro-v1:0",
+    )
+    app_customer_only = create_app(s_customer_only)
+    assert app_customer_only.state.reasoning_model.model_name == "apac.amazon.nova-pro-v1:0"
+    assert app_customer_only.state.ops_reasoning_model is not None
+    assert (
+        app_customer_only.state.ops_reasoning_model.model_name == "global.amazon.nova-2-lite-v1:0"
+    )
+
 
 # ---------------------------------------------------------------------------
 # Group 2: Provider no-tool finalization & trust-boundary preservation

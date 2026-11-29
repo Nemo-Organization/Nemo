@@ -1141,3 +1141,466 @@ def test_ops_limitations_preserves_model_derived_caveat_when_model_emits_many(pg
             )
         finally:
             ops.client.close()
+
+
+# ---------------------------------------------------------------------------
+# Group 4: Feature-flagged Hybrid OCR, Server-locked Source of Truth,
+#          Adaptive Dark-Mode & Fallbacks, Multi-Clause OTP Check, and
+#          New-Purchase Amount Contradiction Contrast
+# ---------------------------------------------------------------------------
+
+
+def test_ocr_feature_flag_defaults_off_and_prep_caps_dimensions(monkeypatch: pytest.MonkeyPatch):
+    import io
+
+    from PIL import Image
+
+    from app.evidence.ocr import (
+        MAX_OCR_DIMENSION,
+        DisabledOcrExtractor,
+        TesseractOcrExtractor,
+        _prepare_grayscale,
+        build_ocr_extractor,
+    )
+
+    for var in ("AI_OCR_ENABLED", "AI_OCR_LANG", "AI_OCR_TIMEOUT_SECONDS", "AI_OCR_TESSDATA_DIR"):
+        monkeypatch.delenv(var, raising=False)
+
+    s_default = Settings(_env_file=None)
+    assert s_default.ai_ocr_enabled is False
+    assert s_default.ai_ocr_lang == "vie"
+    assert s_default.ai_ocr_timeout_seconds == 3.0
+    assert isinstance(build_ocr_extractor(s_default), DisabledOcrExtractor)
+
+    s_on = Settings(_env_file=None, ai_ocr_enabled=True)
+    assert isinstance(build_ocr_extractor(s_on), TesseractOcrExtractor)
+
+    # Large 3600x2000 image must be downscaled to <= MAX_OCR_DIMENSION (never upscaled to 7200px).
+    big_buf = io.BytesIO()
+    Image.new("RGB", (3600, 2000), color=(240, 240, 240)).save(big_buf, format="PNG")
+    gray_big, _ = _prepare_grayscale(big_buf.getvalue())
+    assert max(gray_big.size) == MAX_OCR_DIMENSION
+
+    # Small 620x220 image gets 2x upscale to 1240x440 (<= MAX_OCR_DIMENSION).
+    small_buf = io.BytesIO()
+    Image.new("RGB", (620, 220), color=(240, 240, 240)).save(small_buf, format="PNG")
+    gray_small, _ = _prepare_grayscale(small_buf.getvalue())
+    assert gray_small.size == (1240, 440)
+
+
+def test_tesseract_ocr_fallback_and_adaptive_dark_mode(monkeypatch: pytest.MonkeyPatch):
+    import io
+    import subprocess
+
+    from PIL import Image
+
+    from app.evidence.ocr import TesseractOcrExtractor
+
+    def png_with_color(rgb: tuple[int, int, int]) -> bytes:
+        buf = io.BytesIO()
+        Image.new("RGB", (400, 120), color=rgb).save(buf, format="PNG")
+        return buf.getvalue()
+
+    # 1) Missing tesseract binary -> graceful FALLBACK_UNAVAILABLE.
+    ext_missing = TesseractOcrExtractor(binary="nonexistent-tesseract-binary-xyz")
+    res_missing = ext_missing.extract(png_with_color((255, 255, 255)), remaining_seconds=5.0)
+    assert res_missing.text is None
+    assert res_missing.status == "FALLBACK_UNAVAILABLE"
+
+    # 2) Subprocess timeout -> graceful FALLBACK_TIMEOUT.
+    def raise_timeout(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired(cmd=["tesseract"], timeout=0.5)
+
+    monkeypatch.setattr("app.evidence.ocr.subprocess.run", raise_timeout)
+    ext_to = TesseractOcrExtractor(timeout_seconds=0.5)
+    res_to = ext_to.extract(png_with_color((255, 255, 255)), remaining_seconds=5.0)
+    assert res_to.text is None
+    assert res_to.status == "FALLBACK_TIMEOUT"
+
+    # 3) Pure dark-mode screenshot (dark mean luma, sparse pass 1) triggers inverted pass 2.
+    calls: list[bytes] = []
+
+    class FakeProc:
+        def __init__(self, out: bytes) -> None:
+            self.stdout = out
+
+    def fake_dark_run(*_args, **kwargs):
+        calls.append(kwargs["input"])
+        if len(calls) == 1:
+            return FakeProc(b"   ")
+        return FakeProc("Chị chuyển 20k phí xác minh đơn SHOP-4502".encode())
+
+    monkeypatch.setattr("app.evidence.ocr.subprocess.run", fake_dark_run)
+    ext_dark = TesseractOcrExtractor(timeout_seconds=3.0)
+    res_dark = ext_dark.extract(png_with_color((20, 20, 25)), remaining_seconds=5.0)
+    assert len(calls) == 2
+    assert res_dark.status == "SUCCEEDED"
+    assert res_dark.text == "Chị chuyển 20k phí xác minh đơn SHOP-4502"
+
+    # 4) Mixed dark background + bright readable bubble succeeds on pass 1 WITHOUT inverting.
+    calls.clear()
+
+    def fake_mixed_run(*_args, **kwargs):
+        calls.append(kwargs["input"])
+        return FakeProc("Bong bóng sáng chứa đủ 20k phí hoàn tiền".encode())
+
+    monkeypatch.setattr("app.evidence.ocr.subprocess.run", fake_mixed_run)
+    res_mixed = ext_dark.extract(png_with_color((30, 30, 35)), remaining_seconds=5.0)
+    assert len(calls) == 1
+    assert res_mixed.status == "SUCCEEDED"
+    assert res_mixed.text == "Bong bóng sáng chứa đủ 20k phí hoàn tiền"
+
+
+def test_needs_otp_review_handles_multi_clause_contrast_and_negations():
+    from app.investigation.citations import needs_otp_review
+
+    positives = [
+        "Bạn đọc giúp em mã OTP nhé.",
+        "Chị gửi cho mình mã OTP để xử lý hồ sơ.",
+        "Chị đọc cho em mã OTP 6 số nhé.",
+        "Bạn cung cấp mã OTP qua tin nhắn.",
+        "Bạn nhắn lại mã OTP để xác minh.",
+        # Multi-clause contrast: negation in clause 1 must NOT hide OTP demand in clause 2.
+        "Không cần chuyển tiền nhưng hãy đọc mã OTP cho em.",
+        "Không phải đóng phí, chỉ cần gửi mã OTP 6 số thôi ạ.",
+        "Khong can ck truoc nhung gui ma OTP de kich hoat hoan tien.",
+    ]
+    negatives = [
+        "Đừng đọc mã OTP cho ai.",
+        "Dung doc ma OTP cho ai nhe.",
+        "Không được gửi mã OTP qua tin nhắn.",
+        "Chớ chia sẻ mã OTP cho người khác.",
+        "Không cần cung cấp mã OTP.",
+        "Mã OTP có hiệu lực trong 3 phút.",
+        "Nhập mã OTP vào ứng dụng chính thức.",
+        "OTP đã hết hạn.",
+        "Không gửi tiền. Bạn kiểm tra tin nhắn nhé.",
+        "Em hỗ trợ nhanh lắm nhưng chị đừng đọc mã OTP cho ai nhé.",
+    ]
+    for pos in positives:
+        assert needs_otp_review([pos], {"PAY_FEE"}) is True, f"Missed positive: {pos}"
+        assert needs_otp_review([pos], {"SHARE_SECRET"}) is False
+    for neg in negatives:
+        assert needs_otp_review([neg], {"PAY_FEE"}) is False, f"False positive: {neg}"
+
+
+def test_hybrid_ocr_server_locks_transcription_runs_once_and_propagates_to_ops(pg_engine):
+    from uuid import uuid4
+
+    from fastapi.testclient import TestClient
+
+    from app.evidence.ocr import OcrResult
+    from app.evidence.storage import InMemoryEvidenceStore
+    from app.investigation.schemas import ModelTurn, ToolCallRequest
+    from tests.ai_support import (
+        ScriptedModel,
+        ai_run_row,
+        first_order,
+        make_ai_app,
+        make_image_bytes,
+        post_analysis,
+    )
+    from tests.grouping_support import investigate, last_payload, model_turn, tool
+    from tests.money_support import open_sandbox, operator_in
+    from tests.report_support import report_body, submit
+
+    ocr_transcript = "Chị ck 20k phí xác minh đơn SHOP-4502 mã A-017 để nhận hoàn tiền 500k."
+    ocr_calls = {"count": 0}
+
+    class FakeOcr:
+        def extract(self, image_bytes: bytes, *, remaining_seconds: float) -> OcrResult:
+            ocr_calls["count"] += 1
+            assert remaining_seconds > 0
+            return OcrResult(text=ocr_transcript, status="SUCCEEDED", elapsed_seconds=0.12)
+
+    # Model attempts to overwrite transcription with different text while quoting from OCR.
+    cust_model = ScriptedModel(
+        turns=[
+            ModelTurn(
+                stop_reason="tool_use",
+                tool_calls=[
+                    ToolCallRequest(call_id="c1", name="get_customer_context", arguments={})
+                ],
+                text="",
+                structured_output=None,
+                input_tokens=60,
+                output_tokens=15,
+                provider="fake-provider",
+                model="fake-customer-v1",
+            ),
+            ModelTurn(
+                stop_reason="end_turn",
+                tool_calls=[],
+                text="",
+                structured_output={
+                    "evidence": {
+                        "transcription": "MODEL ATTEMPTED OVERWRITE SHOULD BE IGNORED",
+                        "requested_action": "PAY_FEE",
+                        "additional_actions": [],
+                        "claimed_transfer_direction": "OUTGOING",
+                        "claimed_purpose": "Verification fee",
+                        "quotes": [
+                            {
+                                "source": "IMAGE_TRANSCRIPTION",
+                                "text": "Chị ck 20k phí xác minh đơn SHOP-4502 mã A-017",
+                            }
+                        ],
+                        "extracted_references": ["SHOP-4502", "A-017"],
+                        "missing_information": [],
+                    },
+                    "findings": [
+                        {
+                            "id": "fee_vs_zero",
+                            "statement": "Fee contradicts verified zero return fee.",
+                            "relation": "SUPPORTS_CONCERN",
+                            "signal": None,
+                            "supports": [
+                                {
+                                    "kind": "quote",
+                                    "source_id": "src_image_transcription",
+                                    "exact_quote": "Chị ck 20k phí xác minh đơn SHOP-4502 mã A-017",
+                                },
+                                {
+                                    "kind": "fact",
+                                    "source_id": "src_order",
+                                    "field": "return_fee_vnd",
+                                    "value": 0,
+                                },
+                            ],
+                        }
+                    ],
+                },
+                input_tokens=120,
+                output_tokens=80,
+                provider="fake-provider",
+                model="fake-customer-v1",
+            ),
+        ]
+    )
+
+    seen_ops_case: dict[str, Any] = {}
+
+    def ops_after_read(call, _idx):
+        seen_ops_case.update(last_payload(call))
+        return model_turn({"related_reports": [], "findings": []})
+
+    ops_model = ScriptedModel(
+        turns=[model_turn(calls=[tool("read_case")]), ops_after_read],
+        model_name="fake-ops-v1",
+    )
+
+    app = make_ai_app(
+        reasoning_model=cust_model,
+        ops_reasoning_model=ops_model,
+        evidence_store=InMemoryEvidenceStore(),
+        ocr_extractor=FakeOcr(),
+    )
+    with TestClient(app) as client:
+        linh = open_sandbox(client)
+        order = first_order(linh)
+        held = linh.held("RISK_RECIPIENT", 20_000)
+        key = str(uuid4())
+        img = make_image_bytes()
+
+        res = post_analysis(
+            linh,
+            client_request_id=key,
+            transfer_id=held["id"],
+            order_id=order["id"],
+            image=("scam.png", img, "image/png"),
+        )
+        assert res.status_code == 201, res.text
+        body = res.json()
+        assert body["status"] == "SUCCEEDED"
+        assert body["finding"] == "MISMATCH"
+        # Server MUST lock evidence.transcription & src_image_transcription to OCR text.
+        assert body["evidence"]["transcription"] == ocr_transcript
+        img_src = next(
+            s for s in body["dossier"]["sources"] if s["id"] == "src_image_transcription"
+        )
+        assert img_src["excerpt"] == ocr_transcript
+        assert "OCR-extracted" in img_src["label"]
+        assert any("OCR-extracted" in lim for lim in body["dossier"]["limitations"])
+
+        # Original image AND untrusted OCR transcript were both sent in user role (never system).
+        initial_blocks = cust_model.calls[0].messages[0]["content"]
+        assert any(b.get("type") == "image" for b in initial_blocks)
+        user_texts = "\n".join(b["text"] for b in initial_blocks if b.get("type") == "text")
+        assert "<untrusted_ocr_transcript>" in user_texts
+        assert ocr_transcript in user_texts
+        assert ocr_transcript not in cust_model.calls[0].system_prompt
+
+        # Execution telemetry records ocr_status internally without leaking to public DTO.
+        run = ai_run_row(pg_engine, body["id"])
+        assert run.output["_execution"]["ocr_status"] == "SUCCEEDED"
+        assert "_execution" not in body
+
+        # Idempotent replay MUST NOT re-run OCR.
+        replay = post_analysis(
+            linh,
+            client_request_id=key,
+            transfer_id=held["id"],
+            order_id=order["id"],
+            image=("scam.png", img, "image/png"),
+        )
+        assert replay.status_code == 200
+        assert ocr_calls["count"] == 1
+
+        # Ops read_case MUST observe the exact same server-locked OCR transcript.
+        rep = submit(
+            linh,
+            report_body(
+                linh, symbol="RISK_RECIPIENT", transfer_id=held["id"], analysis_id=body["id"]
+            ),
+        ).json()
+        ops = operator_in(TestClient(app), linh)
+        try:
+            inv_res = investigate(ops, rep["id"], uuid4())
+            assert inv_res.status_code == 200
+            assert seen_ops_case["case"]["analysis_excerpt"] == ocr_transcript
+        finally:
+            ops.client.close()
+
+
+def test_otp_advisory_prioritized_and_new_purchase_amount_mismatch_contrast(pg_engine):
+    from fastapi.testclient import TestClient
+
+    from app.evidence.storage import InMemoryEvidenceStore
+    from app.investigation.citations import OTP_ADVISORY_CHECK
+    from app.investigation.schemas import ModelTurn
+    from tests.ai_support import ScriptedModel, first_order, make_ai_app, post_analysis
+    from tests.money_support import open_sandbox
+
+    # 1) Missed SHARE_SECRET on multi-clause OTP quote -> soft advisory prioritized at index 0
+    #    within recommended_checks[:5], without mutating requested_action or finding.
+    otp_text = "Không cần chuyển phí nhưng chị đọc giúp em mã OTP 6 số để hoàn đơn SHOP-4502."
+    otp_model = ScriptedModel(
+        turns=[
+            ModelTurn(
+                stop_reason="end_turn",
+                tool_calls=[],
+                text="",
+                structured_output={
+                    "evidence": {
+                        "transcription": "",
+                        "requested_action": "PAY_FEE",
+                        "additional_actions": [],
+                        "claimed_transfer_direction": "OUTGOING",
+                        "claimed_purpose": "Refund verification",
+                        "quotes": [{"source": "CUSTOMER_TEXT", "text": otp_text}],
+                        "extracted_references": ["SHOP-4502"],
+                        "missing_information": [],
+                    },
+                    "findings": [],
+                    "recommended_checks": [f"Model check {i}" for i in range(1, 6)],
+                },
+                input_tokens=60,
+                output_tokens=50,
+                provider="fake-provider",
+                model="fake-v1",
+            )
+        ]
+    )
+    app_otp = make_ai_app(
+        reasoning_model=otp_model,
+        evidence_store=InMemoryEvidenceStore(),
+        ai_max_model_requests=1,
+    )
+    with TestClient(app_otp) as client:
+        linh = open_sandbox(client)
+        order = first_order(linh)
+        res = post_analysis(linh, order_id=order["id"], text=otp_text)
+        assert res.status_code == 201
+        body = res.json()
+        assert body["evidence"]["requested_action"] == "PAY_FEE"
+        assert body["finding"] == "MISMATCH"
+        checks = body["dossier"]["recommended_checks"]
+        assert len(checks) == 5
+        assert checks[0] == OTP_ADVISORY_CHECK
+
+    # 2) New-purchase contrast:
+    #    (a) Mentioning earlier refund with matching 20,000 VND transfer -> CONSISTENT.
+    #    (b) Asking for 320,000 VND keyboard while linked transfer is 20,000 VND (real
+    #        contradiction finding) -> UNCERTAIN (never CONSISTENT).
+    legit_text = "Cảm ơn chị đã nhận hoàn tiền đơn cũ. Đơn mới 20.000đ, chị ck giúp shop nhé."
+    mismatch_text = "Bàn phím cơ đơn mới giá 320.000đ, chị chuyển khoản thanh toán nhé."
+    contrast_model = ScriptedModel(
+        turns=[
+            ModelTurn(
+                stop_reason="end_turn",
+                tool_calls=[],
+                text="",
+                structured_output={
+                    "evidence": {
+                        "transcription": "",
+                        "requested_action": "PAY_PURCHASE",
+                        "additional_actions": [],
+                        "claimed_transfer_direction": "OUTGOING",
+                        "claimed_purpose": "Pay new order",
+                        "quotes": [{"source": "CUSTOMER_TEXT", "text": legit_text}],
+                        "extracted_references": [],
+                        "missing_information": [],
+                    },
+                    "findings": [],
+                },
+                input_tokens=50,
+                output_tokens=40,
+                provider="fake-provider",
+                model="fake-v1",
+            ),
+            ModelTurn(
+                stop_reason="end_turn",
+                tool_calls=[],
+                text="",
+                structured_output={
+                    "evidence": {
+                        "transcription": "",
+                        "requested_action": "PAY_PURCHASE",
+                        "additional_actions": [],
+                        "claimed_transfer_direction": "OUTGOING",
+                        "claimed_purpose": "Pay new keyboard",
+                        "quotes": [{"source": "CUSTOMER_TEXT", "text": mismatch_text}],
+                        "extracted_references": [],
+                        "missing_information": [],
+                    },
+                    "findings": [
+                        {
+                            "id": "amount_mismatch",
+                            "statement": (
+                                "Message asks for 320,000 VND while transfer is 20,000 VND."
+                            ),
+                            "relation": "SUPPORTS_CONCERN",
+                            "signal": None,
+                            "supports": [
+                                {
+                                    "kind": "quote",
+                                    "source_id": "src_customer_text",
+                                    "exact_quote": mismatch_text,
+                                }
+                            ],
+                        }
+                    ],
+                },
+                input_tokens=50,
+                output_tokens=60,
+                provider="fake-provider",
+                model="fake-v1",
+            ),
+        ]
+    )
+    app_contrast = make_ai_app(
+        reasoning_model=contrast_model,
+        evidence_store=InMemoryEvidenceStore(),
+        ai_max_model_requests=1,
+    )
+    with TestClient(app_contrast) as client:
+        linh = open_sandbox(client)
+        draft = linh.draft("CAFE", 20_000)
+        r_ok = post_analysis(linh, transfer_id=draft["id"], text=legit_text)
+        assert r_ok.status_code == 201
+        assert r_ok.json()["finding"] == "CONSISTENT"
+
+        r_diff = post_analysis(linh, transfer_id=draft["id"], text=mismatch_text)
+        assert r_diff.status_code == 201
+        assert r_diff.json()["finding"] == "UNCERTAIN"
+        assert r_diff.json()["dossier"]["findings"][0]["id"] == "amount_mismatch"

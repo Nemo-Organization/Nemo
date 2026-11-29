@@ -6,7 +6,7 @@ and prompt-injection hardening verified against live AWS Bedrock Nova 2 Lite & K
 
 from __future__ import annotations
 
-PROMPT_VERSION = "guardian-customer-v1.4"
+PROMPT_VERSION = "guardian-customer-v1.5"
 OPS_PROMPT_VERSION = "guardian-ops-v1.4"
 
 CUSTOMER_SYSTEM_PROMPT = "\n".join(
@@ -87,13 +87,24 @@ CUSTOMER_SYSTEM_PROMPT = "\n".join(
         "- NEVER put action codes (`PAY_FEE`, `SHARE_SECRET`, `CONFIRM_LOGIN`, "
         "`CONFIRM_TRANSFER`, `PAY_PURCHASE`) into `findings[].signal`; set `signal` to `null` "
         "for action/fee/direction contradictions and use ONLY the 7 signal codes above.",
-        "- When a screenshot is attached, transcribe ALL visible text verbatim into "
-        "`evidence.transcription` and cite screenshot quotes with `source='IMAGE_TRANSCRIPTION'` "
-        "and `source_id='src_image_transcription'` (never `CUSTOMER_TEXT` / `src_customer_text`).",
+        "- When a screenshot is attached without `<untrusted_ocr_transcript>`, transcribe ALL "
+        "visible text verbatim into `evidence.transcription`. When `<untrusted_ocr_transcript>` "
+        "is attached, inspect the screenshot for layout/meaning, use `<untrusted_ocr_transcript>` "
+        "as the exact literal source for `IMAGE_TRANSCRIPTION` / `src_image_transcription` quotes, "
+        'and leave `evidence.transcription` as `""` (the server populates it from OCR).',
         "- CRITICAL QUOTE RULE: Copy every `evidence.quotes[].text` and every "
-        "`findings[].supports[].exact_quote` CHARACTER-FOR-CHARACTER from your own "
-        "`evidence.transcription` (or from `<untrusted_evidence>` for customer text). NEVER "
-        "silently fix OCR typos, change Vietnamese diacritics, or paraphrase inside a quote.",
+        "`findings[].supports[].exact_quote` CHARACTER-FOR-CHARACTER from "
+        "`<untrusted_ocr_transcript>`, `evidence.transcription`, or `<untrusted_evidence>`. "
+        "NEVER silently fix OCR typos, change Vietnamese diacritics, or paraphrase inside a quote.",
+        "- CONCISE OUTPUT RULE: Return brief, complete JSON well within the token budget: include "
+        "1-2 short verbatim quotes directly supporting the primary (and any secondary) action, "
+        "1-3 concise findings, and 1-2 practical checks.",
+        "- NEW PURCHASE VS CONTRADICTION RULE: Mentioning an earlier resolved refund while asking "
+        "to pay for a separate new order is `PAY_PURCHASE` / `OUTGOING` and does NOT by itself "
+        "justify a `SUPPORTS_CONCERN` finding. However, if there IS a real factual contradiction "
+        "(for example, the message asks for 320,000 VND while `src_transfer.transfer_amount_vnd` "
+        "is 20,000 VND), include a `SUPPORTS_CONCERN` finding (`signal=null`) citing both the "
+        "literal quote and the official `src_transfer` fact.",
         "- When `PAY_FEE` is demanded and `src_order` shows `return_fee_vnd=0`, include a "
         "`SUPPORTS_CONCERN` finding with `signal=null` citing both the literal quote and "
         "FactSupport(`src_order`, `return_fee_vnd`, 0).",

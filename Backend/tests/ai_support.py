@@ -83,6 +83,7 @@ def make_ai_app(
     reasoning_model: Any = None,
     ops_reasoning_model: Any = None,
     evidence_store: Any = None,
+    ocr_extractor: Any = None,
     **setting_overrides: Any,
 ) -> FastAPI:
     """Create an isolated Guardian app with explicit test doubles injected via app.state."""
@@ -96,6 +97,8 @@ def make_ai_app(
         app.state.ops_reasoning_model = ops_reasoning_model
     if evidence_store is not None:
         app.state.evidence_store = evidence_store
+    if ocr_extractor is not None:
+        app.state.ocr_extractor = ocr_extractor
     return app
 
 

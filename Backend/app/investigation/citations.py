@@ -54,6 +54,46 @@ _WS_RE = re.compile(r"\s+")
 _ACTIONABLE_QUOTE_ACTIONS = frozenset(
     {"SHARE_SECRET", "CONFIRM_LOGIN", "PAY_FEE", "CONFIRM_TRANSFER", "PAY_PURCHASE"}
 )
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[.!?;,:\n]+|\b(?:nhưng mà|nhung ma|nhưng|nhung|tuy nhiên|tuy nhien|"
+    r"chỉ cần|chi can|thay vào đó|thay vao do|but|however)\b",
+    re.IGNORECASE,
+)
+_OTP_REQUEST_RE = re.compile(
+    r"\b(?:đọc|doc|gửi|gui|cung cấp|cung cap|chia sẻ|chia se|nhắn|nhan|"
+    r"chụp|chup|đưa|dua|send|share|read)\b(?:\s+[\w]+){0,5}\s+(?:(?:mã|ma)\s+)?OTP\b",
+    re.IGNORECASE,
+)
+_OTP_NEGATION_RE = re.compile(
+    r"\b(?:không|khong|đừng|chớ|tránh|cấm|k[o0]|chưa|never|do not|don't)\b|"
+    r"\bdung(?=\s+(?:doc|gui|cung|chia|nhan|chup|dua)\b)",
+    re.IGNORECASE,
+)
+OTP_ADVISORY_CHECK = (
+    "Possible OTP/secret request detected in quoted evidence; never share OTP, PIN, "
+    "or verification codes with anyone."
+)
+
+
+def needs_otp_review(quotes: list[str], actions: set[str] | list[str]) -> bool:
+    """Soft advisory check for OTP disclosure requests missed by SHARE_SECRET classification.
+
+    Splits on punctuation and contrast conjunctions so multi-clause sentences like
+    "Không cần chuyển tiền nhưng hãy đọc mã OTP" are not falsely suppressed by negation in an
+    earlier clause. Leaves requested_action and composed verdict untouched.
+    """
+    if "SHARE_SECRET" in actions:
+        return False
+    combined = unicodedata.normalize("NFC", "\n".join(q for q in quotes if q))
+    if not combined:
+        return False
+    for clause in _CLAUSE_SPLIT_RE.split(combined):
+        for match in _OTP_REQUEST_RE.finditer(clause):
+            if not any(
+                neg.start() < match.start() for neg in _OTP_NEGATION_RE.finditer(clause)
+            ):
+                return True
+    return False
 
 
 def _normalize_quote_text(text: str) -> str:
@@ -274,7 +314,11 @@ def is_better_customer_candidate(
 def register_customer_input_sources(
     context: InvestigationContext, *, transcription: str | None = None
 ) -> None:
-    """Populate run-local input text and model-derived image transcription sources."""
+    """Populate run-local input text and screenshot transcription sources.
+
+    When server-side OCR succeeded (`context.ocr_text`), it is the immutable source of truth for
+    `src_image_transcription` and is never overwritten by model-generated transcription text.
+    """
     if context.customer_text and context.customer_text.strip():
         excerpt = context.customer_text.strip()[:1000]
         context.source_catalog["src_customer_text"] = SourceRecord(
@@ -288,19 +332,33 @@ def register_customer_input_sources(
             ),
             raw_text=context.customer_text,
         )
-    if context.image_bytes is not None and transcription and transcription.strip():
-        excerpt = transcription.strip()[:1000]
-        context.source_catalog["src_image_transcription"] = SourceRecord(
-            source=InvestigationSource(
-                id="src_image_transcription",
-                kind="IMAGE_TRANSCRIPTION",
-                resource_id=None,
-                label="Submitted screenshot transcription (model-derived)",
-                excerpt=excerpt,
-                observed_at=None,
-            ),
-            raw_text=transcription,
-        )
+    if context.image_bytes is not None:
+        if context.ocr_text and context.ocr_text.strip():
+            excerpt = context.ocr_text.strip()[:1000]
+            context.source_catalog["src_image_transcription"] = SourceRecord(
+                source=InvestigationSource(
+                    id="src_image_transcription",
+                    kind="IMAGE_TRANSCRIPTION",
+                    resource_id=None,
+                    label="Submitted screenshot transcription (OCR-extracted)",
+                    excerpt=excerpt,
+                    observed_at=None,
+                ),
+                raw_text=context.ocr_text,
+            )
+        elif transcription and transcription.strip():
+            excerpt = transcription.strip()[:1000]
+            context.source_catalog["src_image_transcription"] = SourceRecord(
+                source=InvestigationSource(
+                    id="src_image_transcription",
+                    kind="IMAGE_TRANSCRIPTION",
+                    resource_id=None,
+                    label="Submitted screenshot transcription (model-derived)",
+                    excerpt=excerpt,
+                    observed_at=None,
+                ),
+                raw_text=transcription,
+            )
 
 
 def _normalize_actions(
@@ -504,7 +562,15 @@ def validate_customer_output(
 ) -> ValidatedCustomerAnalysis:
     """Validate model output against permitted sources and compose the customer verdict."""
     warnings = list(context.citation_warnings)
-    register_customer_input_sources(context, transcription=output.evidence.transcription)
+    has_server_ocr = context.image_bytes is not None and bool(
+        context.ocr_text and context.ocr_text.strip()
+    )
+    effective_transcription = (
+        context.ocr_text
+        if has_server_ocr
+        else (output.evidence.transcription if context.image_bytes is not None else "")
+    )
+    register_customer_input_sources(context, transcription=effective_transcription)
 
     valid_quotes, dropped_evidence_quotes = _validate_evidence_quotes(
         output.evidence.quotes, context, warnings
@@ -522,7 +588,7 @@ def validate_customer_output(
         output.evidence.requested_action, output.evidence.additional_actions
     )
     sanitized_evidence = ModelEvidence(
-        transcription=output.evidence.transcription if context.image_bytes is not None else "",
+        transcription=effective_transcription or "",
         requested_action=primary_action,
         additional_actions=additional_actions,
         claimed_transfer_direction=output.evidence.claimed_transfer_direction,
@@ -562,15 +628,29 @@ def validate_customer_output(
 
     finding = compose_customer_finding(sanitized_evidence, official_facts, retained_findings)
     limitations = [item.strip()[:500] for item in output.limitations if item.strip()][:8]
-    if context.image_bytes is not None and not any(
-        "model-derived" in lim.lower() or "transcription" in lim.lower() for lim in limitations
-    ):
-        if len(limitations) < 8:
-            limitations.append(
-                "Screenshot transcription is model-derived; inspect the original image."
-            )
+    if context.image_bytes is not None:
+        img_caveat = (
+            "Screenshot transcription is OCR-extracted; inspect the original image."
+            if has_server_ocr
+            else "Screenshot transcription is model-derived; inspect the original image."
+        )
+        if not any(
+            marker in lim.lower()
+            for lim in limitations
+            for marker in ("model-derived", "ocr-extracted", "transcription")
+        ):
+            if len(limitations) >= 8:
+                limitations = [*limitations[:7], img_caveat]
+            else:
+                limitations.append(img_caveat)
 
     recommended = [item.strip()[:500] for item in output.recommended_checks if item.strip()][:5]
+    if needs_otp_review(
+        [q.text for q in valid_quotes],
+        {primary_action, *additional_actions},
+    ):
+        dedup_rec = [item for item in recommended if item != OTP_ADVISORY_CHECK]
+        recommended = [OTP_ADVISORY_CHECK, *dedup_rec][:5]
     dedup_warnings = list(dict.fromkeys(w[:500] for w in warnings if w.strip()))[:10]
     public_sources = [
         record.source

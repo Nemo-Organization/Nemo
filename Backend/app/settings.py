@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     ai_max_output_tokens: int = Field(default=1600, ge=256, le=8192)
     ai_max_image_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
     ai_max_text_chars: int = Field(default=12_000, gt=0)
+    ai_ocr_enabled: bool = False
+    ai_ocr_lang: str = "vie"
+    ai_ocr_timeout_seconds: float = Field(default=3.0, gt=0.1, le=10.0)
+    ai_ocr_tessdata_dir: str | None = None
     sandbox_ttl_seconds: int = Field(default=86_400, gt=0)
     session_ttl_seconds: int = Field(default=86_400, gt=0)
     hold_ttl_seconds: int = Field(default=900, gt=0)

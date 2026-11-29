@@ -166,6 +166,8 @@ class InvestigationContext:
     image_bytes: bytes | None
     image_mime: str | None
     deadline_monotonic: float
+    ocr_text: str | None = None
+    ocr_status: str = "SKIPPED"
     max_model_requests: int = 3
     max_tool_calls: int = 4
     max_output_tokens: int = 1600

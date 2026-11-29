@@ -1,11 +1,11 @@
 /* Never edit src/components/ui/* directly; add overrides here. */
 
-@import "./tokens.css";
-@import "./base.css";
-@import "./card.css";
-@import "./overlay.css";
-@import "./chart.css";
-@import "./table.css";
-@import "./progress.css";
-@import "./input.css";
-@import "./theme-toggle.css";
+@import "./base/tokens.css";
+@import "./base/base.css";
+@import "./components/card.css";
+@import "./components/overlay.css";
+@import "./components/chart.css";
+@import "./components/table.css";
+@import "./components/progress.css";
+@import "./components/input.css";
+@import "./components/theme-toggle.css";

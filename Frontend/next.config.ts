@@ -9,7 +9,11 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   reactCompiler: true,
   async rewrites() {
-    return [{ source: "/favicon.ico", destination: "/icon.png" }];
+    const backend = process.env.BACKEND_ORIGIN ?? "http://localhost:8080";
+    return [
+      { source: "/favicon.ico", destination: "/icon.png" },
+      { source: "/api/:path*", destination: `${backend}/api/:path*` },
+    ];
   },
   turbopack: {
     rules: {

@@ -9,7 +9,19 @@
     "language": "Language",
     "theme": "Toggle light/dark theme",
     "transfer": "Transfer",
-    "operator": "Operator"
+    "operator": "Operator",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "roles": {
+      "CUSTOMER": "Customer",
+      "OPERATOR": "Operator"
+    }
+  },
+  "states": {
+    "errorTitle": "Could not load data",
+    "errorDescription": "Could not reach the server. Check that the Backend is running and try again.",
+    "retry": "Try again",
+    "loading": "Loading..."
   },
   "errors": {
     "title": "Something went wrong",

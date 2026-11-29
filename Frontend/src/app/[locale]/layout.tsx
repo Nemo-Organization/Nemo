@@ -4,8 +4,8 @@ import { NextIntlClientProvider } from 'next-intl';
 import { getLocale, getTranslations } from 'next-intl/server';
 
 import { MotionProvider } from '@/components/motion/motion-provider';
-import { QueryProvider } from '@/components/shared/query-provider';
-import { ThemeSync } from '@/components/shared/theme-sync';
+import { QueryProvider } from '@/components/shared/providers/query-provider';
+import { ThemeSync } from '@/components/shared/theme/theme-sync';
 import { Toaster } from '@/components/ui/sonner';
 import { fontSans } from '@/config/fonts';
 import { routing } from '@/i18n/routing';

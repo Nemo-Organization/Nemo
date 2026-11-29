@@ -11,9 +11,9 @@
   "reports": {
     "columns": {
       "id": "Report",
-      "type": "Type",
+      "recipient": "Recipient",
       "status": "Status",
-      "priority": "Priority",
+      "narrative": "Summary",
       "createdAt": "Created",
       "actions": "Actions"
     },
@@ -22,27 +22,21 @@
       "status": "Status",
       "reset": "Reset"
     },
-    "type": {
-      "scamRecipient": "Suspicious recipient",
-      "phishingMessage": "Phishing message",
-      "fraudOrder": "Fraudulent order"
-    },
     "status": {
-      "new": "New",
-      "inReview": "In review",
-      "resolved": "Resolved",
-      "dismissed": "Dismissed"
+      "RECEIVED": "Received",
+      "IN_REVIEW": "In review",
+      "RESOLVED": "Resolved",
+      "DISMISSED": "Dismissed"
     },
-    "priority": { "low": "Low", "medium": "Medium", "high": "High" },
     "open": "Open",
     "detailTitle": "Report {id}",
     "actions": {
-      "inReview": "Start review",
-      "resolved": "Resolve",
-      "dismissed": "Dismiss",
-      "inReviewDone": "Report moved to review (mock).",
-      "resolvedDone": "Report resolved (mock).",
-      "dismissedDone": "Report dismissed (mock)."
+      "IN_REVIEW": "Start review",
+      "RESOLVED": "Resolve",
+      "DISMISSED": "Dismiss",
+      "IN_REVIEWDone": "Report moved to review.",
+      "RESOLVEDDone": "Report marked as resolved.",
+      "DISMISSEDDone": "Report dismissed."
     },
     "fields": {
       "recipient": "Reported recipient",
@@ -56,7 +50,8 @@
       "reasonPlaceholder": "E.g. The recipient already has a HOLD from 2 independent reports; the leak source is unknown...",
       "reasonRequired": "Please enter a reason.",
       "flow": "RECEIVED → IN_REVIEW → RESOLVED / DISMISSED. Final states cannot change.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "submitting": "Saving..."
     },
     "tabs": {
       "label": "Report sections",
@@ -80,16 +75,24 @@
       "reset": "Reset"
     },
     "status": {
-      "pending": "Awaiting review",
-      "approved": "Awaiting customer re-confirmation",
-      "rejected": "Rejected"
+      "DRAFT": "Draft",
+      "RISK_HELD": "Awaiting review",
+      "READY": "Awaiting customer re-confirmation",
+      "SUCCEEDED": "Completed",
+      "CANCELED": "Cancelled by customer",
+      "REJECTED": "Rejected",
+      "EXPIRED": "Expired"
     },
     "open": "Open",
     "detailTitle": "Held transfer",
     "description": {
-      "pending": "{transferId} is awaiting review. Funds are reserved, not debited.",
-      "approved": "{transferId} was approved. Funds are still reserved, not sent.",
-      "rejected": "{transferId} was rejected. The reserved funds were released."
+      "DRAFT": "{transferId} is in draft state.",
+      "RISK_HELD": "{transferId} is awaiting review. Funds are reserved, not debited.",
+      "READY": "{transferId} was approved. Funds are still reserved awaiting customer confirmation.",
+      "SUCCEEDED": "{transferId} was completed after customer confirmation.",
+      "CANCELED": "{transferId} was cancelled by the customer. Reserved funds were released.",
+      "REJECTED": "{transferId} was rejected. Reserved funds were released.",
+      "EXPIRED": "{transferId} expired. Reserved funds were released."
     },
     "fields": {
       "customer": "Customer",
@@ -101,7 +104,8 @@
     "signals": {
       "recipient": "Recipient signal",
       "behavior": "Behavior signal",
-      "recipientSource": "Restriction from {reports} · created {date}"
+      "noReasons": "No warnings triggered in this group.",
+      "recipientSource": "Restriction from {reports} (created {date})"
     },
     "decision": {
       "title": "Decision for this transfer",
@@ -113,13 +117,15 @@
       "infoBody": "Approve → READY: keeps the reservation and the {deadline} deadline; the customer must confirm again. Reject → REJECTED: releases the reserved funds exactly once.",
       "approve": "Approve → READY",
       "reject": "Reject → REJECTED",
-      "approvedTitle": "Approved by {by} at {time} · READY",
+      "submitting": "Submitting...",
+      "approvedTitle": "Approved by {by} (READY)",
       "approvedBody": "No money has been sent. {customer} must confirm again before {deadline} (original deadline). If the recipient gets a new restriction, the transfer returns to RISK_HELD.",
-      "rejectedTitle": "Rejected by {by} at {time} · REJECTED",
+      "rejectedTitle": "Rejected by {by} (REJECTED)",
       "rejectedBody": "Released {amount} back to {customer}'s available balance.",
+      "closedTitle": "Transfer is already in {status} status",
       "reasonLine": "Reason: {reason}",
-      "approvedDone": "Transfer approved, awaiting customer re-confirmation (mock).",
-      "rejectedDone": "Transfer rejected and reserved funds released (mock)."
+      "approvedDone": "Transfer approved, awaiting customer re-confirmation.",
+      "rejectedDone": "Transfer rejected and reserved funds released."
     }
   },
   "evidence": {
@@ -133,10 +139,11 @@
       "hold": "The customer did not submit evidence for this transfer."
     },
     "emptyHint": "Evidence is optional for ordinary transfers.",
-    "openOriginal": "Open the original image through an authenticated link · no public URL",
+    "openOriginal": "Open original image via authenticated link",
+    "imageAlt": "Attached evidence screenshot",
     "textSource": {
-      "transcription": "Transcribed from the image · model-generated, may be wrong",
-      "customerText": "Text pasted by the customer"
+      "transcription": "Transcribed from the image (model-generated, may be wrong)",
+      "customerText": "Text submitted by the customer"
     },
     "submittedAt": "Submitted",
     "linkedTransfer": "Linked transfer",
@@ -147,22 +154,22 @@
     "title": "Investigate with AI",
     "description": "One bounded, read-only run over sandbox data. The result is a suggestion to review, not a decision.",
     "allowedTools": "Allowed tools:",
-    "limits": "Limits: {seconds} seconds · up to {models} model calls · {tools} tool uses. AI cannot move or cancel money, create restrictions or publish notices.",
+    "limits": "Limits: {seconds} seconds, up to {models} model calls, {tools} tool uses. AI cannot move or cancel money, create restrictions or publish notices.",
     "run": "Investigate with AI",
     "running": "Investigating…",
     "runningHint": "AI is reading the data it is permitted to access. Results appear when the run finishes.",
     "rerun": "Run again",
     "rerunHint": "Each rerun uses a new request key and counts toward the quota.",
-    "usage": "{models}/{maxModels} model calls · {tools}/{maxTools} tools",
+    "activityCount": "{count}/{maxTools} tool steps",
     "findings": {
       "title": "Source-linked findings",
       "empty": "No findings were retained.",
       "sources": "Sources:"
     },
     "relation": {
-      "supportsConcern": "Supports concern",
-      "countersConcern": "Counters concern",
-      "unresolved": "Unresolved"
+      "SUPPORTS_CONCERN": "Supports concern",
+      "COUNTERS_CONCERN": "Counters concern",
+      "UNRESOLVED": "Unresolved"
     },
     "signal": {
       "CLAIMS_OFFICIAL_ROLE": "Claims an official role",
@@ -181,7 +188,7 @@
     "trace": {
       "title": "Reference trace",
       "status": {
-        "MATCHED_SCOPE": "{count, plural, one {# code matched} other {# codes matched}} · narrows the investigation scope",
+        "MATCHED_SCOPE": "{count, plural, one {# code matched} other {# codes matched}} - narrows the investigation scope",
         "NO_MATCH": "No code matched an issuance record",
         "NO_REFERENCE": "The evidence has no reference code to trace"
       },
@@ -216,16 +223,26 @@
     "reason": "Reason",
     "reasonPlaceholder": "Why is this restriction needed?",
     "reasonRequired": "Please enter a reason.",
+    "revokeReason": "Revocation reason",
+    "revokeReasonPlaceholder": "Explain why the active restriction is being revoked...",
+    "confirmRevoke": "Confirm revocation",
+    "cancel": "Cancel",
     "create": "Create restriction",
+    "creating": "Creating...",
     "revoke": "Revoke restriction",
-    "created": "Restriction created (mock).",
-    "revoked": "Restriction revoked (mock).",
+    "revoking": "Revoking...",
+    "created": "Recipient restriction created.",
+    "revoked": "Recipient restriction revoked.",
+    "lockedNeedResolved": "Mark this report RESOLVED before creating a new recipient restriction.",
+    "lockedFromHold": "To create a new restriction for this recipient, resolve a related report from the Report queue first.",
     "history": "View history ({count})",
     "hideHistory": "Hide history",
-    "historyAction": {
-      "created": "Created {level} restriction",
-      "revoked": "Revoked {level} restriction"
+    "historyStatus": {
+      "ACTIVE": "Active",
+      "REVOKED": "Revoked",
+      "EXPIRED": "Expired"
     },
+    "revokedLine": "Revoked by {by}: {reason}",
     "footnote": "A recipient has at most one active restriction. Revoking or creating records a new audited decision; nothing is overwritten."
   },
   "notice": {
@@ -237,9 +254,12 @@
     },
     "noScope": {
       "title": "No data batch to notify",
-      "hint": "The investigation did not trace any reference code."
+      "hint": "No reference code in this report matched a tracked data batch."
     },
-    "template": "Message",
+    "template": "Notice content",
+    "titleLabel": "Title",
+    "bodyLabel": "Body",
+    "fieldsRequired": "Please enter both a notice title and body.",
     "audience": "{count, plural, one {# customer} other {# customers}} with orders in {batch} will be notified",
     "derivedFrom": "The server derives recipients from the traced batch ({batch}).",
     "locked": {
@@ -251,9 +271,10 @@
       "hint": "Notices are not published for dismissed reports."
     },
     "publish": "Publish notice",
+    "publishing": "Publishing...",
     "confirm": "Publish this notice to {count, plural, one {# customer} other {# customers}} as one batch?",
     "confirmPublish": "Confirm and publish",
     "back": "Back",
-    "published": "Notice published to {count, plural, one {# customer} other {# customers}} (mock)."
+    "published": "Notice published to {count, plural, one {# customer} other {# customers}}."
   }
 }

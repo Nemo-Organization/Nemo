@@ -4,6 +4,7 @@
     "eyebrow": "More transparent transfers",
     "title": "Transfer with clear risk signals",
     "description": "View your balance, send VND to saved recipients and understand why a transfer needs review. Follow refunds, reports and alerts in one place.",
+    "signInCta": "Sign in to get started",
     "cta": "Start a transfer",
     "operatorCta": "Open operator console"
   },

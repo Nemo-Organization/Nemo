@@ -2,7 +2,7 @@
 
 import { LazyMotion, MotionConfig } from "motion/react";
 
-import { TRANSITION_BASE } from "@/lib/motion";
+import { TRANSITION_BASE } from "@/lib/ui/motion";
 
 const loadFeatures = () => import("./features").then((mod) => mod.default);
 

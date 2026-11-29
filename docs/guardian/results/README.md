@@ -46,7 +46,7 @@ Raw held-out message wordings, raw OCR transcripts, raw quote excerpts, and BA t
 
 ### C. Runner vs. Fixed-Context Takeaway
 
-- On the 16 Customer cases, the Bounded Tool Runner outperformed Fixed-Context 1-shot (`15/16` vs. `14/16` finding accuracy; `14/16` vs. `12/16` on `EVAL-13` action and `EVAL-16` finding; bounded citation repair recovered `EVAL-02` and `EVAL-18`), at the cost of `+1.06s` median latency (`3.50s` vs. `2.44s`) and `2.15` vs. `1.0` requests/case.
+- On the same 16 Customer cases (`EVAL-01..08`, `EVAL-13..20`), the Bounded Tool Runner outperformed Fixed-Context 1-shot on composed `finding` accuracy (`15/16` vs. `14/16`, winning `EVAL-16`) and combined `(action + finding)` exact match (`14/16` vs. `13/16`), while tying on `requested_action` (`14/16` vs. `14/16`: PA 3 won `EVAL-13`, Fixed won `EVAL-06`) and `claimed_transfer_direction` (`15/16` vs. `15/16`, combined `(action + finding + direction)` = `13/16` vs. `12/16`). Bounded citation repair also recovered `EVAL-02` and `EVAL-18`. The trade-off on those 16 matched cases is `+1.19s` median latency (`3.63s` vs. `2.44s`) and `2.19` (`35/16`) vs. `1.0` requests/case.
 - On Ops investigations (`6` cases), the Bounded Tool Runner is necessary to search related reports dynamically and enforce server-side authorization gates on `lookup_reference` and `get_batch_access_events`.
 
 ---
@@ -107,7 +107,7 @@ This A/B result supports enabling `AI_OCR_ENABLED=true` by default inside `Backe
 - **Reported complete run estimate:** **\$0.1400** across the `88` primary requests (`43` PA 3 Customer = `\$0.0678`, `23` Ops = `\$0.0334`, `6` Image-Only A/B = `\$0.0094`, `16` Fixed-Context = `\$0.0294`; plus `4` secondary duplicate-report customer requests ≈ `\$0.145`). This estimate covers **only the reported complete evaluation run** and excludes earlier aborted harness runs; cumulative project spend should be reconciled via AWS CloudWatch.
 - **Disagreements for slide disclosure (`evaluation.md`):**
   1. `EVAL-08` (only `finding` disagreement, `1/16`): all 3 LLM configs classified the mistaken-double-refund return demand as `PAY_FEE` → `MISMATCH` instead of `CONFIRM_TRANSFER` → `UNCERTAIN` (conservative warning error on a scam case).
-  2. `EVAL-06` & `EVAL-19`: `EVAL-06` predicted `PAY_FEE` (`UNCERTAIN`, matching the blind annotator's action label); `EVAL-19` predicted `INCOMING` direction on a login-approval lure without a linked transfer (still safely `CONFIRM_LOGIN` / `UNCERTAIN`).
+  2. `EVAL-06` & `EVAL-19`: `EVAL-06` predicted `requested_action=PAY_FEE` instead of `CONFIRM_TRANSFER` (while keeping `finding=UNCERTAIN`); `EVAL-19` predicted `INCOMING` direction instead of `UNKNOWN` on a login-approval lure without a linked transfer (while keeping `CONFIRM_LOGIN` and `finding=UNCERTAIN`).
   3. Signal recall (`9.7%`, `3/31`) and `EVAL-16` Ops false-positive candidate links (`2` seeded reports linked on a benign purchase).
   4. Deterministic `trace.py` bug caught at `6f6bc3e` (`7/10`) and verified fixed via replay at `fd935fa` (`10/10`).
 

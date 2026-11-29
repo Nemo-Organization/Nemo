@@ -28,7 +28,7 @@ Raw held-out message wordings, raw OCR transcripts, raw quote excerpts, and BA t
 | Trace-code `[A-Z]-\d{3}` extraction & abstention | 20/20 (100.0%)* | 16/16 (100.0%) | **20/20 (100.0%)** |
 | `/trace` endpoint accuracy — frozen run (`6f6bc3e`) | — | — | **7/10 (70.0%)** |
 | `/trace` endpoint accuracy — post-fix replay (`fd935fa`, 0 AWS calls) | — | — | **10/10 (100.0%)** |
-| Latency `p50` / `p95` | 0.00s | 2.44s / 2.72s | **3.50s / 9.80s** *(Ops: 4.86s–8.48s)* |
+| Latency `p50` / `p95` *(nearest-rank `ceil(0.95 × N)`)* | 0.00s | 2.46s / 3.28s *(OCR-incl., excl. HTTP/DB)* | **3.50s / 9.80s** *(end-to-end; Ops: 4.86s–8.48s)* |
 | Model requests (reported complete run) | 0 | 16 | 43 Customer + 23 Ops |
 
 *\*On image cases (`EVAL-07..09`), the Keyword Baseline read the PA 3 OCR transcript per `evaluation.md`. When run on the Image-Only model transcription (`AI_OCR_ENABLED=false`), `EVAL-07` inherited a hallucinated trace code.*
@@ -42,11 +42,11 @@ Raw held-out message wordings, raw OCR transcripts, raw quote excerpts, and BA t
 | Composed `finding` accuracy | 8/12 (66.7%) | 10/12 (83.3%) | **11/12 (91.7%)** |
 | Missed `MISMATCH` (FN) | 2/4 (50.0%) | **0/4 (0.0%)** | **0/4 (0.0%)** |
 | False `MISMATCH` on benign cases (FP) | 2/5 (40.0%) | **0/5 (0.0%)** | **0/5 (0.0%)** |
-| Latency `p50` / `p95` | 0.00s | 2.44s / 2.72s | **3.40s / 6.16s** |
+| Latency `p50` / `p95` *(nearest-rank `ceil(0.95 × N)`)* | 0.00s | 2.48s / 3.28s *(OCR-incl., excl. HTTP/DB)* | **3.40s / 10.48s** *(end-to-end)* |
 
 ### C. Runner vs. Fixed-Context Takeaway
 
-- On the same 16 Customer cases (`EVAL-01..08`, `EVAL-13..20`), the Bounded Tool Runner outperformed Fixed-Context 1-shot on composed `finding` accuracy (`15/16` vs. `14/16`, winning `EVAL-16`) and combined `(action + finding)` exact match (`14/16` vs. `13/16`), while tying on `requested_action` (`14/16` vs. `14/16`: PA 3 won `EVAL-13`, Fixed won `EVAL-06`) and `claimed_transfer_direction` (`15/16` vs. `15/16`, combined `(action + finding + direction)` = `13/16` vs. `12/16`). Bounded citation repair also recovered `EVAL-02` and `EVAL-18`. The trade-off on those 16 matched cases is `+1.19s` median latency (`3.63s` vs. `2.44s`) and `2.19` (`35/16`) vs. `1.0` requests/case.
+- On the same 16 Customer cases (`EVAL-01..08`, `EVAL-13..20`), the Bounded Tool Runner outperformed Fixed-Context 1-shot on composed `finding` accuracy (`15/16` vs. `14/16`, winning `EVAL-16`) and combined `(action + finding)` exact match (`14/16` vs. `13/16`), while tying on `requested_action` (`14/16` vs. `14/16`: PA 3 won `EVAL-13`, Fixed won `EVAL-06`) and `claimed_transfer_direction` (`15/16` vs. `15/16`, combined `(action + finding + direction)` = `13/16` vs. `12/16`). Bounded citation repair also recovered `EVAL-02` and `EVAL-18`. On those 16 matched cases, PA 3 end-to-end median latency (including FastAPI HTTP, PostgreSQL I/O, Tesseract OCR, and the tool loop) was `3.63s` (`35/16 = 2.19` requests/case) versus `2.46s` (`1.0` request/case) for Fixed-Context (OCR + 1-shot model + citation validation, excluding HTTP/DB I/O) — a `+1.16s` end-to-end difference that includes API/DB overhead as well as the extra tool turn.
 - On Ops investigations (`6` cases), the Bounded Tool Runner is necessary to search related reports dynamically and enforce server-side authorization gates on `lookup_reference` and `get_batch_access_events`.
 
 ---

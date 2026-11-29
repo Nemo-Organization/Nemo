@@ -54,6 +54,24 @@ Consume snake_case wire DTOs and preserve required nullable fields. Lists use li
 
 Investigation replay uses the same POST and client key; it reuses saved sources without another model call. Only an explicit rerun gets a new key. Clear cached actor data on selection. Notice preview can precede resolution; publication requires resolution and a matched batch. Marking an owned notice read preserves its first timestamp. Private images are available only through the authenticated evidence endpoint. See [validation](../docs/guardian/validation.md) for observed checks and the delivery commit range.
 
+### Local quickstart for Frontend developers
+
+Keep `PUBLIC_APP_ORIGIN=http://localhost:3000` in `Backend/.env` and choose one of two ways to run the API on `http://localhost:8080`:
+
+1. **Docker (recommended — zero Python/Tesseract setup, includes Vietnamese OCR `AI_OCR_ENABLED=true` by default):**
+   - Ask the team for the private development `Backend/.env` (contains the Neon dev `DATABASE_URL`, `EVIDENCE_*` storage vars, and `AI_PROVIDER=bedrock_proxy` / `AI_MODEL` / `AI_PROXY_URL` / `AI_API_KEY`).
+   - From the repository root (`-e AI_OCR_ENABLED=true` ensures container OCR stays enabled even if your local `.env` copied `AI_OCR_ENABLED=false` from `.env.example`):
+     ```powershell
+     docker build -t guardian-backend:local Backend
+     docker run --rm --env-file Backend/.env -p 8080:8080 -e PORT=8080 -e AI_OCR_ENABLED=true guardian-backend:local
+     ```
+2. **Native Python (`run.bat` / `bash run.sh` — works without installing Tesseract):**
+   - Run `uv sync --locked` once inside `Backend/`, put the development `Backend/.env` in place, run `uv run alembic upgrade head` if pointing at an empty DB, then start with `run.bat` (Windows) or `bash run.sh` (macOS/Linux).
+   - **What works with minimal `.env`:** With only `DATABASE_URL`, all money, hold, report, restriction, trace, notice and audit flows work end-to-end; AI analysis/investigation routes additionally need `AI_*` (and `EVIDENCE_*` for screenshot uploads).
+   - **OCR on host:** Bare Python defaults to `AI_OCR_ENABLED=false` (screenshot analysis runs in vision-only mode without installing Tesseract). To enable hybrid Vietnamese OCR natively on your machine, install Tesseract + the `vie` traineddata (`brew install tesseract tesseract-lang` on macOS, or `scoop install tesseract` plus `vie.traineddata` and `AI_OCR_TESSDATA_DIR=<dir>` on Windows), then set `AI_OCR_ENABLED=true` in `Backend/.env`.
+
+Once `http://localhost:8080/api/v1/health` returns `{"status":"ok"}`, start `Frontend/` on `http://localhost:3000` (`npm run dev`).
+
 ## Start on Windows, macOS or Linux
 
 From `Backend/`, choose the launcher for your operating system. The Python environment must already be installed using the one-time setup below.
@@ -316,7 +334,7 @@ The schema tests drop and recreate the `public` schema of `TEST_DATABASE_URL`, t
 | Job | Checks |
 | --- | --- |
 | Lint, contract, tests and migrations | `uv sync --locked`, `uv lock --check`, ruff check and format, OpenAPI validation, the full pytest suite on a PostgreSQL 16 service container (any skipped test fails the job), then downgrade, upgrade twice and offline SQL generation |
-| Container image and health smoke | Builds `Backend/Dockerfile`, starts it and expects `{"status":"ok"}` from `/api/v1/health` with the process running as UID 10001 |
+| Container image and health smoke | Builds `Backend/Dockerfile`, starts it and checks `{"status":"ok"}` from `/api/v1/health` as UID 10001, `tesseract --list-langs` includes `vie`, default `AI_OCR_ENABLED=true` extracts `"Mã hồ sơ"` and `"A-017"` from `tests/fixtures/ocr_smoke_vie.png` via stdin, and `-e AI_OCR_ENABLED=false` returns `DISABLED` |
 
 The workflow has read-only repository permission and uses no secrets. It does not deploy.
 

@@ -1,4 +1,5 @@
--- Guardian baseline, PostgreSQL 16+. Apply once in the first Alembic migration.
+-- Guardian current schema for the full Alembic migration chain, PostgreSQL 16+.
+-- 0001_guardian freezes the original 19-table baseline; 0002_judge_auth adds judge access.
 -- Use a restricted application role. Money/state transactions are specified in data-model.md.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -18,6 +19,22 @@ CREATE TABLE actors (
     UNIQUE (sandbox_id, id)
 );
 
+CREATE TABLE judge_accounts (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    username text NOT NULL UNIQUE
+        CHECK (username ~ '^[a-z0-9][a-z0-9._-]{0,63}$'),
+    password_hash text NOT NULL,
+    batch_name text NOT NULL CHECK (batch_name ~ '^[a-z0-9][a-z0-9._-]{0,47}$'),
+    workspace_index bigint NOT NULL CHECK (workspace_index >= 0),
+    sandbox_id uuid NOT NULL REFERENCES sandboxes(id) ON DELETE CASCADE,
+    actor_id uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE (sandbox_id, actor_id),
+    UNIQUE (id, sandbox_id, actor_id),
+    UNIQUE (batch_name, workspace_index, actor_id),
+    FOREIGN KEY (sandbox_id, actor_id) REFERENCES actors(sandbox_id, id) ON DELETE CASCADE
+);
+
 CREATE TABLE auth_sessions (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     sandbox_id uuid NOT NULL REFERENCES sandboxes(id) ON DELETE CASCADE,
@@ -27,8 +44,21 @@ CREATE TABLE auth_sessions (
     csrf_hash text NOT NULL,
     expires_at timestamptz NOT NULL,
     revoked_at timestamptz,
+    judge_account_id uuid,
+    CONSTRAINT auth_sessions_judge_binding_check
+        CHECK (judge_account_id IS NULL OR (kind = 'ACTOR' AND actor_id IS NOT NULL)),
+    CONSTRAINT auth_sessions_judge_binding_fk
+        FOREIGN KEY (judge_account_id, sandbox_id, actor_id)
+        REFERENCES judge_accounts(id, sandbox_id, actor_id) ON DELETE CASCADE,
     CHECK ((kind = 'ACTOR' AND actor_id IS NOT NULL) OR (kind = 'DEMO_CONTROL' AND actor_id IS NULL)),
     FOREIGN KEY (sandbox_id, actor_id) REFERENCES actors(sandbox_id, id)
+);
+
+CREATE TABLE login_rate_limits (
+    bucket_key text PRIMARY KEY,
+    judge_account_id uuid UNIQUE REFERENCES judge_accounts(id) ON DELETE CASCADE,
+    window_started_at timestamptz NOT NULL,
+    attempt_count bigint NOT NULL CHECK (attempt_count > 0)
 );
 
 CREATE TABLE accounts (

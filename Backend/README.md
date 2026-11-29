@@ -9,9 +9,9 @@ FastAPI foundation for Nemo's Guardian anti-fraud application. Python 3.12, Pyda
 - HTTP, validation and unexpected errors use the shared JSON error envelope with safe public messages.
 - `create_app(settings)` supports isolated test instances and lifespan-managed database engines.
 - Request-scoped sessions close and roll back uncommitted work. Top-level services own commits; helpers only flush.
-- Schema (backend Task 1): SQLAlchemy models for the 19 tables in `app/models.py` and Alembic revision `0001_guardian`, a frozen copy of `docs/guardian/schema.sql`.
-- Contract DTOs (Task 2): `app/api/schemas.py` mirrors every JSON schema in OpenAPI v1.4; a test fails when they drift apart.
-- Demo sessions (Task 3): `POST /api/v1/demo/sessions` (createDemo), `POST /api/v1/demo/actors/select` (selectActor) and `GET /api/v1/me` (getMe). See [Demo sessions](#demo-sessions).
+- Schema: SQLAlchemy models for the 21 tables in `app/models.py`; `0001_guardian` freezes the initial schema and `0002_judge_auth` adds credential-bound judge identities and login throttling.
+- Contract DTOs: `app/api/schemas.py` mirrors every JSON schema in OpenAPI v1.5; a test fails when they drift apart.
+- Authentication: `GET /api/v1/auth/mode`, `POST /api/v1/auth/login`, `POST /api/v1/auth/logout` and `GET /api/v1/me`. Judge login revokes the prior actor session; demo mode retains the scenario and actor picker. See [Judge provisioning](#judge-provisioning).
 - Customer reference lists (Task 4): `GET /api/v1/recipients` (listRecipients) and `GET /api/v1/orders` (listOrders), paginated with `limit` (1-100, default 20) and `offset` (>= 0).
 - Transfers and risk (Tasks 5-7): createTransfer, getTransfer, listTransfers, assessTransfer, confirmTransfer and cancelTransfer. See [Transfers and holds](#transfers-and-holds).
 - Hold review and refunds (Task 8): listHolds, getOpsHold (`GET /api/v1/ops/holds/{id}`) and reviewHold for operators, and settleDemoRefund for the demo controller.
@@ -22,7 +22,7 @@ FastAPI foundation for Nemo's Guardian anti-fraud application. Python 3.12, Pyda
 - Notices and audit (Task 13): previewNotice, publishNotices, listNotifications, markNoticeRead and listAudit. Publication requires a resolved report and a trace-matched batch; identical retries create no duplicates and changed copy returns 409.
 - Maintenance (Task 14): `python -m app.maintenance` performs transfer expiry, abandoned-run recovery and retryable private-object/sandbox cleanup.
 
-All **35 / 35 OpenAPI v1.4.0 operations across 30 paths** are implemented, including health. The contract has 55 schemas; the database remains 19 tables / 161 columns with the single migration head `0001_guardian`. Product requirements, schema and API contract live in [the delivery pack](../docs/guardian/README.md).
+All **39 OpenAPI v1.5.0 operations across 34 paths** are implemented, including health, mode discovery, judge login/logout and Ops refund settlement. The database has 21 tables / 174 columns with migration head `0002_judge_auth`. Product requirements, schema and API contract live in [the delivery pack](../docs/guardian/README.md).
 
 Whole-contract acceptance validates the live OpenAPI document and actual HTTP response bodies against the shared schemas. It exercises the primary journey, failed/timed-out AI variants, false-positive correction and independent concurrent sandboxes on disposable PostgreSQL. Deterministic injected AI/storage adapters prove backend behavior; frontend proxy/browser integration, hosted deployment and live provider/storage verification are separate gates.
 
@@ -162,7 +162,7 @@ The migration owner and runtime application role should be separate for the host
 
 For Supabase, ensure application tables are not exposed through an unprotected Data API. Configure its exposed schemas/RLS appropriately or disable the unused Data API. The browser accesses the FastAPI backend; it does not receive DB credentials.
 
-This repository does not provision a provider project. After setting `DATABASE_URL`, create the 19 tables with `uv run alembic upgrade head`.
+This repository does not provision a provider project. After setting `DATABASE_URL`, create the schema with `uv run alembic upgrade head`.
 
 ### Start a local database
 
@@ -200,14 +200,14 @@ finally:
 
 Expected output is `1`. A successful liveness response only proves the API process is running; use this database query to confirm connectivity.
 
-Then create Guardian's 19 tables and check the revision.
+Then create Guardian's schema and check the revision.
 
 ```powershell
 uv run alembic upgrade head
 uv run alembic current
 ```
 
-`alembic current` should print `0001_guardian (head)`. Running `upgrade head` again changes nothing.
+`alembic current` should print `0002_judge_auth (head)`. Running `upgrade head` again changes nothing.
 
 ### Hosted deployment
 
@@ -222,6 +222,7 @@ Settings load environment variables and optional `.env` in the working directory
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `APP_ENV` | `development` | Development, test or production |
+| `GUARDIAN_AUTH_MODE` | `demo` | `demo` keeps the scenario/actor picker; `judge` enables pre-issued credentials and disables demo controls |
 | `PORT` | `8080` | Listener used by `python -m app` and Cloud Run |
 | `PUBLIC_APP_ORIGIN` | `http://localhost:3000` | Exact browser origin every mutation's `Origin` header must equal; also decides the cookie Secure flag |
 | `DATABASE_URL` | Unset | `postgresql+psycopg://...`, masked in settings output |
@@ -243,6 +244,19 @@ Settings load environment variables and optional `.env` in the working directory
 
 A configured DB creates a lazy engine during lifespan. Liveness stays available when that DB is unreachable. Endpoints that need the database return 503 `SERVICE_UNAVAILABLE` when `DATABASE_URL` is not set. The origin setting is validated here and enforced on every mutation (see below). The app adds no CORS policy; the frontend reaches the API through a same-origin proxy.
 
+## Judge provisioning
+
+The judging deployment uses `GUARDIAN_AUTH_MODE=judge`; local development defaults to `demo`. Run the following from `Backend/` using a protected provisioning database credential, not the normal API runtime credential:
+
+```text
+uv run python -m app.provision_judges generate --batch techday-2026 --count 4 --scenario MAIN_REFUND --expires-at 2026-12-13T00:00:00+07:00 --out <private-file-outside-repository>
+uv run python -m app.provision_judges apply --manifest <same-private-file>
+```
+
+The default batch contains three judge workspaces and one reserve. Each has Linh, An, Binh, Mai and Ops in one isolated sandbox. Reapplying the same manifest verifies the existing credentials and leaves issued accounts and fixture data unchanged; a new batch name creates new workspaces. The command prints only counts and safe diagnostics.
+
+The manifest contains plaintext passwords. Keep it outside Git and logs, do not overwrite it, and deliver credentials through the organizer's approved private channel. On POSIX, store it in a user-only directory (`chmod 700 <private-directory>`) with a mode-`0600` file. On Windows, create the destination directory with access limited to the provisioning operator and remove inherited access for other users using the folder Security settings. Do not copy credentials into `.env`, source, tickets or CI logs. Apply migrations before provisioning; grant the provisioning identity fixture/account writes while the normal runtime identity remains unable to seed accounts or read the manifest.
+
 ## Demo sessions
 
 `POST /api/v1/demo/sessions` with `{"scenario": "MAIN_REFUND"}` (or `FALSE_POSITIVE`, `INSUFFICIENT_EVIDENCE`) seeds a fresh isolated sandbox from server-held fixtures (`app/demo/fixtures.py`) in one transaction. It sets two opaque HttpOnly cookies, `guardian_demo` (demo controller) and `guardian_session` (actor, initially Linh), and returns both CSRF tokens in the 201 Bootstrap body. The database stores only SHA-256 hashes of the cookies and CSRF tokens.
@@ -253,6 +267,7 @@ A configured DB creates a lazy engine during lifespan. Liveness stays available 
 | CSRF | `X-CSRF-Token` must match the endpoint's own credential: controller token for `/demo/*` controls, actor token for customer/operator actions; otherwise 403 `CSRF_FAILED` |
 | Session | Missing, unknown, revoked or expired session, or an expired sandbox: 401 `SESSION_EXPIRED` |
 | Actor selection | `POST /demo/actors/select` with `{"actor_id": ...}` issues a new actor cookie and CSRF token and revokes the presented actor cookie. An actor outside the controller's sandbox is 404 `NOT_FOUND` |
+| Access mode | In judge mode, demo session creation, actor selection and demo refund settlement are denied even with an older valid controller cookie. Use `/auth/login`, `/auth/logout` and the Ops settlement route instead |
 | `/me` | Returns the actor, its accounts with masked identifiers and the same actor CSRF token, re-derived from the cookie without changing state. Ops gets its identity and no accounts |
 | Role | `/recipients` and `/orders` are CUSTOMER-only: an authenticated operator gets 403 `FORBIDDEN` |
 | `/recipients` | The sandbox's seeded external accounts (never a customer wallet), masked, ordered by display_name then ID |
@@ -272,7 +287,8 @@ All amounts are integer VND. Every mutation needs the Origin and the actor CSRF 
 | `POST /transfers/{id}/confirm` | Re-checks risk at confirmation time. HOLD reserves the amount once and sets `RISK_HELD` with a `HOLD_TTL_SECONDS` deadline. WARN needs a current `acknowledged_assessment_id`; otherwise 409 `ACKNOWLEDGEMENT_REQUIRED` with a fresh `error.assessment`. ALLOW or an acknowledged WARN writes one debit and one credit. Too little available money is 409 `INSUFFICIENT_FUNDS`. Confirming again returns the stored result |
 | `POST /transfers/{id}/cancel` | Releases a reservation exactly once. Cancelling again returns the same result |
 | `GET /ops/holds`, `POST /ops/transfers/{id}/review` | OPERATOR only. APPROVE sets `READY` without moving money and keeps the original deadline; the customer must confirm again. REJECT releases the reservation. A new restriction before reconfirmation holds the transfer again without a second reservation |
-| `POST /demo/refunds/{id}/settle` | Demo controller only. Credits an approved refund once, even while an outgoing transfer is held |
+| `POST /demo/refunds/{id}/settle` | Demo mode only. Controller credits an approved refund once, even while an outgoing transfer is held |
+| `POST /ops/refunds/{id}/settle` | Judge mode only. OPERATOR credits an approved refund once with actor attribution; customer sessions and other sandboxes are denied |
 
 Deadlines use database time. `/me`, transfer reads, the hold queue and every command first expire due drafts and holds, so an expired reservation never authorizes a payment. Writers take locks in one order: the recipient advisory lock, then account rows sorted by ID, then transfer rows sorted by ID.
 
@@ -287,7 +303,7 @@ app/
   middleware.py     Request IDs and no-store headers
   health.py         Liveness route
   db.py             Metadata, engine factory and request sessions
-  models.py         SQLAlchemy mappings for the 19 tables
+  models.py         SQLAlchemy mappings for the 21 tables
   api/              Contract DTOs and pagination
   auth/             Hashed sessions, Origin/CSRF checks, roles and /me
   demo/             Scenario fixtures, sandbox bootstrap, reference lists and refund settlement
@@ -300,7 +316,7 @@ app/
 migrations/
   env.py            Migration runtime; accepts -x url=... or a test connection
   script.py.mako    Revision template
-  versions/         0001_guardian, the frozen schema.sql revision
+  versions/         0001_guardian baseline and 0002_judge_auth
 ```
 
 ## Verification
@@ -325,7 +341,7 @@ If `guardian_test` already exists, reuse it. Keep the integration test URL separ
 
 The schema tests drop and recreate the `public` schema of `TEST_DATABASE_URL`, then apply the migrations. They refuse to run when the database name does not contain `test`, and they never read `DATABASE_URL` from `.env`. To apply migrations to an explicit database without `.env`, pass the URL: `uv run alembic -x url=<url> upgrade head`.
 
-`alembic heads` reports `0001_guardian`, the frozen copy of `docs/guardian/schema.sql`. Migration jobs use separate database-user credentials. Their settings do not require an AI key.
+`alembic heads` reports `0002_judge_auth`. Revision `0001_guardian` freezes the initial schema; `0002_judge_auth` adds judge accounts, session binding and bounded login-rate state. Migration jobs use separate database-user credentials and do not require an AI key.
 
 ### Continuous integration
 
@@ -374,7 +390,7 @@ Inside the backend container, `guardian-postgres:5432` reaches the database cont
 
 ## AI and evidence status
 
-The approved [AI investigation design](../docs/guardian/ai-investigation.md) defines bounded read-only function calling and optional dossier responses for the Analysis/Investigation APIs. [Guardian API contract v1.4 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) defines all 35 operations across 30 paths; earlier versions are in [the archive](../docs/guardian/archive/README.md).
+The approved [AI investigation design](../docs/guardian/ai-investigation.md) defines bounded read-only function calling and optional dossier responses for the Analysis/Investigation APIs. [Guardian API contract v1.5 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) defines all 39 operations across 34 paths; earlier versions are in [the archive](../docs/guardian/archive/README.md).
 
 Task 9 implements:
 - Private evidence upload/decoding validation (PNG/JPEG/WebP, 5 MiB cap, decompression-bomb guard), unguessable scoped object keys, an explicit SigV4 path-style S3 adapter (`S3EvidenceStore`) targeting Neon Object Storage, and authenticated owner/same-sandbox-operator bytes delivery (`GET /api/v1/analyses/{id}/evidence`).

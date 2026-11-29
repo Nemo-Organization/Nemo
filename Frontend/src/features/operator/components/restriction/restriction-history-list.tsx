@@ -45,7 +45,7 @@ export function RestrictionHistoryList({ history }: { history: RestrictionDto[] 
                           TONE_TEXT[entry.action === "HOLD" ? "danger" : "warn"],
                         )}
                       >
-                        {entry.action}
+                        {t(`actionLabel.${entry.action}`)}
                       </span>
                       <Badge variant="secondary" className="text-[11px]">
                         {t(`historyStatus.${entry.status}`)}

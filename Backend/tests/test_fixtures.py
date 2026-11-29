@@ -132,10 +132,11 @@ def test_actors_wallets_and_external_recipients(seeded):
     wallets = {view.wallet(name).id for name in customers}
     assert len(wallets) == 4
     external = [a for a in view.accounts if a.owner_actor_id is None]
-    assert len(external) == 3, "CAFE, RISK_RECIPIENT and NEW_RECIPIENT"
+    assert len(external) == 6
     cafe = view.cafe()
     risk = view.db.get(models.Account, view.risk_restriction().recipient_account_id)
-    (new_recipient,) = [a for a in external if a.id not in {cafe.id, risk.id}]
+    new_recipient = next(a for a in external if a.account_identifier == "DEMO-ACCT-3303")
+    assert new_recipient.id not in {cafe.id, risk.id}
     restricted = {r.recipient_account_id for r in view.restrictions}
     assert cafe.id not in restricted and new_recipient.id not in restricted
     assert not [t for t in view.transfers if t.recipient_account_id == new_recipient.id]
@@ -152,7 +153,6 @@ def test_an_has_exactly_two_settled_history_transfers(seeded):
     an_history = view.outgoing("An")
     assert len(an_history) == 2
     assert {t.status for t in an_history} == {"SUCCEEDED"}
-    assert view.outgoing("Binh") == [] and view.outgoing("Mai") == []
     linh = view.outgoing("Linh")
     assert sorted(t.amount_vnd for t in linh) == [100_000, 200_000, 300_000, 400_000, 500_000]
     for transfer in linh + an_history:
@@ -232,7 +232,7 @@ def test_refund_and_fee_fixtures_by_scenario(seeded, scenario):
     owners = Counter(
         view.db.get(models.Actor, o.customer_actor_id).display_name for o in view.orders
     )
-    assert owners == {"Linh": 1, "An": 1, "Binh": 1, "Mai": 1}
+    assert owners == {"Linh": 2, "An": 1, "Binh": 2, "Mai": 2}
     shop = view.order("SHOP-4502")
     assert shop.customer_actor_id == view.actor("Linh").id
     assert shop.original_amount_vnd == 500_000
@@ -258,9 +258,9 @@ def test_shop_real_mistaken_hold_only_in_false_positive(seeded, scenario):
     external = [a for a in view.accounts if a.owner_actor_id is None]
 
     if scenario != "FALSE_POSITIVE":
-        assert others == [] and len(external) == 3
+        assert others == [] and len(external) == 6
         return
-    assert len(external) == 4
+    assert len(external) == 7
     (mistaken,) = others
     assert (mistaken.action, mistaken.status) == ("HOLD", "ACTIVE")
     assert mistaken.created_by == view.operator().id
@@ -281,6 +281,52 @@ def test_each_sandbox_gets_fresh_ids(seeded):
         ids_a = {row.id for row in getattr(first, attribute)}
         ids_b = {row.id for row in getattr(second, attribute)}
         assert ids_a and not ids_a & ids_b, attribute
+
+
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_expanded_seed_has_distinct_recipients_orders_and_history(seeded, scenario):
+    view = seeded(scenario)
+    recipients = {
+        account.display_name for account in view.accounts if account.owner_actor_id is None
+    }
+    assert {
+        "Neighborhood Bookshop (synthetic)",
+        "City Transit Pass (synthetic)",
+        "Home Parcel Service (synthetic)",
+    } <= recipients
+    assert view.order("SHOP-4601").return_fee_vnd == 15_000
+    assert view.order("SHOP-4602").return_fee_vnd == 0
+    assert view.order("SHOP-4603").return_fee_vnd == 25_000
+    assert [len(view.outgoing(name)) for name in ("Linh", "An", "Binh", "Mai")] == [5, 2, 3, 2]
+    assert view.wallet("Binh").balance_vnd == view.wallet("Mai").balance_vnd == 5_000_000
+
+
+@pytest.mark.parametrize("scenario", ["FALSE_POSITIVE", "INSUFFICIENT_EVIDENCE"])
+def test_expanded_secondary_queues_are_actionable_without_resetting_primary_demo(browser, scenario):
+    client = browser()
+    bootstrap = start_demo(client, scenario)
+    actor_id = next(actor["id"] for actor in bootstrap["actors"] if actor["role"] == "OPERATOR")
+    selected = client.post(
+        f"{API}/demo/actors/select",
+        json={"actor_id": actor_id},
+        headers={"Origin": TEST_ORIGIN, "X-CSRF-Token": bootstrap["controller_csrf_token"]},
+    )
+    assert selected.status_code == 200
+    reports = client.get(f"{API}/ops/reports").json()["items"]
+    by_status = {report["status"]: report for report in reports}
+    assert {"RESOLVED", "RECEIVED", "IN_REVIEW"} <= by_status.keys()
+    expected = "NO_MATCH" if scenario == "INSUFFICIENT_EVIDENCE" else "NO_REFERENCE"
+    report_id = by_status["IN_REVIEW"]["id"]
+    trace = client.get(f"{API}/ops/reports/{report_id}/trace")
+    assert trace.status_code == 200
+    assert trace.json()["status"] == expected
+    response = client.patch(
+        f"{API}/ops/reports/{report_id}",
+        json={"status": "DISMISSED", "reason": "Synthetic fixture reviewed."},
+        headers={"Origin": TEST_ORIGIN, "X-CSRF-Token": selected.json()["actor_csrf_token"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["status"] == "DISMISSED"
 
 
 def test_failed_seed_leaves_no_partial_sandbox(guardian_app, pg_engine: Engine, monkeypatch):

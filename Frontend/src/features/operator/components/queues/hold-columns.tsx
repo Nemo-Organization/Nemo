@@ -32,7 +32,11 @@ function AmountCell({ amount }: { amount: number }) {
 
 function StatusCell({ status }: { status: OpsTransferStatusDto }) {
   const t = useTranslations("operator.holds.status");
-  return <StatusBadge tone={TRANSFER_STATUS_TONE[status]}>{t(status)}</StatusBadge>;
+  return (
+    <StatusBadge tone={TRANSFER_STATUS_TONE[status]} className="max-w-full max-lg:whitespace-normal">
+      {t(status)}
+    </StatusBadge>
+  );
 }
 
 function OpenLink({ holdId }: { holdId: string }) {
@@ -54,7 +58,16 @@ export const holdColumns: ColumnDef<DataTableFeatures, OpsHoldTransferDto>[] = [
       <DataTableColumnHeader column={column} title={<ColumnLabel labelKey="id" />} />
     ),
     cell: ({ row }) => (
-      <span className="font-mono text-xs">{shortId(row.original.id)}</span>
+      <>
+        <Link
+          href={operatorHoldRoute(row.original.id)}
+          className="inline-flex min-h-11 flex-col items-start justify-center gap-0.5 py-1 text-primary lg:hidden"
+        >
+          <span className="whitespace-nowrap font-mono text-xs underline">{shortId(row.original.id)}</span>
+          {row.original.customer_name && <span>{row.original.customer_name}</span>}
+        </Link>
+        <span className="hidden font-mono text-xs lg:inline">{shortId(row.original.id)}</span>
+      </>
     ),
   },
   {

@@ -1,6 +1,6 @@
 # Guardian database specification
 
-This field-level specification accompanies [schema.sql](schema.sql) and [transaction rules](data-model.md). PostgreSQL 16+ is the target. Every table below includes every physical column from the baseline DDL. The 25 November AI amendment retains all 19 tables/161 columns and keys: dossier/activity are versioned JSON in ai_runs.output; see [AI investigation storage](ai-investigation.md). REPORT_GROUPING retains its physical enum value for the broader bounded operator investigation. No chat/conversation table is introduced.
+This field-level specification accompanies [schema.sql](schema.sql) and [transaction rules](data-model.md). PostgreSQL 16+ is the target. Revision 1.5 adds judge credentials and bounded login-rate state: the schema now has 21 tables and 174 columns. The original 19-table financial and evidence model is unchanged; AI dossier/activity remain versioned JSON in ai_runs.output. REPORT_GROUPING retains its physical enum value for bounded operator investigation. No chat/conversation table is introduced.
 
 ## Conventions
 
@@ -36,6 +36,8 @@ This field-level specification accompanies [schema.sql](schema.sql) and [transac
 | 17 | `restriction_reports` | Links each recipient decision to the reports used as evidence. |
 | 18 | `notifications` | Stores operator-approved precautionary messages for an evidenced customer cohort. |
 | 19 | `audit_events` | Retains append-only operational and security events with actor and request correlation. |
+| 20 | `judge_accounts` | Binds a normalized pre-issued username/password hash to one actor and sandbox. |
+| 21 | `login_rate_limits` | Atomically limits judge login attempts; account buckets cascade with account cleanup. |
 
 ## 1. `sandboxes`
 
@@ -66,17 +68,19 @@ Stores hashed controller/actor session credentials and their CSRF material.
 | No. | Field | PostgreSQL type | Key type | Key definition / reference | Nullable | Default | Meaning and validation |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `id` | `uuid` | PK | PK `(id)` | No | `gen_random_uuid()` | Server-generated identifier for this record. |
-| 2 | `sandbox_id` | `uuid` | FK | FK → `sandboxes.id`<br>FK → `actors.sandbox_id`<br>Composite `(sandbox_id, actor_id)` → `actors(sandbox_id, id)` | No | — | Owning isolated demo environment. The server resolves this scope from the authenticated session. |
+| 2 | `sandbox_id` | `uuid` | FK | FK → `sandboxes.id`<br>FK → `actors.sandbox_id`<br>Composite `(sandbox_id, actor_id)` → `actors(sandbox_id, id)` | No | — | Owning isolated workspace, resolved from the authenticated session. |
 | 3 | `actor_id` | `uuid` | FK | FK → `actors.id`<br>Composite `(sandbox_id, actor_id)` → `actors(sandbox_id, id)` | Yes | — | Selected actor. Required for ACTOR sessions and absent for DEMO_CONTROL sessions. |
 | 4 | `kind` | `text` | — | — | No | — | Credential purpose: DEMO_CONTROL for scenario management or ACTOR for application actions. DB check `kind IN ('DEMO_CONTROL', 'ACTOR')`. |
 | 5 | `token_hash` | `text` | UQ | UQ `(token_hash)` | No | — | Hash of the opaque session cookie. The raw credential is never stored here. |
 | 6 | `csrf_hash` | `text` | — | — | No | — | Hash of the CSRF token bound to this session. |
 | 7 | `expires_at` | `timestamptz` | — | — | No | — | Server-enforced deadline. Effective validity is checked against database time. |
 | 8 | `revoked_at` | `timestamptz` | — | — | Yes | — | When this credential was explicitly invalidated; NULL while not revoked. |
+| 9 | `judge_account_id` | `uuid` | FK | Composite `(judge_account_id, sandbox_id, actor_id)` → `judge_accounts(id, sandbox_id, actor_id)` | Yes | — | Non-NULL only for judge-issued sessions. The composite binding ensures the session cannot change its issued actor or sandbox; deleting the account revokes its sessions. |
 
 **Table checks**
 
 - `CHECK ((kind = 'ACTOR' AND actor_id IS NOT NULL) OR (kind = 'DEMO_CONTROL' AND actor_id IS NULL))`.
+- `CHECK (judge_account_id IS NULL OR (kind = 'ACTOR' AND actor_id IS NOT NULL))`.
 
 ## 4. `accounts`
 
@@ -417,9 +421,40 @@ Retains append-only operational and security events with actor and request corre
 
 - `audit_events_timeline` on `(sandbox_id, created_at DESC)`.
 
+## 20. `judge_accounts`
+
+Binds a pre-issued credential to exactly one actor inside its sandbox. Plaintext passwords are never stored.
+
+| No. | Field | PostgreSQL type | Key type | Key definition / reference | Nullable | Default | Meaning and validation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `id` | `uuid` | PK, UQ | PK `(id)`<br>UQ `(id, sandbox_id, actor_id)` | No | `gen_random_uuid()` | Server-generated account identifier. |
+| 2 | `username` | `text` | UQ | UQ `(username)` | No | — | Normalized lowercase ASCII login name, unique globally; DB check limits it to 64 characters from `a-z`, `0-9`, `.`, `_` and `-`. |
+| 3 | `password_hash` | `text` | — | — | No | — | Versioned salted scrypt encoding; generated manifests keep the corresponding plaintext outside Git. |
+| 4 | `batch_name` | `text` | UQ | UQ `(batch_name, workspace_index, actor_id)` | No | — | Provisioning batch idempotency key, lowercase and limited to 48 characters by the CLI. |
+| 5 | `workspace_index` | `bigint` | UQ | UQ `(batch_name, workspace_index, actor_id)` | No | — | Workspace number within the manifest batch; DB requires nonnegative and the CLI requires positive values. |
+| 6 | `sandbox_id` | `uuid` | UQ, FK | UQ `(sandbox_id, actor_id)`<br>UQ `(id, sandbox_id, actor_id)`<br>FK → `sandboxes.id`<br>Composite `(sandbox_id, actor_id)` → `actors(sandbox_id, id)` | No | — | Owns one fully seeded workspace; sandbox cleanup cascades through accounts. |
+| 7 | `actor_id` | `uuid` | UQ, FK | UQ `(sandbox_id, actor_id)`<br>UQ `(batch_name, workspace_index, actor_id)`<br>UQ `(id, sandbox_id, actor_id)`<br>Composite `(sandbox_id, actor_id)` → `actors(sandbox_id, id)` | No | — | Account's fixed CUSTOMER or OPERATOR actor binding. |
+| 8 | `created_at` | `timestamptz` | — | — | No | `now()` | Database timestamp when the credential was provisioned. |
+
+**Table checks**
+
+- `username` and `batch_name` must match their lowercase ASCII identifier patterns; the DB limits `batch_name` to 48 characters and requires `workspace_index >= 0`.
+- All five accounts in a workspace are created together by the provisioning transaction. Reapplying a manifest verifies credentials and does not reset existing fixture data.
+
+## 21. `login_rate_limits`
+
+Stores atomic one-minute login attempt counters. There is one global bucket, one shared unknown-user bucket and one bucket per provisioned account; deleting an account removes its counter.
+
+| No. | Field | PostgreSQL type | Key type | Key definition / reference | Nullable | Default | Meaning and validation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `bucket_key` | `text` | PK | PK `(bucket_key)` | No | — | Fixed `global` / `unknown` key or an account-ID-derived key; never includes the submitted username. |
+| 2 | `judge_account_id` | `uuid` | UQ, FK | UQ `(judge_account_id)`<br>FK → `judge_accounts.id` | Yes | — | Present only for a provisioned account bucket; cascades when its judge account is purged. |
+| 3 | `window_started_at` | `timestamptz` | — | — | No | — | Database timestamp of the active one-minute rate window. |
+| 4 | `attempt_count` | `bigint` | — | — | No | — | Atomic attempt count; DB check `attempt_count > 0`. |
+
 ## Implementation agreement
 
-Copy every column, key and DB check into the initial Alembic migration and SQLAlchemy metadata. Retain the SQL file as the reviewable baseline. Update this specification when a migration changes storage. [data-model.md](data-model.md) defines authorization, locking, deadlines and ledger aggregates that span multiple rows.
+`0001_guardian` freezes the initial schema; copy every later column, key and DB check into its additive Alembic revision and SQLAlchemy metadata. Keep `schema.sql` as the reviewable current schema and validate its catalog against the full migration chain. Update this specification when a migration changes storage. [data-model.md](data-model.md) defines authorization, locking, deadlines and ledger aggregates that span multiple rows.
 
 ## AI JSON payload specification — no physical column change
 

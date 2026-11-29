@@ -24,7 +24,7 @@ export function TraceResultSection({ trace }: { trace: TraceDto }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <StatusBadge tone={TRACE_TONE[trace.status]}>{trace.status}</StatusBadge>
+        <StatusBadge tone={TRACE_TONE[trace.status]}>{t(`badge.${trace.status}`)}</StatusBadge>
         <span>{t(`status.${trace.status}`, { count: trace.references.length })}</span>
       </div>
 
@@ -62,7 +62,7 @@ export function TraceResultSection({ trace }: { trace: TraceDto }) {
                 {trace.access_events.map((event) => (
                   <li key={event.id} className="flex flex-wrap items-center gap-2 text-xs">
                     <Badge variant="secondary" className="font-mono">
-                      {event.action}
+                      {t(`accessAction.${event.action}`)}
                     </Badge>
                     <span className="text-muted-foreground">
                       {event.partner_name ?? shortId(event.partner_id)},{" "}

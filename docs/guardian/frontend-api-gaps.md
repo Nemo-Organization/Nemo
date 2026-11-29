@@ -1,11 +1,22 @@
-# Frontend ↔ OpenAPI v1.4.0 Integration & Gap Status
+# Frontend ↔ OpenAPI v1.5.0 Integration & Gap Status
 
-Tài liệu đối chiếu toàn bộ màn hình trong `Frontend/` với [openapi.yaml](./openapi.yaml) (**`v1.4.0`**).
+Tài liệu đối chiếu màn hình nghiệp vụ trong `Frontend/` với [openapi.yaml](./openapi.yaml) (**`v1.5.0`**). Các bảng nghiệp vụ dưới đây mô tả phần tích hợp có từ v1.4; phần xác thực judge được bổ sung ở mục 1.5.
 
 > **Trạng thái tích hợp (29/11/2026):**
 > - Toàn bộ tính năng `transfer` và `operator` đã **nối trực tiếp API thật** qua Axios + TanStack Query và proxy same-origin của Next.js (`/api/:path*` → `${BACKEND_ORIGIN ?? "http://localhost:8080"}/api/:path*`).
 > - Toàn bộ dữ liệu mock (`transfer.mock.ts`, `operator.mock.ts`, `home.mock.ts`, `evaluate-risk.ts`, `analyze-message.ts`, `use-mock-investigation.ts`, `use-recipient-restriction.ts`, `use-transfer-recipients.ts`) đã được **xóa bỏ**.
 > - Phiên làm việc sandbox (`MAIN_REFUND`) được tự động khởi tạo ở nền qua `<SessionGate role="CUSTOMER" | "OPERATOR">` (`GET /me` → `POST /demo/sessions` → `POST /demo/actors/select`), không hiển thị thanh demo UI.
+>
+> **Cập nhật xác thực (30/11/2026):** đăng nhập judge và logout thu hồi phiên được thêm theo OpenAPI v1.5.0. Đây là cập nhật mã local; xác minh runtime qua PostgreSQL và trình duyệt còn chờ, xem [validation record](validation.md).
+
+## 0. Xác thực và chọn chế độ (OpenAPI v1.5.0)
+
+| Chế độ từ `GET /api/v1/auth/mode` | Sign-in | Session và điều hướng | Quyền phía server |
+| --- | --- | --- | --- |
+| `demo` | Giữ bộ chọn ba kịch bản và actor picker hiện tại. | Demo controller tạo sandbox; `/me` xác thực actor hiện hành. | Demo session, actor selection và demo refund settlement chỉ hoạt động khi server ở demo mode. |
+| `judge` | Username/password gửi tới `POST /api/v1/auth/login`; lỗi sai credentials/rate-limit được hiển thị trong form. | Cookie actor HttpOnly; `/me` khôi phục actor/sandbox sau reload. Điều hướng dùng role trả về từ BE. Logout gọi `POST /api/v1/auth/logout`, thu hồi phiên rồi xóa cookie/cache theo identity. | Tạo demo session và đổi demo actor bị chặn; thao tác settlement chỉ dành cho OPERATOR cùng sandbox. Customer không được gọi Ops write. |
+
+`GET /api/v1/auth/mode` là nguồn sự thật; FE không suy ra mode từ local storage/cookie. Các bảng dưới đây vẫn áp dụng cho luồng nghiệp vụ dùng chung của demo và judge; **frontend browser smoke, reload, session expiry và cookie forwarding chưa được nghiệm thu ở HTTPS**.
 
 ---
 
@@ -16,7 +27,7 @@ Tài liệu đối chiếu toàn bộ màn hình trong `Frontend/` với [openap
 
 ### 1.2. Feature `transfer` — Khách hàng (`src/features/transfer/`)
 
-| Khối UI trên Frontend | API đã nối (`openapi.yaml` v1.4.0) | Trạng thái | Ghi chú tích hợp |
+| Khối UI trên Frontend | API đã nối (`openapi.yaml` v1.5.0) | Trạng thái | Ghi chú tích hợp |
 | --- | --- | --- | --- |
 | Tóm tắt số dư (`BalanceSummary`) | `GET /api/v1/me` | **Đã nối đủ** | Đọc `accounts[0]` (`balance_vnd`, `reserved_vnd`, `available_vnd`). |
 | Chọn người nhận (`TransferForm`) | `GET /api/v1/recipients` | **Đã nối** | Bỏ tag hạn chế trên thẻ chọn nhanh theo nguyên tắc tín hiệu rủi ro chỉ lấy từ `assess`/`confirm`. |
@@ -29,7 +40,7 @@ Tài liệu đối chiếu toàn bộ màn hình trong `Frontend/` với [openap
 
 ### 1.3. Feature `operator` — Vận hành (`src/features/operator/`)
 
-| Khối UI trên Frontend | API đã nối (`openapi.yaml` v1.4.0) | Trạng thái | Ghi chú tích hợp |
+| Khối UI trên Frontend | API đã nối (`openapi.yaml` v1.5.0) | Trạng thái | Ghi chú tích hợp |
 | --- | --- | --- | --- |
 | Hàng đợi Báo cáo (`OperatorView` + `report-columns`) | `GET /api/v1/ops/reports` | **Đã nối** | Hiển thị `id`, `recipient`, `status`, `narrative`, `created_at`; bỏ cột `type`/`priority` không có trong OpenAPI. |
 | Hàng đợi Tạm giữ (`OperatorView` + `hold-columns`) | `GET /api/v1/ops/holds` | **Đã nối đủ** | Dùng `customer_name`, `amount_vnd`, `status`, `expires_at` từ v1.4. |

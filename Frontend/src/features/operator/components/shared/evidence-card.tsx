@@ -31,6 +31,8 @@ export function EvidenceCard({
   context: "report" | "hold";
 }) {
   const t = useTranslations("operator.evidence");
+  const transferStatus = useTranslations("operator.holds.status");
+  const findingLabel = useTranslations("transfer.analysis.verdict");
   const locale = useLocale();
   const formatDateTime = useDateTimeFormatter();
 
@@ -85,7 +87,7 @@ export function EvidenceCard({
                 <div>
                   <dt className="text-xs text-muted-foreground">{t("linkedTransfer")}</dt>
                   <dd className="tabular-nums">
-                    {formatVnd(linkedTransfer.amount_vnd, locale)} ({linkedTransfer.status})
+                    {formatVnd(linkedTransfer.amount_vnd, locale)} ({transferStatus(linkedTransfer.status)})
                   </dd>
                 </div>
               )}
@@ -103,7 +105,7 @@ export function EvidenceCard({
                   {t("customerAnalysis")}
                 </p>
                 <StatusBadge tone={FINDING_TONE[analysis.finding]}>
-                  {analysis.finding}
+                  {findingLabel(analysis.finding)}
                 </StatusBadge>
               </div>
               {analysis.evidence?.claimed_purpose && (

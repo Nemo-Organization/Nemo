@@ -66,7 +66,7 @@ If the integrated journey slips, first defer automatic multi-report grouping, th
 ## Decisions applied on 25 November 2026
 
 - Keep exact-reference tracing in core. Add bounded read-only function calling and evidence dossiers; use [ai-investigation.md](ai-investigation.md) as the detailed behavior authority.
-- Keep all 19 physical tables/161 columns and 32 operations. OpenAPI version 1.1 adds optional nullable dossier to Analysis and Investigation and defines the shared source/finding/activity schemas. Legacy mock responses may omit it during integration.
+- At the time of this decision, keep all 19 physical tables/161 columns and 32 operations. OpenAPI version 1.1 adds optional nullable dossier to Analysis and Investigation and defines the shared source/finding/activity schemas. Later revisions are additive; current auth and storage counts are documented in [database-specification.md](database-specification.md), and current API behavior in [openapi.yaml](openapi.yaml).
 - Use private Neon Object Storage through S3 as the storage target, alongside Neon PostgreSQL. Cloud Run still hosts the app; provider credentials live only on the server.
 - Customer/Ops each get an explicit tool allowlist. No tool can transfer money, cancel a payment, change restrictions or publish notices. Every action remains an independently authenticated endpoint.
 - Three model requests, four tool executions and 20 seconds per run. Retain existing hourly logical-run settings and count actual provider attempts for the daily budget. No automatic multi-provider rotation in core.

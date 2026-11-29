@@ -1,8 +1,8 @@
 # Guardian delivery pack
 
-Guardian protects a customer before a transfer and helps an operator investigate the evidence behind recipient warnings. Refund impersonation is the primary contest scenario. This pack specifies the application to build in Nemo.
+Guardian protects a customer before a transfer and helps an operator investigate the evidence behind recipient warnings. Refund impersonation is the primary contest scenario. This pack describes the implemented application and its acceptance requirements.
 
-Status — approved direction updated on 25 November 2026; specifications, not completed product APIs. Current backend implements health and technical scaffolding; frontend business screens still use mocks. This revision adds bounded AI tools/source-linked dossiers and retains exact tracing. No implementation, provider billing or cloud provisioning is performed by the documentation update.
+Status — API contract v1.5 and judge authentication are implemented locally. The backend includes the synthetic customer/operator flows, demo mode and pre-issued judge credentials; hosted HTTPS proxy, staging account provisioning and provider billing remain unverified. No deployment is performed by this local change.
 
 ## Reading order
 
@@ -14,29 +14,30 @@ Status — approved direction updated on 25 November 2026; specifications, not c
 | [Bounded AI investigation](ai-investigation.md) | Read-only tool allowlists, trust boundaries, run limits, dossier, UI and provider decisions |
 | [Architecture](architecture.md) | Existing repository, module boundaries, trust boundaries, deployment |
 | [Data model](data-model.md) | ERD, ownership, transaction rules, extension rules |
-| [Database specification](database-specification.md) | All 19 tables and 161 columns, with types, nullability, defaults, keys and explanations |
-| [PostgreSQL schema](schema.sql) | Executable baseline schema, keys, indexes and constraints |
+| [Database specification](database-specification.md) | All 21 tables and 174 columns, with types, nullability, defaults, keys and explanations |
+| [PostgreSQL schema](schema.sql) | Executable current schema, keys, indexes and constraints |
 | [OpenAPI contract](openapi.yaml) | Frontend/backend request and response agreement |
 | [API examples](api-examples.md) | Concrete request sequence, acknowledgement and failure handling |
 | [Scenarios and demo](scenarios.md) | Fixture blueprint, three-minute video, judge walkthrough |
+| [User guide and UAT](uat-guide.md) | Role-based usage instructions, prerequisites and step-by-step acceptance cases |
 | [AI evaluation](evaluation.md) | Model output, baselines, held-out cases and failure handling |
 | [Delivery plan](../superpowers/plans/2026-11-23-guardian.md) | Tasks, owners, exact files, interfaces, schedule and checks |
 | [Backend API implementation plan](../superpowers/plans/2026-11-24-guardian-backend-api.md) | Detailed backend tasks, all 32 operations, transaction rules, tests and FE handoff gates |
-| [Frontend integration notes](frontend-integration-notes.md) | Current mock/contract differences, DTO mapping, auth and integration sequence |
-| [Cloud deployment](cloud-deployment.md) | Provisioning, IAM, secrets, images, migrations, jobs, acceptance, costs and rollback |
+| [Frontend integration notes](frontend-integration-notes.md) | Historical mock/contract differences, DTO mapping and integration sequence |
+| [Cloud deployment](cloud-deployment.md) | Historical deployment planning reference; not a verified release procedure |
 | [Agent prompts](agent-prompts.md) | Small implementation assignments with acceptance gates |
 | [Decisions and expansion](decisions-and-expansion.md) | Assumptions, open dependencies and post-contest expansion |
 | [Validation record](validation.md) | Checks already performed and implementation checks still pending |
 
 ## Implementation baseline
 
-- Repository `Nemo-Organization/Nemo`, branch `dev`, inspected commit `2202141e89100516c38744608507284137874fd6` on 23 November 2026.
-- Existing frontend — Next.js App Router, React, TypeScript, Tailwind, next-intl, shared shadcn components and TanStack tables.
-- Proposed backend — Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PostgreSQL 16+.
-- Proposed hosting — two services, Next.js and FastAPI, with one public browser origin. PostgreSQL is hosted on Neon by default, with Supabase as an alternative. Google Cloud Run is the first application hosting target.
+- Current source contract — OpenAPI v1.5.0, 39 operations across 34 paths; judge authentication, isolated credential-bound sandboxes and Ops refund settlement are implemented in the source checkout. See [Backend README](../../Backend/README.md) for implementation details.
+- Current frontend — Next.js App Router, React, TypeScript, Tailwind and next-intl; sign-in, role-based navigation and customer/operator workflows are integrated with the API in source.
+- Runtime/deployment — The v1.5 web and API passed local browser checks using a disposable database. Hosted HTTPS, staging credentials and the live provider remain open release checks. See the [validation record](validation.md).
+- Hosting design — Next.js and FastAPI use a same-origin browser path; PostgreSQL and evidence storage are private. The cloud document is a planning reference, not evidence that resources were provisioned.
 - Contest theme — Anti-Fraud. AI interprets evidence and selects bounded read-only verification steps, returning validated source-linked dossiers. Exact system tracing supports investigation. Server code authenticates users, calculates money and enforces human-approved decisions.
 - Customer and operator are the two application roles. The demo controller only manages synthetic scenarios.
-- All payment balances, orders, partners and financial outcomes in the contest build are synthetic. Release requirement: model calls, database writes, permission checks and risk decisions must execute online when implemented; current skeleton/mock screens do not yet satisfy this gate.
+- All payment balances, orders, partners and financial outcomes in the contest build are synthetic. Runtime behavior, database writes, permission checks and risk decisions require environment-specific acceptance; the current local evidence does not establish hosted release readiness.
 
 ## Decisions made for this pack
 

@@ -345,7 +345,8 @@ def test_missing_fee_is_uncertain(pg_engine: Engine):
     app = make_ai_app(reasoning_model=model, evidence_store=InMemoryEvidenceStore())
     with TestClient(app) as client:
         linh = open_sandbox(client, "INSUFFICIENT_EVIDENCE")
-        order = first_order(linh)
+        orders = client.get(f"{API}/orders").json()["items"]
+        order = next(o for o in orders if o["order_reference"] == "SHOP-4502")
         assert order["return_fee_vnd"] is None
         res = post_analysis(linh, order_id=order["id"], text=text)
         assert res.status_code == 201, res.text

@@ -1,6 +1,6 @@
 # Guardian team brief
 
-Updated 25 November 2026. Share this page first; follow the linked specifications for implementation. Status: agreed documentation direction, not completed business APIs. Backend currently exposes health; FE uses mock business data.
+Updated 30 November 2026. The v1.5 candidate connects the customer and operator web screens to the Guardian API. See the [UAT guide](uat-guide.md) for the judging walkthrough and the [validation record](validation.md) for local checks and staging requirements.
 
 ## What we are building
 
@@ -29,7 +29,7 @@ Default run bounds: 20 seconds shared, at most three model requests and four too
 
 ## What the wallet actually means
 
-Money, bank identifiers, people, merchants and access history are synthetic fixtures. The future backend must actually persist state, lock accounts, reserve/release money, enforce retries and record ledger/audit entries. A UI animation is not a completed transaction. Customers choose seeded recipients; arbitrary real-bank account verification and signup/KYC are not in scope.
+Money, bank identifiers, people, merchants and access history are synthetic fixtures. The backend persists state, locks accounts, reserves and releases funds, handles retries and records ledger and audit entries. Customers choose from seeded recipients.
 
 Posted balance, reserved balance and available balance are distinct. Operator approval changes a held transfer to READY, not SUCCEEDED. Customer reconfirmation is required. The original hold deadline remains. Independent active restrictions still apply after an AI result.
 
@@ -52,11 +52,13 @@ Show AI value using changed-evidence variants and held-out evaluation. A pre-exi
 | API | Version 1.1; all 32 operations/28 paths and request bodies retained. Analysis and Investigation gain optional nullable dossier; related_reports and existing fields remain |
 | API 1.2 | Optional ModelEvidence.additional_actions and finding signal; operations, request bodies and required fields unchanged. Versions 1.0 and 1.1 are archived in docs/guardian/archive |
 | API 1.3 | Optional ModelEvidence.claimed_transfer_direction for finding rule 1; nothing else changes. Version 1.2 is archived |
-| DB | Still 19 tables/161 columns. Dossier and private execution metadata use existing ai_runs.output; physical keys/types remain unchanged |
+| DB | The original AI dossier change retained the 19-table/161-column baseline; later judge auth migration adds two tables and one session column, for the current 21-table/174-column schema |
 | Tracing | Already in scope; now explicitly reused by permitted investigation tools, with exact-match and no-attribution limitations |
 | Storage | Private Neon Object Storage via S3 adapter, alongside Neon Postgres; Cloud Run still hosts the app |
 | Provider | Configurable adapter. Groq Qwen is an initial candidate, Gemini an alternative; selection/billing/live access still require team configuration and measurement |
 | FE | Keep existing screens; map wire DTOs, add result/source cards and investigate action. No chat pages or live activity stream |
+
+The current authentication contract is API v1.5.0; it adds judge login/logout and server-selected mode while retaining the demo scenario picker. The previous v1.4.0 API contract is preserved in [the archive](archive/openapi-1.4.0.yaml).
 
 ## Scope boundary
 

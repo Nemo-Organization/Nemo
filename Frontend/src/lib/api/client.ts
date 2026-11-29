@@ -1,4 +1,4 @@
-import axios, { AxiosError } from "axios";
+import axios, { AxiosError, CanceledError } from "axios";
 
 export type PaginationParams = {
   limit?: number;
@@ -26,6 +26,8 @@ export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1";
 
 let csrfToken: string | null = null;
+let sessionIdentityEpoch = 0;
+const requestIdentityEpoch = new WeakMap<object, number>();
 
 export function setCsrfToken(token: string | null) {
   csrfToken = token;
@@ -33,6 +35,10 @@ export function setCsrfToken(token: string | null) {
 
 export function getCsrfToken() {
   return csrfToken;
+}
+
+export function advanceSessionIdentity() {
+  sessionIdentityEpoch += 1;
 }
 
 export const apiClient = axios.create({
@@ -47,6 +53,7 @@ export const apiClient = axios.create({
 const MUTATING_METHODS = new Set(["post", "put", "patch", "delete"]);
 
 apiClient.interceptors.request.use((config) => {
+  requestIdentityEpoch.set(config, sessionIdentityEpoch);
   const method = config.method?.toLowerCase();
   if (
     method &&
@@ -57,6 +64,13 @@ apiClient.interceptors.request.use((config) => {
     config.headers.set("X-CSRF-Token", csrfToken);
   }
   return config;
+});
+
+apiClient.interceptors.response.use((response) => {
+  if (requestIdentityEpoch.get(response.config) !== sessionIdentityEpoch) {
+    throw new CanceledError("Session identity changed while this request was in flight.");
+  }
+  return response;
 });
 
 export function extractApiError(error: unknown): ApiErrorBody["error"] | null {

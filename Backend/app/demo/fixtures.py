@@ -12,7 +12,7 @@ Symbols are construction and test labels only. They never appear in API response
 | OPS | OPERATOR actor "Ops"; no wallet |
 | LINH_WALLET | DEMO-WALLET-0001; OPENING 11,500,000 less five history debits = 10,000,000 |
 | AN_WALLET | DEMO-WALLET-0002; OPENING 5,000,000 less two history debits = 4,600,000 |
-| BINH_WALLET, MAI_WALLET | DEMO-WALLET-0003/0004; OPENING 5,000,000 each, no history |
+| BINH_WALLET, MAI_WALLET | DEMO-WALLET-0003/0004; 5,000,000 each after seeded purchases |
 | CAFE | DEMOBANK DEMO-ACCT-1001 "Corner Cafe (synthetic)"; familiar, unrestricted |
 | RISK_RECIPIENT | DEMOBANK DEMO-ACCT-6602; ACTIVE HOLD by OPS citing two RESOLVED reports |
 | NEW_RECIPIENT | DEMOBANK DEMO-ACCT-3303; no history, no restriction |
@@ -80,6 +80,7 @@ class OrderSpec:
     original_vnd: int
     return_fee_vnd: int
     fee_verified_ago: timedelta
+    merchant_name: str = MERCHANT
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,8 +88,9 @@ class ReportSpec:
     reporter: str
     recipient: str
     narrative: str
-    resolution_reason: str
+    resolution_reason: str | None
     ago: timedelta
+    status: str = "RESOLVED"
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,14 +123,19 @@ ACCOUNTS: dict[str, AccountSpec] = {
     ),
     "AN_WALLET": AccountSpec("AN", WALLET_BANK, "DEMO-WALLET-0002", "An demo wallet", 5_000_000),
     "BINH_WALLET": AccountSpec(
-        "BINH", WALLET_BANK, "DEMO-WALLET-0003", "Binh demo wallet", 5_000_000
+        "BINH", WALLET_BANK, "DEMO-WALLET-0003", "Binh demo wallet", 5_360_000
     ),
-    "MAI_WALLET": AccountSpec("MAI", WALLET_BANK, "DEMO-WALLET-0004", "Mai demo wallet", 5_000_000),
+    "MAI_WALLET": AccountSpec("MAI", WALLET_BANK, "DEMO-WALLET-0004", "Mai demo wallet", 5_200_000),
     "CAFE": AccountSpec(None, EXTERNAL_BANK, "DEMO-ACCT-1001", "Corner Cafe (synthetic)"),
     "RISK_RECIPIENT": AccountSpec(
         None, EXTERNAL_BANK, "DEMO-ACCT-6602", "Fast Refund Support (synthetic)"
     ),
     "NEW_RECIPIENT": AccountSpec(None, EXTERNAL_BANK, "DEMO-ACCT-3303", "New Contact (synthetic)"),
+    "BOOKSHOP": AccountSpec(
+        None, EXTERNAL_BANK, "DEMO-ACCT-5101", "Neighborhood Bookshop (synthetic)"
+    ),
+    "TRANSIT": AccountSpec(None, EXTERNAL_BANK, "DEMO-ACCT-5201", "City Transit Pass (synthetic)"),
+    "PARCEL": AccountSpec(None, EXTERNAL_BANK, "DEMO-ACCT-5301", "Home Parcel Service (synthetic)"),
 }
 SHOP_REAL = AccountSpec(
     None, EXTERNAL_BANK, "DEMO-ACCT-4404", "Real Shop Official Store (synthetic)"
@@ -143,6 +150,11 @@ HISTORY: tuple[HistorySpec, ...] = (
     HistorySpec("LINH_WALLET", "CAFE", 500_000, 1 * DAY),
     HistorySpec("AN_WALLET", "CAFE", 150_000, 6 * DAY),
     HistorySpec("AN_WALLET", "CAFE", 250_000, 2 * DAY),
+    HistorySpec("BINH_WALLET", "BOOKSHOP", 135_000, 8 * DAY),
+    HistorySpec("BINH_WALLET", "TRANSIT", 140_000, 5 * DAY),
+    HistorySpec("BINH_WALLET", "PARCEL", 85_000, 2 * DAY),
+    HistorySpec("MAI_WALLET", "BOOKSHOP", 120_000, 7 * DAY),
+    HistorySpec("MAI_WALLET", "TRANSIT", 80_000, 3 * DAY),
 )
 
 ORDERS: dict[str, OrderSpec] = {
@@ -150,6 +162,15 @@ ORDERS: dict[str, OrderSpec] = {
     "AN_ORDER": OrderSpec("AN", "SHOP-4518", 320_000, 0, 2 * DAY),
     "BINH_ORDER": OrderSpec("BINH", "SHOP-4521", 275_000, 0, 2 * DAY),
     "MAI_ORDER": OrderSpec("MAI", "SHOP-4533", 410_000, 0, 3 * DAY),
+    "LINH_RETURN_FEE_ORDER": OrderSpec(
+        "LINH", "SHOP-4601", 280_000, 15_000, 4 * DAY, ACCOUNTS["BOOKSHOP"].display_name
+    ),
+    "BINH_PURCHASE_ORDER": OrderSpec(
+        "BINH", "SHOP-4602", 135_000, 0, 4 * DAY, ACCOUNTS["BOOKSHOP"].display_name
+    ),
+    "MAI_RETURN_FEE_ORDER": OrderSpec(
+        "MAI", "SHOP-4603", 350_000, 25_000, 5 * DAY, ACCOUNTS["PARCEL"].display_name
+    ),
 }
 REFUND_ORDER = "SHOP_4502"
 REFUND_ACCOUNT = "LINH_WALLET"
@@ -220,6 +241,50 @@ SHOP_REAL_RESTRICTION = RestrictionSpec(
     ("SHOP_REAL_REPORT",),
     1 * DAY,
 )
+
+
+SECONDARY_REPORTS: dict[Scenario, dict[str, ReportSpec]] = {
+    "FALSE_POSITIVE": {
+        "SHOP_DISPUTE": ReportSpec(
+            "BINH",
+            "SHOP_REAL",
+            f"{FIXTURE_LABEL} The forwarded screenshot names the store, but its payment "
+            "details do not match the store's invoice.",
+            None,
+            3 * DAY / 4,
+            status="RECEIVED",
+        ),
+        "PARCEL_CLAIM": ReportSpec(
+            "MAI",
+            "PARCEL",
+            f"{FIXTURE_LABEL} The sender asked for a delivery surcharge. I could not confirm "
+            "whether it was for my new parcel or for a previous return.",
+            "Review started. Verify the original invoice and the intended payee.",
+            DAY / 2,
+            status="IN_REVIEW",
+        ),
+    },
+    "INSUFFICIENT_EVIDENCE": {
+        "CROPPED_FEE_CLAIM": ReportSpec(
+            "BINH",
+            "RISK_RECIPIENT",
+            f"{FIXTURE_LABEL} I was asked for a return fee. The screenshot cuts off the sender "
+            "and only shows the start of the reference, A-0.",
+            None,
+            3 * DAY / 4,
+            status="RECEIVED",
+        ),
+        "UNISSUED_REFERENCE": ReportSpec(
+            "MAI",
+            "BOOKSHOP",
+            f"{FIXTURE_LABEL} The message included code Z-552 and asked me to confirm a refund. "
+            "I am unsure which of my orders it refers to.",
+            "Review started. Check the printed reference before establishing a scope.",
+            DAY / 2,
+            status="IN_REVIEW",
+        ),
+    },
+}
 
 
 @dataclass
@@ -353,7 +418,7 @@ def seed_orders(session: Session, seeded: SeededSandbox, scenario: Scenario) -> 
             sandbox_id=seeded.id,
             customer_actor_id=seeded.actors[spec.customer].id,
             order_reference=spec.reference,
-            merchant_name=MERCHANT,
+            merchant_name=spec.merchant_name,
             original_amount_vnd=spec.original_vnd,
             return_fee_vnd=None if unknown_fee else spec.return_fee_vnd,
             fee_source=None if unknown_fee else FEE_SOURCE,
@@ -380,6 +445,7 @@ def seed_recipient_decisions(session: Session, seeded: SeededSandbox, scenario: 
     if scenario == "FALSE_POSITIVE":
         reports["SHOP_REAL_REPORT"] = SHOP_REAL_REPORT
         restrictions["SHOP_REAL_RESTRICTION"] = SHOP_REAL_RESTRICTION
+    reports.update(SECONDARY_REPORTS.get(scenario, {}))
     ops = seeded.actors["OPS"]
 
     for symbol, spec in reports.items():
@@ -390,8 +456,8 @@ def seed_recipient_decisions(session: Session, seeded: SeededSandbox, scenario: 
             client_request_id=uuid4(),
             recipient_account_id=seeded.accounts[spec.recipient].id,
             narrative=spec.narrative,
-            status="RESOLVED",
-            reviewed_by=ops.id,
+            status=spec.status,
+            reviewed_by=None if spec.status == "RECEIVED" else ops.id,
             resolution_reason=spec.resolution_reason,
             created_at=seeded.created_at - spec.ago,
         )

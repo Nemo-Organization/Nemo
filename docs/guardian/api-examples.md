@@ -1,6 +1,6 @@
 # Guardian API integration examples
 
-All paths below are relative to the public frontend origin. The browser uses same-origin credentials. UUIDs are returned from the current sandbox; samples are illustrative. Mutation headers contain the CSRF token returned for the appropriate cookie. Never store provider credentials in the frontend. OpenAPI revision 1.1 adds optional nullable dossier responses; all request bodies and endpoints remain unchanged. Revision 1.2 adds optional additional_actions and finding signal fields; the examples below remain valid without them. These examples specify future behavior, not currently implemented business endpoints.
+These illustrative request/response examples predate the current v1.5 judge-auth contract and are incomplete; they do not document the current sign-in flow or every current endpoint. The business APIs are implemented in the source checkout, but examples are not proof that a running service is on the current revision. Use [openapi.yaml](openapi.yaml) as the current wire-contract authority and [uat-guide.md](uat-guide.md) for usage and acceptance instructions. All paths below are relative to the public frontend origin. The browser uses same-origin credentials. UUIDs are returned from the current sandbox; samples are illustrative. Mutation headers contain the CSRF token returned for the appropriate cookie. Never store provider credentials in the frontend.
 
 ## Start and select an actor
 

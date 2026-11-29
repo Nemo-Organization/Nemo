@@ -22,6 +22,9 @@ import type { NoticePreviewDto, OpsReportStatusDto } from "../../types";
 import { NoticeAudienceList } from "./notice-audience-list";
 import { NoticePublishFooter, type NoticeFooterState } from "./notice-publish-footer";
 
+type NoticeEdits = { title?: string; body?: string };
+let currentDraft: { key: string; edits: NoticeEdits } | undefined;
+
 // Audience from server-traced batch; publishing requires RESOLVED status.
 export function NoticePreviewCard({
   preview,
@@ -85,7 +88,7 @@ export function NoticePreviewCard({
           {stateKey === "preview" && preview && (
             <m.div key={`preview-${preview.batch_id}`} {...fadeMotion} className="space-y-4">
               <NoticeDraftEditor
-                key={`${preview.batch_id}-${preview.suggested_title ?? ""}`}
+                key={`${preview.source_report_id}-${preview.batch_id}`}
                 preview={preview}
                 status={status}
                 isPublishing={Boolean(isPublishing)}
@@ -115,8 +118,12 @@ function NoticeDraftEditor({
   }) => Promise<boolean>;
 }) {
   const t = useTranslations("operator.notice");
-  const [title, setTitle] = useState(preview.suggested_title ?? "");
-  const [body, setBody] = useState(preview.suggested_body ?? "");
+  const draftKey = `${preview.source_report_id}-${preview.batch_id}`;
+  const [edits, setEdits] = useState<NoticeEdits>(() =>
+    currentDraft?.key === draftKey ? currentDraft.edits : {},
+  );
+  const title = edits.title ?? t("defaultTitle");
+  const body = edits.body ?? t("defaultBody");
   const [fieldsMissing, setFieldsMissing] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
@@ -131,6 +138,13 @@ function NoticeDraftEditor({
           : "ready";
 
   const canEdit = footerState === "ready" || footerState === "confirming";
+
+  function editField(field: keyof NoticeEdits, value: string) {
+    const next = { ...edits, [field]: value };
+    currentDraft = { key: draftKey, edits: next };
+    setEdits(next);
+    setFieldsMissing(false);
+  }
 
   const handleStartConfirm = () => {
     if (!title.trim() || !body.trim()) {
@@ -147,12 +161,15 @@ function NoticeDraftEditor({
       title: title.trim(),
       body: body.trim(),
     });
-    if (ok) setConfirming(false);
+    if (ok) {
+      if (currentDraft?.key === draftKey) currentDraft = undefined;
+      setConfirming(false);
+    }
   };
 
   return (
     <>
-      <div className="space-y-3 border bg-secondary/45 p-4">
+      {!preview.already_published && <div className="space-y-3 border bg-secondary/45 p-4">
         <p className="text-xs font-medium text-muted-foreground">{t("template")}</p>
         {canEdit ? (
           <>
@@ -162,10 +179,7 @@ function NoticeDraftEditor({
                 maxLength={120}
                 value={title}
                 disabled={isPublishing}
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                  if (fieldsMissing) setFieldsMissing(false);
-                }}
+                onChange={(e) => editField("title", e.target.value)}
               />
             </FormField>
             <FormField
@@ -179,10 +193,7 @@ function NoticeDraftEditor({
                 maxLength={1000}
                 value={body}
                 disabled={isPublishing}
-                onChange={(e) => {
-                  setBody(e.target.value);
-                  if (fieldsMissing) setFieldsMissing(false);
-                }}
+                onChange={(e) => editField("body", e.target.value)}
                 className="bg-card p-2.5 text-sm md:text-sm"
               />
             </FormField>
@@ -193,7 +204,7 @@ function NoticeDraftEditor({
             <p className="text-sm">{body || "-"}</p>
           </div>
         )}
-      </div>
+      </div>}
 
       <NoticeAudienceList preview={preview} />
 

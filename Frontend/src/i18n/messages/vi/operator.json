@@ -49,7 +49,7 @@
       "reason": "Lý do",
       "reasonPlaceholder": "Ví dụ: Người nhận đã có HOLD từ 2 báo cáo độc lập; nguồn rò rỉ chưa xác định...",
       "reasonRequired": "Vui lòng nhập lý do.",
-      "flow": "RECEIVED → IN_REVIEW → RESOLVED / DISMISSED. Trạng thái cuối không thể đổi.",
+      "flow": "Báo cáo sẽ đóng sau khi bạn đánh dấu đã xử lý hoặc bỏ qua.",
       "cancel": "Hủy",
       "submitting": "Đang lưu..."
     },
@@ -114,13 +114,14 @@
       "reasonPlaceholder": "Ví dụ: Khách hàng xác nhận qua kênh chính thức đây là thanh toán hợp lệ...",
       "reasonRequired": "Vui lòng nhập lý do.",
       "infoTitle": "Duyệt không gửi tiền",
-      "infoBody": "Duyệt → READY: giữ nguyên khoản tạm giữ và hạn {deadline}; khách hàng phải xác nhận lại. Từ chối → REJECTED: giải phóng tiền tạm giữ đúng một lần.",
-      "approve": "Duyệt → READY",
-      "reject": "Từ chối → REJECTED",
+      "infoBody": "Khi duyệt, tiền vẫn được giữ để khách hàng xác nhận lại trước {deadline}. Khi từ chối, khoản tạm giữ trở về số dư khả dụng của khách hàng.",
+      "approve": "Duyệt giao dịch",
+      "reject": "Từ chối giao dịch",
       "submitting": "Đang xử lý...",
-      "approvedTitle": "Đã duyệt bởi {by} (READY)",
-      "approvedBody": "Chưa có tiền nào được gửi. {customer} phải xác nhận lại trước {deadline} (hạn ban đầu). Nếu người nhận có hạn chế mới, giao dịch quay lại RISK_HELD.",
-      "rejectedTitle": "Đã từ chối bởi {by} (REJECTED)",
+      "approvedTitle": "Đã duyệt bởi {by}",
+      "approvedBody": "{customer} cần xác nhận lại trước {deadline} để gửi tiền. Giao dịch có thể bị giữ lại nếu người nhận mới bị áp dụng tạm giữ.",
+      "completedBody": "{customer} đã xác nhận lại và giao dịch đã hoàn tất.",
+      "rejectedTitle": "Đã từ chối bởi {by}",
       "rejectedBody": "Đã giải phóng {amount} về số dư khả dụng của {customer}.",
       "closedTitle": "Giao dịch đã ở trạng thái {status}",
       "reasonLine": "Lý do: {reason}",
@@ -151,6 +152,35 @@
     "customerAnalysis": "Phân tích của khách hàng"
   },
   "investigation": {
+    "runStatus": {
+      "PENDING": "Đang chờ",
+      "SUCCEEDED": "Đã hoàn tất",
+      "FAILED": "Thất bại",
+      "TIMED_OUT": "Hết thời gian"
+    },
+    "activityStatus": {
+      "SUCCEEDED": "Đã hoàn tất",
+      "NOT_FOUND": "Không có dữ liệu",
+      "DENIED": "Bị từ chối",
+      "UNAVAILABLE": "Không khả dụng"
+    },
+    "sourceKind": {
+      "CUSTOMER_TEXT": "Văn bản khách gửi",
+      "IMAGE_TRANSCRIPTION": "Bản chép ảnh",
+      "TRANSFER": "Giao dịch",
+      "ORDER": "Đơn hàng",
+      "REFUND": "Khoản hoàn tiền",
+      "REPORT": "Báo cáo",
+      "TRACE_REFERENCE": "Mã tra soát",
+      "ACCESS_EVENT": "Sự kiện truy cập"
+    },
+    "tool": {
+      "get_customer_context": "Đọc dữ kiện khách hàng",
+      "read_case": "Đọc hồ sơ",
+      "search_related_reports": "Tìm báo cáo liên quan",
+      "lookup_reference": "Tra mã tham chiếu",
+      "get_batch_access_events": "Đọc lịch sử truy cập lô"
+    },
     "title": "Điều tra với AI",
     "description": "Một lần chạy có giới hạn, chỉ đọc dữ liệu trong sandbox. Kết quả là gợi ý để xem xét, không phải quyết định.",
     "allowedTools": "Công cụ được phép:",
@@ -186,6 +216,15 @@
       "note": "Độ tương đồng chỉ là giả thuyết, không chứng minh cùng một kẻ gian."
     },
     "trace": {
+      "badge": {
+        "MATCHED_SCOPE": "Đã xác định phạm vi",
+        "NO_MATCH": "Không khớp",
+        "NO_REFERENCE": "Không có mã"
+      },
+      "accessAction": {
+        "READ": "Đọc",
+        "EXPORT": "Xuất dữ liệu"
+      },
       "title": "Truy vết mã tham chiếu",
       "status": {
         "MATCHED_SCOPE": "Đã khớp {count} mã - thu hẹp phạm vi điều tra",
@@ -208,6 +247,10 @@
     "citationWarnings": "{count} trích dẫn không có nguồn hợp lệ đã bị loại khỏi kết quả."
   },
   "decision": {
+    "actionLabel": {
+      "WARN": "Cảnh báo",
+      "HOLD": "Tạm giữ"
+    },
     "title": "Quyết định về người nhận",
     "description": "Tạo hoặc thu hồi hạn chế. Quyết định tách biệt với gợi ý của AI.",
     "recipient": "Người nhận",
@@ -233,8 +276,8 @@
     "revoking": "Đang thu hồi...",
     "created": "Đã tạo hạn chế người nhận.",
     "revoked": "Đã thu hồi hạn chế người nhận.",
-    "lockedNeedResolved": "Cần đánh dấu báo cáo RESOLVED trước khi tạo hạn chế mới cho người nhận.",
-    "lockedFromHold": "Để tạo hạn chế mới cho người nhận, hãy mở và đánh dấu RESOLVED một báo cáo liên quan trong Hàng đợi báo cáo.",
+    "lockedNeedResolved": "Đánh dấu báo cáo đã xử lý trước khi thêm hạn chế cho người nhận.",
+    "lockedFromHold": "Để thêm hạn chế cho người nhận, hãy xử lý một báo cáo liên quan trong hàng đợi.",
     "history": "Xem lịch sử ({count})",
     "hideHistory": "Ẩn lịch sử",
     "historyStatus": {
@@ -246,6 +289,8 @@
     "footnote": "Mỗi người nhận chỉ có một hạn chế hiệu lực. Thu hồi/tạo mới ghi một quyết định mới có kiểm toán, không ghi đè."
   },
   "notice": {
+    "defaultTitle": "Lưu ý an toàn",
+    "defaultBody": "Hãy kiểm tra yêu cầu hoàn tiền qua kênh hỗ trợ chính thức. Giữ kín mật khẩu và mã xác thực. Thông báo này chưa xác định ai gửi hoặc tiết lộ tin nhắn.",
     "title": "Xem trước thông báo",
     "description": "Kiểm tra ai sẽ nhận thông báo trước khi phát hành.",
     "notInvestigated": {
@@ -263,7 +308,7 @@
     "audience": "{count} khách hàng có đơn trong {batch} sẽ nhận thông báo",
     "derivedFrom": "Danh sách người nhận do máy chủ suy ra từ lô đã truy vết ({batch}).",
     "locked": {
-      "title": "Cần đánh dấu báo cáo RESOLVED trước khi phát hành",
+      "title": "Đánh dấu báo cáo đã xử lý trước khi phát hành",
       "hint": "Dùng nút \"Đánh dấu đã xử lý\" ở đầu trang."
     },
     "dismissed": {

@@ -1,5 +1,7 @@
 # Guardian system architecture
 
+> Historical snapshot: this document describes repository commit `6f96e51`, inspected 24 November 2026, before Guardian domain APIs and frontend integration were completed. Statements below that domain APIs are not implemented apply only to that snapshot. See the [current delivery pack](README.md), [Backend README](../../Backend/README.md) and [validation record](validation.md).
+
 ## Repository facts and proposed shape
 
 Nemo has `Frontend/` with Next.js 16.4.6, React 19.3.0, TypeScript, Tailwind 4, next-intl, Redux UI state and shared components. At inspected dev commit 6f96e51, transfer/operator screens use local mock data and decisions. The backend implements health/errors/settings, lazy DB sessions, migration scaffolding, Docker and launchers; domain APIs are not implemented. Preserve the installed package/lockfile pairing unless a verified failure justifies a targeted change.

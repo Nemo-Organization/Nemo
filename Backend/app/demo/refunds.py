@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.api.schemas import Refund
-from app.auth.principal import DemoPrincipal
+from app.auth.principal import DemoPrincipal, Principal
 from app.demo.queries import refund_view
 from app.errors import ApplicationError
 from app.operations.audit import append_audit
@@ -48,7 +48,9 @@ def _settleable(session: Session, refund: models.Refund, account: models.Account
     )
 
 
-def settle_refund(session: Session, controller: DemoPrincipal, refund_id: UUID) -> Refund:
+def settle_refund(
+    session: Session, controller: DemoPrincipal | Principal, refund_id: UUID
+) -> Refund:
     """Credit an APPROVED refund to its account exactly once; repeats return it as stored."""
     found = session.scalar(
         select(models.Refund).where(
@@ -87,7 +89,7 @@ def settle_refund(session: Session, controller: DemoPrincipal, refund_id: UUID) 
     append_audit(
         session,
         controller,
-        "REFUND_SETTLED",
+        "JUDGE_REFUND_SETTLED" if isinstance(controller, Principal) else "REFUND_SETTLED",
         "REFUND",
         refund.id,
         {

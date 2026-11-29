@@ -72,6 +72,11 @@
       "ANOMALOUS": "Bất thường",
       "INSUFFICIENT_HISTORY": "Chưa đủ lịch sử"
     },
+    "reason": {
+      "RECIPIENT_HOLD": "Người nhận này cần được xem xét thêm dựa trên các báo cáo đã xác minh.",
+      "RECIPIENT_WARNING": "Các báo cáo đã xem xét cho thấy bạn nên thận trọng khi chuyển tiền đến người nhận này.",
+      "AMOUNT_ABOVE_BASELINE": "Số tiền này ít nhất gấp ba mức chuyển tiền thường lệ của bạn trong 30 ngày qua."
+    },
     "none": "Không có cảnh báo trong nhóm này.",
     "deadline": "Hạn xem xét: {date}. Bạn có thể hủy lệnh bất cứ lúc nào trước thời hạn này.",
     "reviewNote": "Ghi chú vận hành: {reason}",

@@ -1,8 +1,9 @@
-"""SQLAlchemy mappings for the 19 Guardian tables (docs/guardian/schema.sql).
+"""SQLAlchemy mappings for the 21 Guardian tables (docs/guardian/schema.sql).
 
-The migration `0001_guardian` is the schema authority. These mappings mirror its columns, types,
-nullability, defaults, keys and indexes so the ORM and Alembic comparisons agree. CHECK constraints
-live only in the migration; tests prove PostgreSQL enforces them. Never use `create_all`.
+The migrations through `0002_judge_auth` are the schema authority. These mappings mirror their
+columns, types, nullability, defaults, keys and indexes so the ORM and Alembic comparisons agree.
+CHECK constraints live only in the migration; tests prove PostgreSQL enforces them. Never use
+`create_all`.
 """
 
 import uuid
@@ -79,18 +80,62 @@ class Actor(Base):
     display_name: Mapped[str] = _text()
 
 
+class JudgeAccount(Base):
+    __tablename__ = "judge_accounts"
+    __table_args__ = (
+        UniqueConstraint("sandbox_id", "actor_id"),
+        UniqueConstraint("id", "sandbox_id", "actor_id"),
+        UniqueConstraint("batch_name", "workspace_index", "actor_id"),
+        ForeignKeyConstraint(
+            ["sandbox_id", "actor_id"],
+            ["actors.sandbox_id", "actors.id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = _id()
+    username: Mapped[str] = _text(unique=True)
+    password_hash: Mapped[str] = _text()
+    batch_name: Mapped[str] = _text()
+    workspace_index: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    sandbox_id: Mapped[uuid.UUID] = _sandbox_id()
+    actor_id: Mapped[uuid.UUID] = _uuid()
+    created_at: Mapped[datetime] = _time(server_default=NOW)
+
+
 class AuthSession(Base):
     __tablename__ = "auth_sessions"
-    __table_args__ = (_scoped_fk(["actor_id"], "actors"),)
+    __table_args__ = (
+        _scoped_fk(["actor_id"], "actors"),
+        ForeignKeyConstraint(
+            ["judge_account_id", "sandbox_id", "actor_id"],
+            ["judge_accounts.id", "judge_accounts.sandbox_id", "judge_accounts.actor_id"],
+            ondelete="CASCADE",
+            name="auth_sessions_judge_binding_fk",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = _id()
     sandbox_id: Mapped[uuid.UUID] = _sandbox_id()
     actor_id: Mapped[uuid.UUID | None] = _uuid(nullable=True)
+    judge_account_id: Mapped[uuid.UUID | None] = _uuid(nullable=True)
     kind: Mapped[str] = _text()
     token_hash: Mapped[str] = _text(unique=True)
     csrf_hash: Mapped[str] = _text()
     expires_at: Mapped[datetime] = _time()
     revoked_at: Mapped[datetime | None] = _time(nullable=True)
+
+
+class LoginRateLimit(Base):
+    __tablename__ = "login_rate_limits"
+    __table_args__ = (UniqueConstraint("judge_account_id"),)
+
+    bucket_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    judge_account_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("judge_accounts.id", ondelete="CASCADE"), nullable=True
+    )
+    window_started_at: Mapped[datetime] = _time()
+    attempt_count: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
 class Account(Base):

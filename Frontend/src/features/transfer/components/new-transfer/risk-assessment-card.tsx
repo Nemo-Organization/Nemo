@@ -95,10 +95,10 @@ function AssessedTransferCard({
 
   const recipientReasons = assessment.reasons
     .filter((r) => r.code === "RECIPIENT_WARNING" || r.code === "RECIPIENT_HOLD")
-    .map((r) => r.message);
+    .map((r) => t(`reason.${r.code}`));
   const behavioralReasons = assessment.reasons
     .filter((r) => r.code === "AMOUNT_ABOVE_BASELINE")
-    .map((r) => r.message);
+    .map((r) => t(`reason.${r.code}`));
 
   const recipientTone: SemanticTone =
     assessment.recipient_signal === "HOLD"

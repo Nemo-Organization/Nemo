@@ -64,7 +64,12 @@ Origin = Annotated[None, Depends(require_origin)]
 
 def current_actor(request: Request, session: DbSession, token: ActorToken) -> Principal:
     """Actor identity for reads (no Origin/CSRF requirement)."""
-    return service.resolve_actor(session, token, request_id=request.state.request_id)
+    return service.resolve_actor(
+        session,
+        token,
+        request_id=request.state.request_id,
+        auth_mode=settings_of(request).auth_mode,
+    )
 
 
 def actor_mutation(
@@ -76,6 +81,7 @@ def actor_mutation(
         token,
         request.headers.get(service.CSRF_HEADER),
         request_id=request.state.request_id,
+        auth_mode=settings_of(request).auth_mode,
     )
 
 
@@ -106,12 +112,18 @@ def controller_mutation(
     _origin: Origin, request: Request, session: DbSession, token: ControllerToken
 ) -> DemoPrincipal:
     """Demo-controller identity: Origin and controller CSRF required."""
+    require_demo_mode(request)
     return service.authorize_controller_mutation(
         session,
         token,
         request.headers.get(service.CSRF_HEADER),
         request_id=request.state.request_id,
     )
+
+
+def require_demo_mode(request: Request) -> None:
+    if settings_of(request).auth_mode != "demo":
+        raise ApplicationError(403, "AUTH_MODE_DENIED", "Demo controls are disabled.")
 
 
 def set_session_cookie(
@@ -121,6 +133,18 @@ def set_session_cookie(
         name,
         issued.token,
         max_age=issued.max_age,
+        path="/",
+        secure=settings.cookie_secure,
+        httponly=True,
+        samesite="lax",
+    )
+
+
+def clear_session_cookie(response: Response, name: str, settings: Settings) -> None:
+    response.set_cookie(
+        name,
+        "",
+        max_age=0,
         path="/",
         secure=settings.cookie_secure,
         httponly=True,

@@ -41,7 +41,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Guardian API",
-        version="1.4.0",
+        version="1.5.0",
         lifespan=lifespan,
         responses={
             code: {"model": ErrorEnvelope} for code in (400, 401, 403, 404, 409, 422, 429, 500, 503)

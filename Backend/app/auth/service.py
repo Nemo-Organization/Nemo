@@ -28,6 +28,7 @@ from app.errors import ApplicationError
 from app.transfers.expiry import reconcile_actor_accounts
 
 SessionKind = Literal["ACTOR", "DEMO_CONTROL"]
+AuthMode = Literal["demo", "judge"]
 
 ACTOR_COOKIE = "guardian_session"
 CONTROLLER_COOKIE = "guardian_demo"
@@ -64,7 +65,7 @@ def database_now(session: Session) -> datetime:
 
 def session_expired() -> ApplicationError:
     return ApplicationError(
-        401, "SESSION_EXPIRED", "Session is missing or expired. Start a new demo session."
+        401, "SESSION_EXPIRED", "Session is missing, expired or revoked. Sign in again."
     )
 
 
@@ -86,6 +87,7 @@ def issue_session(
     actor_id: UUID | None,
     expires_at: datetime,
     now: datetime,
+    judge_account_id: UUID | None = None,
 ) -> IssuedSession:
     token = secrets.token_urlsafe(_TOKEN_BYTES)
     csrf_token = derive_csrf(token, kind)
@@ -93,6 +95,7 @@ def issue_session(
         models.AuthSession(
             sandbox_id=sandbox_id,
             actor_id=actor_id,
+            judge_account_id=judge_account_id,
             kind=kind,
             token_hash=hash_secret(token),
             csrf_hash=hash_secret(csrf_token),
@@ -120,8 +123,26 @@ def revoke_actor_session(session: Session, *, sandbox_id: UUID, token: str | Non
     )
 
 
+def revoke_presented_actor_session(session: Session, token: str | None) -> None:
+    """Revoke one presented actor session without trusting a client-supplied sandbox ID."""
+    if not token or len(token) > MAX_CREDENTIAL_LENGTH:
+        return
+    session.execute(
+        update(models.AuthSession)
+        .where(
+            models.AuthSession.token_hash == hash_secret(token),
+            models.AuthSession.kind == "ACTOR",
+            models.AuthSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=func.now())
+    )
+
+
 def _authenticate(
-    session: Session, cookie: str | None, kind: SessionKind
+    session: Session,
+    cookie: str | None,
+    kind: SessionKind,
+    auth_mode: AuthMode = "demo",
 ) -> tuple[models.AuthSession, models.Actor | None]:
     if not cookie or len(cookie) > MAX_CREDENTIAL_LENGTH:
         raise session_expired()
@@ -150,6 +171,21 @@ def _authenticate(
     credential, actor = row
     if (kind == "ACTOR") != (actor is not None):
         raise session_expired()
+    account = (
+        session.get(models.JudgeAccount, credential.judge_account_id)
+        if credential.judge_account_id is not None
+        else None
+    )
+    if kind == "ACTOR":
+        if auth_mode == "judge":
+            if (
+                account is None
+                or account.sandbox_id != credential.sandbox_id
+                or account.actor_id != credential.actor_id
+            ):
+                raise session_expired()
+        elif account is not None:
+            raise session_expired()
     return credential, actor
 
 
@@ -171,9 +207,11 @@ def _principal(actor: models.Actor | None, request_id: str) -> Principal:
     )
 
 
-def resolve_actor(session: Session, cookie: str | None, *, request_id: str) -> Principal:
+def resolve_actor(
+    session: Session, cookie: str | None, *, request_id: str, auth_mode: AuthMode = "demo"
+) -> Principal:
     """Authenticate an actor cookie for a read. Raises 401 SESSION_EXPIRED."""
-    _, actor = _authenticate(session, cookie, "ACTOR")
+    _, actor = _authenticate(session, cookie, "ACTOR", auth_mode)
     return _principal(actor, request_id)
 
 
@@ -184,10 +222,15 @@ def resolve_controller(session: Session, cookie: str | None, *, request_id: str)
 
 
 def authorize_actor_mutation(
-    session: Session, cookie: str | None, csrf_token: str | None, *, request_id: str
+    session: Session,
+    cookie: str | None,
+    csrf_token: str | None,
+    *,
+    request_id: str,
+    auth_mode: AuthMode = "demo",
 ) -> Principal:
     """Actor cookie plus that session's actor CSRF token (403 CSRF_FAILED otherwise)."""
-    credential, actor = _authenticate(session, cookie, "ACTOR")
+    credential, actor = _authenticate(session, cookie, "ACTOR", auth_mode)
     _verify_csrf(credential, csrf_token)
     return _principal(actor, request_id)
 

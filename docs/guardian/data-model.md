@@ -1,6 +1,6 @@
 # Guardian data model and transaction rules
 
-The [field-level database specification](database-specification.md) describes every column of all 19 tables, including type, nullability, default, keys and purpose. This document defines the ERD and behavior spanning those records.
+The [field-level database specification](database-specification.md) describes every column of all 21 tables, including type, nullability, default, keys and purpose. This document defines the ERD and behavior spanning those records.
 
 `schema.sql` is the baseline DDL for PostgreSQL 16+. Convert it into an initial Alembic migration. The SQL file is independently executable in an empty database. All UUIDs are server-generated except client request keys. All timestamps are UTC timestamptz, displayed in the user's locale. VND uses integer minor units; JSON values are limited to VND 1,000,000,000 per transfer to stay within the frontend's exact-number range.
 
@@ -32,7 +32,7 @@ erDiagram
     sandboxes ||--o{ audit_events : retains
 ```
 
-There are 19 tables. This count follows independent lifecycles and traceable relationships. Use JSON for variable model output and assessment details. Monetary state, restrictions, ownership and evidence relationships stay relational.
+The initial financial/evidence model had 19 tables. Migration 0002 adds `judge_accounts` and `login_rate_limits`, resulting in 21 tables / 174 columns. This count follows independent lifecycles and traceable relationships. Use JSON for variable model output and assessment details. Monetary state, restrictions, ownership and evidence relationships stay relational.
 
 ## Ownership and validation
 
@@ -101,6 +101,6 @@ The application role permits appends to ledger/audit, with no routine UPDATE/DEL
 
 ## Bounded investigation storage amendment — 25 November
 
-The baseline remains 19 tables and 161 columns, with no DDL changes for tools/dossiers. IMAGE_ANALYSIS/TEXT_ANALYSIS identify customer runs. The historical REPORT_GROUPING enum now also covers the bounded Ops investigation that produces related reports and a dossier. Store its root report and permitted source snapshot in canonical input_text, compare input_digest on retries, and never re-query changing sources for a replay.
+The original AI-investigation baseline remains 19 tables and 161 columns, with no DDL changes for tools/dossiers. Migration `0002_judge_auth` later adds two auth tables and one `auth_sessions` column, bringing the current schema to 21 tables and 174 columns. IMAGE_ANALYSIS/TEXT_ANALYSIS identify customer runs. The historical REPORT_GROUPING enum now also covers the bounded Ops investigation that produces related reports and a dossier. Store its root report and permitted source snapshot in canonical input_text, compare input_digest on retries, and never re-query changing sources for a replay.
 
 Tool activity is durable bounded JSON inside ai_runs.output, not a new conversation table. Record actual provider request reservations as sanitized append-only audit_events of type AI_MODEL_REQUEST_RESERVED under the quota lock before dispatch; a logical run can use several requests. Avoid storing credentials or private reasoning. Historical runs with no dossier project as null/omitted. Source/quote validation and payload limits are application constraints, not SQL check constraints.

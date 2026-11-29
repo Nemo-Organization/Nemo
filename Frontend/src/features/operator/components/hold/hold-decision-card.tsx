@@ -34,6 +34,7 @@ export function HoldDecisionCard({
   onDecide: (decision: "APPROVE" | "REJECT", reason: string) => Promise<boolean>;
 }) {
   const t = useTranslations("operator.holds.decision");
+  const tStatus = useTranslations("operator.holds.status");
   const locale = useLocale();
   const formatDateTime = useDateTimeFormatter();
   const [reason, setReason] = useState("");
@@ -54,7 +55,9 @@ export function HoldDecisionCard({
   };
 
   const isHeld = transfer.status === "RISK_HELD";
-  const isApproved = transfer.status === "READY" || transfer.status === "SUCCEEDED";
+  const awaitsConfirmation = transfer.status === "READY";
+  const isCompleted = transfer.status === "SUCCEEDED";
+  const isApproved = awaitsConfirmation || isCompleted;
   const isRejected = transfer.status === "REJECTED";
   const reviewer = transfer.reviewed_by_name ?? "OPS";
 
@@ -98,9 +101,9 @@ export function HoldDecisionCard({
                 </p>
               </div>
 
-              <div className="flex flex-wrap gap-2">
+              <div className="grid grid-cols-1 gap-2 min-[375px]:grid-cols-2 sm:flex">
                 <Button disabled={isPending} onClick={() => void decide("APPROVE")}>
-                  {isPending ? t("submitting") : t("approve")}
+                  {t("approve")}
                 </Button>
                 <Button
                   variant="outline"
@@ -111,6 +114,11 @@ export function HoldDecisionCard({
                   {t("reject")}
                 </Button>
               </div>
+              {isPending && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {t("submitting")}
+                </p>
+              )}
             </m.div>
           ) : (
             <m.div
@@ -146,9 +154,9 @@ export function HoldDecisionCard({
                   ? t("approvedTitle", { by: reviewer })
                   : isRejected
                     ? t("rejectedTitle", { by: reviewer })
-                    : t("closedTitle", { status: transfer.status })}
+                    : t("closedTitle", { status: tStatus(transfer.status) })}
               </p>
-              {isApproved && (
+              {awaitsConfirmation && (
                 <p>
                   {t("approvedBody", {
                     customer: customerName,
@@ -156,6 +164,7 @@ export function HoldDecisionCard({
                   })}
                 </p>
               )}
+              {isCompleted && <p>{t("completedBody", { customer: customerName })}</p>}
               {isRejected && (
                 <p>
                   {t("rejectedBody", {

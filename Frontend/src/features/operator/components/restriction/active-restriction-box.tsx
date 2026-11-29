@@ -51,7 +51,7 @@ export function ActiveRestrictionBox({
       <div className="flex items-center justify-between gap-2">
         <p className="font-medium">{t("active")}</p>
         <span className={cn("font-mono text-xs font-semibold", TONE_TEXT[tone])}>
-          {restriction.action} ({restriction.status})
+          {t(`actionLabel.${restriction.action}`)} ({t(`historyStatus.${restriction.status}`)})
         </span>
       </div>
       <p className="text-xs text-muted-foreground">

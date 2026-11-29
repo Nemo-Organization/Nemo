@@ -25,6 +25,15 @@ function writeParam(param: string, value: string) {
 
 export type TabDirection = -1 | 0 | 1;
 
+export function usePageParam(param: string, serverValue?: string) {
+  const value = useSyncExternalStore(
+    subscribe,
+    () => readParam(param),
+    () => serverValue ?? null,
+  );
+  return [value, (next: string) => writeParam(param, next)] as const;
+}
+
 // Syncs active tab with ?tab= via window.location (keeps static pages prerenderable).
 export function useTabParam<T extends string>(
   tabs: readonly T[],
@@ -34,11 +43,7 @@ export function useTabParam<T extends string>(
     param = "tab",
   }: { fallback: T; serverValue?: string; param?: string },
 ) {
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => readParam(param),
-    () => serverValue ?? null,
-  );
+  const [raw] = usePageParam(param, serverValue);
   const active = tabs.find((tab) => tab === raw) ?? fallback;
   const [direction, setDirection] = useState<TabDirection>(0);
 

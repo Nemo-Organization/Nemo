@@ -72,6 +72,11 @@
       "ANOMALOUS": "Anomalous",
       "INSUFFICIENT_HISTORY": "Limited history"
     },
+    "reason": {
+      "RECIPIENT_HOLD": "This recipient requires additional review based on verified reports.",
+      "RECIPIENT_WARNING": "Reviewed reports about this recipient call for extra care before you send money.",
+      "AMOUNT_ABOVE_BASELINE": "This amount is at least three times your usual transfer amount over the last 30 days."
+    },
     "none": "No warnings in this group.",
     "deadline": "Review deadline: {date}. You can cancel the hold at any time before then.",
     "reviewNote": "Operator note: {reason}",

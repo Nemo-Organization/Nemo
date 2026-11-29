@@ -1,8 +1,21 @@
 # Guardian specification changes
 
+## 30 November 2026 — API contract 1.5, judge authentication
+
+Scope: additive judge-mode access on top of the existing demo flow. No deployment, private credential delivery or live provider changes are included.
+
+- Added `GET /auth/mode`, `POST /auth/login` and `POST /auth/logout`. Login uses pre-issued, salted scrypt credentials, an HttpOnly actor cookie, database-backed attempt limits and generic invalid-credential errors. Logout revokes the presented server session.
+- Added `POST /ops/refunds/{id}/settle`, restricted to the same-sandbox OPERATOR in judge mode and guarded by the existing account/refund locks, ledger constraints and audit trail.
+- Demo creation, actor switching and controller-based refund settlement are disabled by the server in judge mode, including requests carrying valid legacy demo-controller cookies. Demo mode remains the default and retains all three scenario options.
+- Added judge-account/sandbox bindings and bounded login-rate state in additive migration `0002_judge_auth`. Existing sessions migrate with no judge binding and remain demo-only. The schema now has 21 tables and 174 columns.
+- Added `app.provision_judges` to generate private credential manifests and atomically seed isolated workspaces using `seed_sandbox`. A repeated manifest verifies credentials and leaves issued fixture data unchanged.
+- Updated the sign-in card with localized username/password form in judge mode, preserving the demo scenario picker, current components and page layout. `/me` remains the source of truth on reload/focus, and judge logout performs server revocation.
+- The UI UX Pro Max skill was requested but unavailable in the loaded skill catalog and workspace. The current sign-in screen and shared components remain the visual reference.
+- Archived the previous OpenAPI v1.4.0 contract byte-for-byte in [archive/openapi-1.4.0.yaml](archive/openapi-1.4.0.yaml); [openapi.yaml](openapi.yaml) is now the current v1.5.0 contract.
+
 ## 28 November 2026 — API contract 1.4, Frontend integration alignment
 
-Scope: additive API contract update aligned with `docs/guardian/frontend-api-gaps.md`, without modifying the 19-table / 161-column PostgreSQL schema or relaxing any authorization, money, or AI safety invariant.
+Scope: additive API contract update aligned with `docs/guardian/frontend-api-gaps.md`, without modifying the original 19-table / 161-column PostgreSQL schema or relaxing any authorization, money, or AI safety invariant. This historical contract is preserved as [OpenAPI v1.4.0](archive/openapi-1.4.0.yaml).
 
 - Added three additive operations (35 operations across 30 paths):
   - `GET /api/v1/ops/holds/{id}` (`getOpsHold`, returns `OpsHoldDetail`) so operators can load hold detail, sender identity, linked analysis and recipient restriction history directly.
@@ -20,7 +33,7 @@ Scope: additive API contract update aligned with `docs/guardian/frontend-api-gap
   - `ReportDetail`: `reporter`, `recipient`, `linked_transfer`, `linked_order_reference`, `active_restriction`, `restriction_history`, `latest_investigation`.
   - `Restriction`: `created_by_name`, `revoked_at`, `revoked_by`, `revoked_by_name`.
   - `NoticePreview`: `batch_label`, `suggested_title`, `suggested_body`, `already_published`, `recipient_orders` (`NoticeRecipientOrder`).
-- Archived OpenAPI 1.3.0 byte-for-byte in [archive/openapi-1.3.0.yaml](archive/openapi-1.3.0.yaml).
+- Archived OpenAPI 1.3.0 byte-for-byte in [archive/openapi-1.3.0.yaml](archive/openapi-1.3.0.yaml); it was superseded by v1.4.0.
 
 ## 26 November 2026 — API contract 1.3, claimed transfer direction
 

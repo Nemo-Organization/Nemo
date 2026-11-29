@@ -19,6 +19,7 @@ from app.auth.dependencies import (
     CustomerReader,
     DbSession,
     controller_mutation,
+    require_demo_mode,
     require_origin,
     set_session_cookie,
     settings_of,
@@ -40,7 +41,7 @@ RefundId = Annotated[UUID, Path(alias="id")]
     operation_id="createDemo",
     status_code=201,
     response_model=Bootstrap,
-    dependencies=[Depends(require_origin)],
+    dependencies=[Depends(require_origin), Depends(require_demo_mode)],
     description="Creates fresh fixtures and sets guardian_demo and guardian_session cookies. "
     f"No CSRF token exists yet. {ORIGIN_NOTE} Fresh create is not a replay.",
 )

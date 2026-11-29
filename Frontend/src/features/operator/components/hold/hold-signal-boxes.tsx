@@ -25,14 +25,14 @@ const BEHAVIOR_TONE: Record<OpsRiskAssessmentDto["behavior_signal"], SemanticTon
 
 function SignalBox({
   title,
-  code,
+  label,
   tone,
   messages,
   emptyText,
   note,
 }: {
   title: string;
-  code: string;
+  label: string;
   tone: SemanticTone;
   messages: string[];
   emptyText: string;
@@ -40,10 +40,10 @@ function SignalBox({
 }) {
   return (
     <div className={cn("space-y-1.5 border p-4 text-sm", TONE_BOX[tone])}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
         <p className="font-medium">{title}</p>
-        <span className={cn("font-mono text-xs font-semibold", TONE_TEXT[tone])}>
-          {code}
+        <span className={cn("text-xs font-semibold", TONE_TEXT[tone])}>
+          {label}
         </span>
       </div>
       {messages.length > 0 ? (
@@ -69,16 +69,17 @@ export function HoldSignalBoxes({
   activeRestriction: RestrictionDto | null;
 }) {
   const t = useTranslations("operator.holds.signals");
+  const tRisk = useTranslations("transfer.risk");
   const formatDateTime = useDateTimeFormatter();
 
   if (!assessment) return null;
 
   const recipientMessages = assessment.reasons
     .filter((r) => r.code === "RECIPIENT_WARNING" || r.code === "RECIPIENT_HOLD")
-    .map((r) => r.message);
+    .map((r) => tRisk(`reason.${r.code}`));
   const behaviorMessages = assessment.reasons
     .filter((r) => r.code === "AMOUNT_ABOVE_BASELINE")
-    .map((r) => r.message);
+    .map((r) => tRisk(`reason.${r.code}`));
 
   const restrictionNote =
     activeRestriction && activeRestriction.evidence_report_ids.length > 0
@@ -92,7 +93,7 @@ export function HoldSignalBoxes({
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <SignalBox
         title={t("recipient")}
-        code={assessment.recipient_signal}
+        label={tRisk(`recipientSignal.${assessment.recipient_signal}`)}
         tone={RECIPIENT_TONE[assessment.recipient_signal]}
         messages={recipientMessages}
         emptyText={t("noReasons")}
@@ -100,7 +101,7 @@ export function HoldSignalBoxes({
       />
       <SignalBox
         title={t("behavior")}
-        code={assessment.behavior_signal}
+        label={tRisk(`behaviorSignal.${assessment.behavior_signal}`)}
         tone={BEHAVIOR_TONE[assessment.behavior_signal]}
         messages={behaviorMessages}
         emptyText={t("noReasons")}

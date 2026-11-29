@@ -27,12 +27,13 @@ export function QueueToolbar<TData extends RowData>({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-1 flex-wrap items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-sm:[&_button]:min-h-11">
         <Input
+          aria-label={filterPlaceholder}
           placeholder={filterPlaceholder}
           value={(idColumn?.getFilterValue() as string) ?? ""}
           onChange={(event) => idColumn?.setFilterValue(event.target.value)}
-          className="h-8 max-w-xs"
+          className="h-11 sm:h-8 sm:max-w-xs"
         />
         <DataTableFacetedFilter
           column={table.getColumn("status")}

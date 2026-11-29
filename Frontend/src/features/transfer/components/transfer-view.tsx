@@ -90,7 +90,12 @@ function TransferContent() {
 
       <Tabs
         value={activeTab}
-        onValueChange={(value) => changeTab(value as TransferTabKey)}
+        onValueChange={(value) => {
+          if (value !== activeTab) {
+            changeTab(value as TransferTabKey);
+            void meQuery.refetch();
+          }
+        }}
         className="space-y-5"
       >
         <PageTabsList

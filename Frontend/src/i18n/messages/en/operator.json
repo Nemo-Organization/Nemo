@@ -49,7 +49,7 @@
       "reason": "Reason",
       "reasonPlaceholder": "E.g. The recipient already has a HOLD from 2 independent reports; the leak source is unknown...",
       "reasonRequired": "Please enter a reason.",
-      "flow": "RECEIVED → IN_REVIEW → RESOLVED / DISMISSED. Final states cannot change.",
+      "flow": "Resolving or dismissing a report closes it permanently.",
       "cancel": "Cancel",
       "submitting": "Saving..."
     },
@@ -114,13 +114,14 @@
       "reasonPlaceholder": "E.g. The customer confirmed through an official channel that this is a valid payment...",
       "reasonRequired": "Please enter a reason.",
       "infoTitle": "Approval does not send money",
-      "infoBody": "Approve → READY: keeps the reservation and the {deadline} deadline; the customer must confirm again. Reject → REJECTED: releases the reserved funds exactly once.",
-      "approve": "Approve → READY",
-      "reject": "Reject → REJECTED",
+      "infoBody": "Approval keeps the funds on hold until the customer confirms again by {deadline}. Rejection returns the funds to the customer's available balance.",
+      "approve": "Approve transfer",
+      "reject": "Reject transfer",
       "submitting": "Submitting...",
-      "approvedTitle": "Approved by {by} (READY)",
-      "approvedBody": "No money has been sent. {customer} must confirm again before {deadline} (original deadline). If the recipient gets a new restriction, the transfer returns to RISK_HELD.",
-      "rejectedTitle": "Rejected by {by} (REJECTED)",
+      "approvedTitle": "Approved by {by}",
+      "approvedBody": "{customer} must confirm again by {deadline} to send the money. A new hold on the recipient can pause the transfer again.",
+      "completedBody": "{customer} confirmed again and the transfer is complete.",
+      "rejectedTitle": "Rejected by {by}",
       "rejectedBody": "Released {amount} back to {customer}'s available balance.",
       "closedTitle": "Transfer is already in {status} status",
       "reasonLine": "Reason: {reason}",
@@ -151,6 +152,35 @@
     "customerAnalysis": "Customer analysis"
   },
   "investigation": {
+    "runStatus": {
+      "PENDING": "Pending",
+      "SUCCEEDED": "Completed",
+      "FAILED": "Failed",
+      "TIMED_OUT": "Timed out"
+    },
+    "activityStatus": {
+      "SUCCEEDED": "Completed",
+      "NOT_FOUND": "No records",
+      "DENIED": "Denied",
+      "UNAVAILABLE": "Unavailable"
+    },
+    "sourceKind": {
+      "CUSTOMER_TEXT": "Customer text",
+      "IMAGE_TRANSCRIPTION": "Screenshot transcription",
+      "TRANSFER": "Transfer",
+      "ORDER": "Order",
+      "REFUND": "Refund",
+      "REPORT": "Report",
+      "TRACE_REFERENCE": "Trace reference",
+      "ACCESS_EVENT": "Access event"
+    },
+    "tool": {
+      "get_customer_context": "Read customer context",
+      "read_case": "Read case",
+      "search_related_reports": "Search related reports",
+      "lookup_reference": "Look up reference",
+      "get_batch_access_events": "Read batch access events"
+    },
     "title": "Investigate with AI",
     "description": "One bounded, read-only run over sandbox data. The result is a suggestion to review, not a decision.",
     "allowedTools": "Allowed tools:",
@@ -186,6 +216,15 @@
       "note": "Similarity is a hypothesis, not proof of the same fraudster."
     },
     "trace": {
+      "badge": {
+        "MATCHED_SCOPE": "Scope matched",
+        "NO_MATCH": "No match",
+        "NO_REFERENCE": "No reference"
+      },
+      "accessAction": {
+        "READ": "Read",
+        "EXPORT": "Exported"
+      },
       "title": "Reference trace",
       "status": {
         "MATCHED_SCOPE": "{count, plural, one {# code matched} other {# codes matched}} - narrows the investigation scope",
@@ -208,6 +247,10 @@
     "citationWarnings": "{count, plural, one {# citation without a valid source was} other {# citations without a valid source were}} removed from the result."
   },
   "decision": {
+    "actionLabel": {
+      "WARN": "Warning",
+      "HOLD": "Hold"
+    },
     "title": "Recipient decision",
     "description": "Create or revoke a restriction. Decisions are separate from AI suggestions.",
     "recipient": "Recipient",
@@ -233,7 +276,7 @@
     "revoking": "Revoking...",
     "created": "Recipient restriction created.",
     "revoked": "Recipient restriction revoked.",
-    "lockedNeedResolved": "Mark this report RESOLVED before creating a new recipient restriction.",
+    "lockedNeedResolved": "Resolve this report before adding a restriction on the recipient.",
     "lockedFromHold": "To create a new restriction for this recipient, resolve a related report from the Report queue first.",
     "history": "View history ({count})",
     "hideHistory": "Hide history",
@@ -246,6 +289,8 @@
     "footnote": "A recipient has at most one active restriction. Revoking or creating records a new audited decision; nothing is overwritten."
   },
   "notice": {
+    "defaultTitle": "Safety precaution",
+    "defaultBody": "Verify refund requests through official support. Never share passwords or verification codes. This precaution does not establish who sent or disclosed the message.",
     "title": "Notice preview",
     "description": "Check who will receive the notice before publishing.",
     "notInvestigated": {
@@ -263,7 +308,7 @@
     "audience": "{count, plural, one {# customer} other {# customers}} with orders in {batch} will be notified",
     "derivedFrom": "The server derives recipients from the traced batch ({batch}).",
     "locked": {
-      "title": "Mark the report RESOLVED before publishing",
+      "title": "Resolve the report before publishing",
       "hint": "Use the \"Resolve\" button at the top of the page."
     },
     "dismissed": {

@@ -112,7 +112,7 @@ function ReportDetailContent({
         {t("back")}
       </BackLink>
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <PageHeader
           title={t("reports.detailTitle", { id: shortId(report.id) })}
           description={report.narrative}

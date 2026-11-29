@@ -38,6 +38,7 @@ export function useMeQuery(enabled = true) {
   return useQuery({
     queryKey: transferQueryKeys.me(),
     queryFn: getMe,
+    refetchOnWindowFocus: "always",
     enabled,
   });
 }
@@ -62,6 +63,8 @@ export function useTransfersQuery(params?: PaginationParams, enabled = true) {
   return useQuery({
     queryKey: transferQueryKeys.transfers(params),
     queryFn: () => listTransfers(params),
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
     enabled,
   });
 }

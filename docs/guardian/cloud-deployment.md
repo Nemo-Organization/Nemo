@@ -1,6 +1,6 @@
 # Guardian cloud deployment and operations plan
 
-This is the executable deployment plan for the application described in this pack. Container images, application commands and cloud access must be verified during implementation. The commands below have not provisioned resources. Run shell examples in Google Cloud Shell using Bash after the referenced application files exist.
+This is a deployment planning reference, not a verified or executable release procedure. The commands below have not provisioned resources. Some configuration names in this historical plan predate the implemented adapter; use `Backend/README.md` for current backend setting names and reconcile the proxy/service configuration before any deployment. Do not infer that a deployment, cloud resource or HTTPS acceptance has occurred from this document.
 
 ## 1. Target topology and owners
 
@@ -50,11 +50,12 @@ Cloud Run supplies PORT and expects the ingress container to listen on the appro
 
 ## 3. Runtime configuration
 
-The S3 adapter and bounded-runner settings below are planned; they are not implemented by this documentation revision. Use these commands only after the corresponding application tasks and local checks pass.
+The application now has an S3-compatible evidence adapter and bounded AI runner. The configuration names below are historical proposals and may not match the implementation. Verify each against `Backend/README.md` and the selected provider before use; no cloud configuration is changed or verified by this document.
 
 | Variable / secret | Consumer | Proposed value or source | Meaning |
 | --- | --- | --- | --- |
 | `APP_ENV` | API, jobs | `production` | Secure cookies and production error handling |
+| `GUARDIAN_AUTH_MODE` | API | `judge` for the judging service; `demo` only for local/demo deployments | Server-owned sign-in mode; judge mode requires pre-provisioned accounts and denies demo-controller operations |
 | `PORT` | Both services | Cloud Run injects `8080` | Container listener |
 | `PUBLIC_APP_ORIGIN` | API | Exact frontend HTTPS origin | Origin and CSRF validation |
 | `API_BASE_URL` | Next server | Exact private API Cloud Run URL | Upstream fixed by configuration |
@@ -157,13 +158,15 @@ gcloud run jobs execute guardian-migrate --region="$REGION" --wait
 
 Stop the release if migration fails. Check the migration execution result and schema version. Never run one migration per web container. Alembic must be able to load the database settings without requiring a model key or frontend origin. Record a pre-migration backup for releases that change an existing schema.
 
+For an authorized judging deployment, provision the three workspaces and one reserve only after the migration succeeds. Follow [Judge provisioning](../../Backend/README.md#judge-provisioning) from a protected provisioning host, using a dedicated credential for the target staging database. Keep the generated manifest outside Git and logs; deliver the individual credentials through the approved private channel. Confirm all five role bindings per sandbox and record only the batch name, workspace count and sandbox IDs. Do not copy passwords into Cloud Run environment variables.
+
 First deploy the private API using a deliberately nonmatching temporary app origin. This denies browser mutations until the final frontend URL is known. The image must already contain its actual provider adapter; replace provider/model variables after the smoke-call choice.
 
 ```bash
 export AI_PROVIDER='replace-with-implemented-provider'
 export AI_MODEL='replace-with-tested-model-id'
 
-gcloud run deploy guardian-api --image="$API_IMAGE" --region="$REGION" --service-account="$API_SA" --no-allow-unauthenticated --set-secrets=DATABASE_URL=guardian-app-database-url:1,AI_API_KEY=guardian-ai-api-key:1,AWS_ACCESS_KEY_ID=guardian-evidence-access-key-id:1,AWS_SECRET_ACCESS_KEY=guardian-evidence-secret-access-key:1 --set-env-vars="APP_ENV=production,PUBLIC_APP_ORIGIN=https://bootstrap.invalid,EVIDENCE_STORE=s3,EVIDENCE_BUCKET=${EVIDENCE_BUCKET},AWS_ENDPOINT_URL_S3=${STORAGE_ENDPOINT},AWS_REGION=${STORAGE_REGION},AI_PROVIDER=${AI_PROVIDER},AI_MODEL=${AI_MODEL},DB_POOL_SIZE=3,DB_MAX_OVERFLOW=2,AI_TIMEOUT_SECONDS=20,AI_MAX_MODEL_REQUESTS=3,AI_MAX_TOOL_CALLS=4,AI_MAX_OUTPUT_TOKENS=1600,HOLD_TTL_SECONDS=900,DRAFT_TTL_SECONDS=1800,ASSESSMENT_TTL_SECONDS=300,AI_SANDBOX_HOURLY_LIMIT=20,GROUP_SANDBOX_HOURLY_LIMIT=5,AI_DAILY_GLOBAL_LIMIT=300" --port=8080 --cpu=1 --memory=512Mi --concurrency=20 --min-instances=0 --max-instances=2 --timeout=60s
+gcloud run deploy guardian-api --image="$API_IMAGE" --region="$REGION" --service-account="$API_SA" --no-allow-unauthenticated --set-secrets=DATABASE_URL=guardian-app-database-url:1,AI_API_KEY=guardian-ai-api-key:1,AWS_ACCESS_KEY_ID=guardian-evidence-access-key-id:1,AWS_SECRET_ACCESS_KEY=guardian-evidence-secret-access-key:1 --set-env-vars="APP_ENV=production,GUARDIAN_AUTH_MODE=judge,PUBLIC_APP_ORIGIN=https://bootstrap.invalid,EVIDENCE_STORE=s3,EVIDENCE_BUCKET=${EVIDENCE_BUCKET},AWS_ENDPOINT_URL_S3=${STORAGE_ENDPOINT},AWS_REGION=${STORAGE_REGION},AI_PROVIDER=${AI_PROVIDER},AI_MODEL=${AI_MODEL},DB_POOL_SIZE=3,DB_MAX_OVERFLOW=2,AI_TIMEOUT_SECONDS=20,AI_MAX_MODEL_REQUESTS=3,AI_MAX_TOOL_CALLS=4,AI_MAX_OUTPUT_TOKENS=1600,HOLD_TTL_SECONDS=900,DRAFT_TTL_SECONDS=1800,ASSESSMENT_TTL_SECONDS=300,AI_SANDBOX_HOURLY_LIMIT=20,GROUP_SANDBOX_HOURLY_LIMIT=5,AI_DAILY_GLOBAL_LIMIT=300" --port=8080 --cpu=1 --memory=512Mi --concurrency=20 --min-instances=0 --max-instances=2 --timeout=60s
 
 export API_URL="$(gcloud run services describe guardian-api --region="$REGION" --format='value(status.url)')"
 

@@ -10,6 +10,7 @@ from app import models
 from app.api.schemas import Investigation, InvestigationDossier, OfficialFacts, RelatedReport
 from app.auth.principal import Principal
 from app.investigation.citations import build_partial_dossier, validate_ops_output
+from app.investigation.language import OutputLanguage
 from app.investigation.ops_tools import report_source
 from app.investigation.prompts import OPS_PROMPT_VERSION
 from app.investigation.quotas import admit_ai_run, lock_ai_idempotency
@@ -220,7 +221,14 @@ def latest_investigation(session, principal, report_id):
 
 
 def investigate_report(
-    session_factory, principal, report_id, client_request_id, *, settings, reasoning_model
+    session_factory,
+    principal,
+    report_id,
+    client_request_id,
+    *,
+    settings,
+    reasoning_model,
+    output_language: OutputLanguage | None = None,
 ) -> Investigation:
     digest = hashlib.sha256(f"REPORT_GROUPING:{report_id}".encode()).hexdigest()
     with session_factory() as db:
@@ -273,6 +281,7 @@ def investigate_report(
         run_id=run_id,
         kind="REPORT_GROUPING",
         linked_transfer_id=None,
+        output_language=output_language,
         linked_order_id=None,
         customer_text=None,
         image_bytes=None,

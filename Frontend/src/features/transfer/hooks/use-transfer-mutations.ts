@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLocale } from "next-intl";
 
 import { SESSION_QUERY_KEY } from "@/lib/api/session";
 import {
@@ -73,9 +74,10 @@ export function useCancelTransferMutation() {
 }
 
 export function useCreateAnalysisMutation() {
+  const locale = useLocale();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (payload: CreateAnalysisRequest) => createAnalysis(payload),
+    mutationFn: (payload: CreateAnalysisRequest) => createAnalysis(payload, locale),
     onSuccess: (analysis) => {
       queryClient.setQueryData(transferQueryKeys.analysis(analysis.id), analysis);
       void queryClient.invalidateQueries({ queryKey: transferQueryKeys.analyses() });

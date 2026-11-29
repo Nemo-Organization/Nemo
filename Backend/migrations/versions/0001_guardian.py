@@ -1,7 +1,8 @@
 """Guardian initial schema.
 
-Frozen copy of docs/guardian/schema.sql (19 tables, 161 columns). Released migrations never read
-mutable docs at runtime; tests compare this revision with schema.sql instead.
+Frozen 19-table, 161-column baseline from the original schema specification. The current
+docs/guardian/schema.sql includes additive later migrations; tests compare the full migration
+chain with that current schema. Released migrations never read mutable docs at runtime.
 
 Revision ID: 0001_guardian
 Revises:

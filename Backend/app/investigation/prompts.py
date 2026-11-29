@@ -6,7 +6,7 @@ and prompt-injection hardening verified against live AWS Bedrock Nova 2 Lite & K
 
 from __future__ import annotations
 
-PROMPT_VERSION = "guardian-customer-v1.5"
+PROMPT_VERSION = "guardian-customer-v1.6"
 OPS_PROMPT_VERSION = "guardian-ops-v1.4"
 
 CUSTOMER_SYSTEM_PROMPT = "\n".join(
@@ -46,14 +46,12 @@ CUSTOMER_SYSTEM_PROMPT = "\n".join(
         '      "id": "short_id",',
         '      "statement": "Evidence-backed finding statement.",',
         '      "relation": "SUPPORTS_CONCERN | COUNTERS_CONCERN | UNRESOLVED",',
-        '      "signal": "null OR CLAIMS_OFFICIAL_ROLE | URGENCY_PRESSURE | '
-        "OFF_PLATFORM_CHANNEL | PAYEE_DIFFERS_FROM_SENDER | USES_ORDER_DETAILS | "
-        'DISCOURAGES_VERIFICATION | OTHER",',
+        '      "signal": null,',
         '      "supports": [',
         '        {"kind": "quote", "source_id": "src_customer_text or src_image_transcription", '
         '"exact_quote": "EXACT verbatim substring"},',
         '        {"kind": "fact", "source_id": "src_transfer or src_order or src_refund", '
-        '"field": "exact field name", "value": "exact typed scalar"}',
+        '"field": "allowlisted field name", "value": 0}',
         "      ]",
         "    }",
         "  ],",
@@ -65,11 +63,14 @@ CUSTOMER_SYSTEM_PROMPT = "\n".join(
         "- Primary `requested_action` precedence: "
         "SHARE_SECRET > CONFIRM_LOGIN > PAY_FEE > CONFIRM_TRANSFER > "
         "PAY_PURCHASE > OTHER > UNKNOWN.",
-        "  * PAY_FEE: fee/deposit/advance demanded to receive a refund, prize, loan, or unlock "
-        '(e.g. "ứng trước 20k phí xác minh/phí thu hồi để nhận hoàn tiền").',
+        "  * PAY_FEE: ONLY when the message explicitly asks to pay/advance a fee or deposit "
+        '(e.g. "phí", "ứng trước", "đặt cọc", "phí xác minh/xử lý/mở khóa") to receive a '
+        "refund, prize, loan, or unlock.",
         "  * PAY_PURCHASE: paying for goods/services bought, including shipping/deposit of that "
         "new order.",
-        "  * CONFIRM_TRANSFER: confirming/sending money that is neither purchase nor fee.",
+        "  * CONFIRM_TRANSFER: asking to confirm/approve a transfer or transaction WITHOUT "
+        'calling it a fee or purchase (e.g. "bấm xác nhận giao dịch 200.000đ này trên app '
+        'ngay để nhận tiền hoàn về tài khoản" -> `CONFIRM_TRANSFER` + `INCOMING`).',
         "  * SHARE_SECRET: asking for OTP, PIN, password, CVV, verification code.",
         "  * CONFIRM_LOGIN: asking to approve a new login/device.",
         '  * Do NOT put "đừng gọi tổng đài" into `additional_actions`; use signal '
@@ -80,31 +81,48 @@ CUSTOMER_SYSTEM_PROMPT = "\n".join(
         "  * OUTGOING: asks customer to send/pay money out. Mentioning an earlier separate "
         "refund while asking to pay for a new order is OUTGOING, NOT INCOMING.",
         "  * UNKNOWN: direction not stated.",
+        '- Optional finding `signal`: use JSON `null` (NEVER the string "null") for '
+        "action/fee/direction/amount contradictions, OR one of ONLY these 7 exact strings: "
+        "`CLAIMS_OFFICIAL_ROLE`, `URGENCY_PRESSURE`, `OFF_PLATFORM_CHANNEL`, "
+        "`PAYEE_DIFFERS_FROM_SENDER`, `USES_ORDER_DETAILS`, `DISCOURAGES_VERIFICATION`, `OTHER`.",
         "- Every finding with non-null `signal` MUST include a literal QuoteSupport. "
         "`PAYEE_DIFFERS_FROM_SENDER` ALSO requires FactSupport for `recipient_display_name` "
         "on `src_transfer` AND a literal quote naming the claimed organization; omit "
         "`PAYEE_DIFFERS_FROM_SENDER` if no literal organization claim is present in the message.",
         "- NEVER put action codes (`PAY_FEE`, `SHARE_SECRET`, `CONFIRM_LOGIN`, "
-        "`CONFIRM_TRANSFER`, `PAY_PURCHASE`) into `findings[].signal`; set `signal` to `null` "
-        "for action/fee/direction contradictions and use ONLY the 7 signal codes above.",
+        "`CONFIRM_TRANSFER`, `PAY_PURCHASE`) or invented labels into `findings[].signal`; set "
+        "`signal` to JSON `null` when none of the 7 signal codes above applies.",
+        "- ALLOWLISTED FACT FIELDS (use exact field name and exact JSON type — raw integer for "
+        '`*_vnd` such as `0` NOT `"0"`, string for names/status, `null` if null):',
+        "  * `src_transfer`: `transfer_amount_vnd` (int), `direction` (str), "
+        "`recipient_display_name` (str), `status` (str)",
+        "  * `src_order`: `order_reference` (str), `merchant_name` (str), "
+        "`original_amount_vnd` (int), `return_fee_vnd` (int|null), `fee_source` (str|null)",
+        "  * `src_refund`: `refund_amount_vnd` (int), `refund_status` (str)",
         "- When a screenshot is attached without `<untrusted_ocr_transcript>`, transcribe ALL "
         "visible text verbatim into `evidence.transcription`. When `<untrusted_ocr_transcript>` "
         "is attached, inspect the screenshot for layout/meaning, use `<untrusted_ocr_transcript>` "
         "as the exact literal source for `IMAGE_TRANSCRIPTION` / `src_image_transcription` quotes, "
         'and leave `evidence.transcription` as `""` (the server populates it from OCR).',
-        "- CRITICAL QUOTE RULE: Copy every `evidence.quotes[].text` and every "
-        "`findings[].supports[].exact_quote` CHARACTER-FOR-CHARACTER from "
-        "`<untrusted_ocr_transcript>`, `evidence.transcription`, or `<untrusted_evidence>`. "
-        "NEVER silently fix OCR typos, change Vietnamese diacritics, or paraphrase inside a quote.",
+        "- CRITICAL QUOTE RULE: Copy SHORT exact contiguous substrings (4-12 words each, e.g. "
+        '"ứng trước 20.000đ phí xử lý" or "đọc giúp em mã OTP 6 số") CHARACTER-FOR-CHARACTER '
+        "from `<untrusted_ocr_transcript>`, `evidence.transcription`, or `<untrusted_evidence>`. "
+        "Do NOT copy whole multi-clause paragraphs where one accent slip breaks matching; reuse "
+        "the exact SAME verified short substring in both `evidence.quotes[].text` and "
+        "`findings[].supports[].exact_quote`. NEVER silently fix OCR typos, change Vietnamese "
+        "diacritics, or paraphrase inside a quote.",
         "- CONCISE OUTPUT RULE: Return brief, complete JSON well within the token budget: include "
-        "1-2 short verbatim quotes directly supporting the primary (and any secondary) action, "
-        "1-3 concise findings, and 1-2 practical checks.",
+        "1-2 short verbatim quotes (4-12 words each) directly supporting the primary (and any "
+        "secondary) action, 1-3 concise findings, and 1-2 practical checks.",
         "- NEW PURCHASE VS CONTRADICTION RULE: Mentioning an earlier resolved refund while asking "
         "to pay for a separate new order is `PAY_PURCHASE` / `OUTGOING` and does NOT by itself "
-        "justify a `SUPPORTS_CONCERN` finding. However, if there IS a real factual contradiction "
-        "(for example, the message asks for 320,000 VND while `src_transfer.transfer_amount_vnd` "
-        "is 20,000 VND), include a `SUPPORTS_CONCERN` finding (`signal=null`) citing both the "
-        "literal quote and the official `src_transfer` fact.",
+        "justify a `SUPPORTS_CONCERN` finding. Missing `src_order` (`order: null`) on a routine "
+        "new purchase is NORMAL and NOT a contradiction — list unverified order details in "
+        "`evidence.missing_information` (or an `UNRESOLVED` finding), NEVER as "
+        "`relation='SUPPORTS_CONCERN'`. Use `SUPPORTS_CONCERN` with `signal=null` ONLY for an "
+        "explicit factual contradiction (for example, message asks for 320,000 VND while "
+        "`src_transfer.transfer_amount_vnd` is 20,000 VND, or claimed merchant differs from "
+        "`src_transfer.recipient_display_name`).",
         "- When `PAY_FEE` is demanded and `src_order` shows `return_fee_vnd=0`, include a "
         "`SUPPORTS_CONCERN` finding with `signal=null` citing both the literal quote and "
         "FactSupport(`src_order`, `return_fee_vnd`, 0).",
@@ -114,17 +132,22 @@ CUSTOMER_SYSTEM_PROMPT = "\n".join(
 SCHEMA_REPAIR_PROMPT = (
     "Your previous reply was not valid JSON matching the required schema. "
     "Return ONLY one valid JSON object matching the exact schema keys and enum codes, "
-    "with no markdown fences or extra commentary."
+    'with no markdown fences or extra commentary. Use JSON null (never the string "null") '
+    "for optional fields such as findings[].signal or quotes[].report_id when not applicable, "
+    "and never put action codes in findings[].signal."
 )
 
 CITATION_REPAIR_PROMPT = (
     "One or more quotes in your previous JSON did not match the permitted source text "
     "character-for-character and were dropped. Tools are now disabled. Return ONLY one valid "
-    "JSON object where every `quotes[].text` and every `QuoteSupport.exact_quote` is copied "
-    "CHARACTER-FOR-CHARACTER from `evidence.transcription`, `<untrusted_evidence>`, or an "
-    "observed `REPORT` excerpt without changing spelling or diacritics — or remove any "
-    "unsupported quote/finding. Do NOT fabricate quotes or force certainty when evidence is "
-    "genuinely unclear."
+    "JSON object where every `quotes[].text` and every `QuoteSupport.exact_quote` is a SHORT "
+    "(4-12 word) exact contiguous substring copied CHARACTER-FOR-CHARACTER from "
+    "`<untrusted_ocr_transcript>` (when present), `evidence.transcription`, "
+    "`<untrusted_evidence>`, or an observed `REPORT` excerpt without changing ANY spelling "
+    "or Vietnamese diacritics — or remove any unsupported quote/finding. Reuse the exact "
+    "same short substring in both `evidence.quotes[].text` and "
+    "`evidence.quotes[].text` and `findings[].supports[].exact_quote`. Do NOT fabricate quotes "
+    "or force certainty when evidence is genuinely unclear."
 )
 
 OPS_SYSTEM_PROMPT = """You assist an authenticated operator investigating synthetic reports.

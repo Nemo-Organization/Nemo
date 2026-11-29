@@ -1604,3 +1604,447 @@ def test_otp_advisory_prioritized_and_new_purchase_amount_mismatch_contrast(pg_e
         assert r_diff.status_code == 201
         assert r_diff.json()["finding"] == "UNCERTAIN"
         assert r_diff.json()["dossier"]["findings"][0]["id"] == "amount_mismatch"
+
+
+def test_nullish_signal_and_report_id_coercion_preserves_strict_enum_rejection():
+    import uuid
+
+    from pydantic import ValidationError
+
+    from app.api.schemas import InvestigationSignal
+    from app.investigation.schemas import FindingProposal, ModelQuoteInput
+
+    base_support = [{"kind": "quote", "source_id": "src_customer_text", "exact_quote": "20k"}]
+    for nullish in (None, "", "   ", "null", " NULL ", "none", "None"):
+        parsed = FindingProposal.model_validate(
+            {
+                "id": "f1",
+                "statement": "Fee requested.",
+                "relation": "SUPPORTS_CONCERN",
+                "signal": nullish,
+                "supports": base_support,
+            }
+        )
+        assert parsed.signal is None
+
+    valid_sig = FindingProposal.model_validate(
+        {
+            "id": "f2",
+            "statement": "Urgent pressure.",
+            "relation": "SUPPORTS_CONCERN",
+            "signal": "URGENCY_PRESSURE",
+            "supports": base_support,
+        }
+    )
+    assert valid_sig.signal == InvestigationSignal.URGENCY_PRESSURE
+
+    # Action codes and invented signal names MUST still fail strict schema validation.
+    for bad_signal in ("PAY_FEE", "SHARE_SECRET", "REQUESTS_OTP", "URGENCY"):
+        with pytest.raises(ValidationError):
+            FindingProposal.model_validate(
+                {
+                    "id": "f3",
+                    "statement": "Invalid signal.",
+                    "relation": "SUPPORTS_CONCERN",
+                    "signal": bad_signal,
+                    "supports": base_support,
+                }
+            )
+
+    for nullish in (None, "", "null", "NONE"):
+        q = ModelQuoteInput.model_validate(
+            {"source": "IMAGE_TRANSCRIPTION", "text": "20k", "report_id": nullish}
+        )
+        assert q.report_id is None
+
+    valid_uid = uuid.uuid4()
+    q_uid = ModelQuoteInput.model_validate(
+        {"source": "REPORT", "text": "20k", "report_id": str(valid_uid)}
+    )
+    assert q_uid.report_id == valid_uid
+
+    with pytest.raises(ValidationError):
+        ModelQuoteInput.model_validate(
+            {"source": "REPORT", "text": "20k", "report_id": "not-a-uuid"}
+        )
+
+
+def test_customer_prompt_uses_json_null_for_signal_and_declares_typed_facts():
+    from app.investigation.prompts import CUSTOMER_SYSTEM_PROMPT, SCHEMA_REPAIR_PROMPT
+
+    assert '"signal": null,' in CUSTOMER_SYSTEM_PROMPT
+    assert '"signal": "null OR' not in CUSTOMER_SYSTEM_PROMPT
+    assert "never put action codes" in CUSTOMER_SYSTEM_PROMPT.lower()
+    for field_name in (
+        "return_fee_vnd",
+        "transfer_amount_vnd",
+        "recipient_display_name",
+        "refund_amount_vnd",
+    ):
+        assert field_name in CUSTOMER_SYSTEM_PROMPT
+    assert "json null" in SCHEMA_REPAIR_PROMPT.lower()
+
+
+def test_signal_schema_repair_guidance_mentions_json_null_and_truncation_hint(monkeypatch):
+    import json
+    import time
+    import uuid
+    from contextlib import nullcontext
+
+    from app.auth.principal import Principal
+    from app.investigation import runner as runner_mod
+    from app.investigation.runner import InvestigationRunner
+    from app.investigation.schemas import InvestigationContext, ModelTurn
+    from app.investigation.tools import ToolGateway
+    from tests.ai_support import ScriptedModel
+
+    monkeypatch.setattr(runner_mod, "reserve_model_request", lambda *a, **kw: True)
+    principal = Principal(
+        sandbox_id=uuid.uuid4(),
+        actor_id=uuid.uuid4(),
+        role="CUSTOMER",
+        request_id="req-repair-hints",
+    )
+
+    def _ctx() -> InvestigationContext:
+        return InvestigationContext(
+            principal=principal,
+            run_id=uuid.uuid4(),
+            kind="TEXT_ANALYSIS",
+            linked_transfer_id=None,
+            linked_order_id=None,
+            customer_text="Ung truoc 20k va doc ma OTP",
+            image_bytes=None,
+            image_mime=None,
+            deadline_monotonic=time.monotonic() + 10.0,
+            max_model_requests=3,
+        )
+
+    valid_payload = {
+        "evidence": {
+            "transcription": "",
+            "requested_action": "SHARE_SECRET",
+            "additional_actions": ["PAY_FEE"],
+            "claimed_transfer_direction": "OUTGOING",
+            "claimed_purpose": "Pay fee and share OTP",
+            "quotes": [{"source": "CUSTOMER_TEXT", "text": "Ung truoc 20k va doc ma OTP"}],
+            "extracted_references": [],
+            "missing_information": [],
+        },
+        "findings": [],
+        "recommended_checks": [],
+        "limitations": [],
+    }
+
+    # Case 1: Invalid signal ("SHARE_SECRET") on findings[1] triggers repair mentioning JSON null.
+    bad_signal_payload = {
+        **valid_payload,
+        "findings": [
+            {
+                "id": "f0",
+                "statement": "Fee requested.",
+                "relation": "SUPPORTS_CONCERN",
+                "signal": None,
+                "supports": [
+                    {
+                        "kind": "quote",
+                        "source_id": "src_customer_text",
+                        "exact_quote": "Ung truoc 20k",
+                    }
+                ],
+            },
+            {
+                "id": "f1",
+                "statement": "OTP requested.",
+                "relation": "SUPPORTS_CONCERN",
+                "signal": "SHARE_SECRET",
+                "supports": [
+                    {
+                        "kind": "quote",
+                        "source_id": "src_customer_text",
+                        "exact_quote": "doc ma OTP",
+                    }
+                ],
+            },
+        ],
+    }
+    model_sig = ScriptedModel(
+        turns=[
+            ModelTurn(
+                stop_reason="end_turn",
+                tool_calls=[],
+                text=json.dumps(bad_signal_payload),
+                structured_output=bad_signal_payload,
+                input_tokens=40,
+                output_tokens=50,
+                provider="fake-provider",
+                model="fake-v1",
+            ),
+            ModelTurn(
+                stop_reason="end_turn",
+                tool_calls=[],
+                text="",
+                structured_output=valid_payload,
+                input_tokens=50,
+                output_tokens=40,
+                provider="fake-provider",
+                model="fake-v1",
+            ),
+        ]
+    )
+    runner_sig = InvestigationRunner(
+        model=model_sig,
+        tool_gateway=ToolGateway(lambda: nullcontext()),  # type: ignore[arg-type]
+        session_factory=lambda: nullcontext(),  # type: ignore[arg-type]
+        global_daily_limit=10,
+    )
+    res_sig = runner_sig.run_customer(_ctx())
+    assert res_sig.status == "SUCCEEDED"
+    assert res_sig.model_requests == 2
+    repair_msg = model_sig.calls[1].messages[-1]["content"][0]["text"]
+    assert "findings.1.signal" in repair_msg
+    assert "json null" in repair_msg.lower()
+
+    # Case 2: Truncated output (`stop_reason="max_tokens"`) gives explicit conciseness repair hint.
+    model_trunc = ScriptedModel(
+        turns=[
+            ModelTurn(
+                stop_reason="max_tokens",
+                tool_calls=[],
+                text='{"evidence": {"requested_action": "PAY_FEE", "quotes": [',
+                structured_output=None,
+                input_tokens=40,
+                output_tokens=1600,
+                provider="fake-provider",
+                model="fake-v1",
+            ),
+            ModelTurn(
+                stop_reason="end_turn",
+                tool_calls=[],
+                text="",
+                structured_output=valid_payload,
+                input_tokens=50,
+                output_tokens=40,
+                provider="fake-provider",
+                model="fake-v1",
+            ),
+        ]
+    )
+    runner_trunc = InvestigationRunner(
+        model=model_trunc,
+        tool_gateway=ToolGateway(lambda: nullcontext()),  # type: ignore[arg-type]
+        session_factory=lambda: nullcontext(),  # type: ignore[arg-type]
+        global_daily_limit=10,
+    )
+    res_trunc = runner_trunc.run_customer(_ctx())
+    assert res_trunc.status == "SUCCEEDED"
+    assert res_trunc.model_requests == 2
+    trunc_repair_msg = model_trunc.calls[1].messages[-1]["content"][0]["text"]
+    assert "max_tokens" in trunc_repair_msg
+    assert "shorter" in trunc_repair_msg.lower()
+
+
+def test_dropped_evidence_quote_stays_uncertain_and_triggers_citation_repair():
+    import time
+    import uuid
+
+    from app.api.schemas import OfficialFacts
+    from app.auth.principal import Principal
+    from app.investigation.citations import validate_customer_output
+    from app.investigation.schemas import CustomerModelOutput, InvestigationContext
+
+    ocr_text = (
+        "CSKH Hỗ Trợ Hoàn Tiền: Chị ck trc 20k phí xác minh đơn SHOP-4502 "
+        "để hệ thống nhả tiền hoàn."
+    )
+    principal = Principal(
+        sandbox_id=uuid.uuid4(),
+        actor_id=uuid.uuid4(),
+        role="CUSTOMER",
+        request_id="req-no-backfill",
+    )
+    ctx = InvestigationContext(
+        principal=principal,
+        run_id=uuid.uuid4(),
+        kind="IMAGE_ANALYSIS",
+        linked_transfer_id=uuid.uuid4(),
+        linked_order_id=uuid.uuid4(),
+        customer_text=None,
+        image_bytes=b"\x89PNG\r\n\x1a\n",
+        image_mime="image/png",
+        deadline_monotonic=time.monotonic() + 10.0,
+        ocr_text=ocr_text,
+        ocr_status="SUCCEEDED",
+    )
+    facts = OfficialFacts(
+        direction="OUTGOING",
+        transfer_amount_vnd=20_000,
+        return_fee_vnd=0,
+        refund_amount_vnd=500_000,
+        refund_status="APPROVED",
+        fee_source="Synthetic merchant fee confirmation",
+    )
+
+    # Contract 1.2 invariant: if evidence.quotes fails literal verification, a signal finding quote
+    # MUST NOT silently backfill evidence.quotes or upgrade UNCERTAIN -> MISMATCH; instead,
+    # dropped_quote_count > 0 triggers bounded citation repair with <untrusted_ocr_transcript>.
+    out = CustomerModelOutput.model_validate(
+        {
+            "evidence": {
+                "transcription": "",
+                "requested_action": "PAY_FEE",
+                "additional_actions": [],
+                "claimed_transfer_direction": "OUTGOING",
+                "claimed_purpose": "Advance refund fee",
+                "quotes": [
+                    {"source": "IMAGE_TRANSCRIPTION", "text": "chỉ ck trc 20k phí xác minh"}
+                ],
+                "extracted_references": ["SHOP-4502"],
+                "missing_information": [],
+            },
+            "findings": [
+                {
+                    "id": "uses_order",
+                    "statement": "Message cites order SHOP-4502.",
+                    "relation": "UNRESOLVED",
+                    "signal": "USES_ORDER_DETAILS",
+                    "supports": [
+                        {
+                            "kind": "quote",
+                            "source_id": "src_image_transcription",
+                            "exact_quote": "đơn SHOP-4502",
+                        }
+                    ],
+                }
+            ],
+            "recommended_checks": [],
+            "limitations": [],
+        }
+    )
+    validated = validate_customer_output(out, facts, ctx)
+    assert validated.finding == "UNCERTAIN"
+    assert validated.evidence.quotes == []
+    assert validated.dropped_quote_count >= 1
+    assert any(
+        "unsupported evidence quote" in w.lower() for w in validated.dossier.citation_warnings
+    )
+
+
+def test_citation_repair_prompt_includes_ocr_transcript_and_short_quote_guidance(monkeypatch):
+    import json
+    import time
+    import uuid
+    from contextlib import nullcontext
+
+    from app.api.schemas import OfficialFacts
+    from app.auth.principal import Principal
+    from app.investigation import runner as runner_mod
+    from app.investigation.prompts import CITATION_REPAIR_PROMPT, CUSTOMER_SYSTEM_PROMPT
+    from app.investigation.runner import InvestigationRunner
+    from app.investigation.schemas import InvestigationContext, ModelTurn
+    from app.investigation.tools import ToolGateway
+    from tests.ai_support import ScriptedModel
+
+    assert "<untrusted_ocr_transcript>" in CITATION_REPAIR_PROMPT
+    assert "4-12 words" in CUSTOMER_SYSTEM_PROMPT
+    assert "order: null" in CUSTOMER_SYSTEM_PROMPT.lower()
+    assert "CONFIRM_TRANSFER" in CUSTOMER_SYSTEM_PROMPT
+
+    monkeypatch.setattr(runner_mod, "reserve_model_request", lambda *a, **kw: True)
+    ocr_text = "Đơn hoàn SHOP-4502 cần chị ứng trước 20.000đ phí xử lý và đọc giúp em mã OTP 6 số."
+    ctx = InvestigationContext(
+        principal=Principal(
+            sandbox_id=uuid.uuid4(),
+            actor_id=uuid.uuid4(),
+            role="CUSTOMER",
+            request_id="req-ocr-cit-repair",
+        ),
+        run_id=uuid.uuid4(),
+        kind="IMAGE_ANALYSIS",
+        linked_transfer_id=None,
+        linked_order_id=None,
+        customer_text=None,
+        image_bytes=b"\x89PNG\r\n\x1a\n",
+        image_mime="image/png",
+        deadline_monotonic=time.monotonic() + 15.0,
+        ocr_text=ocr_text,
+        ocr_status="SUCCEEDED",
+        max_model_requests=3,
+    )
+    bad_quote_payload = {
+        "evidence": {
+            "transcription": "",
+            "requested_action": "SHARE_SECRET",
+            "additional_actions": ["PAY_FEE"],
+            "claimed_transfer_direction": "OUTGOING",
+            "claimed_purpose": "Fee and OTP",
+            "quotes": [
+                {
+                    "source": "IMAGE_TRANSCRIPTION",
+                    "text": "cần chỉ ứng trước 20.000đ phí xử lý",
+                }
+            ],
+            "extracted_references": ["SHOP-4502"],
+            "missing_information": [],
+        },
+        "findings": [],
+        "recommended_checks": [],
+        "limitations": [],
+    }
+    good_quote_payload = {
+        **bad_quote_payload,
+        "evidence": {
+            **bad_quote_payload["evidence"],
+            "quotes": [
+                {"source": "IMAGE_TRANSCRIPTION", "text": "ứng trước 20.000đ phí xử lý"},
+                {"source": "IMAGE_TRANSCRIPTION", "text": "đọc giúp em mã OTP 6 số"},
+            ],
+        },
+    }
+    model = ScriptedModel(
+        turns=[
+            ModelTurn(
+                stop_reason="end_turn",
+                tool_calls=[],
+                text=json.dumps(bad_quote_payload, ensure_ascii=False),
+                structured_output=bad_quote_payload,
+                input_tokens=50,
+                output_tokens=60,
+                provider="fake-provider",
+                model="fake-v1",
+            ),
+            ModelTurn(
+                stop_reason="end_turn",
+                tool_calls=[],
+                text=json.dumps(good_quote_payload, ensure_ascii=False),
+                structured_output=good_quote_payload,
+                input_tokens=60,
+                output_tokens=60,
+                provider="fake-provider",
+                model="fake-v1",
+            ),
+        ]
+    )
+    runner = InvestigationRunner(
+        model=model,
+        tool_gateway=ToolGateway(lambda: nullcontext()),  # type: ignore[arg-type]
+        session_factory=lambda: nullcontext(),  # type: ignore[arg-type]
+        global_daily_limit=10,
+    )
+    res = runner.run_customer(
+        ctx,
+        official_facts=OfficialFacts(
+            direction="OUTGOING",
+            transfer_amount_vnd=20_000,
+            return_fee_vnd=0,
+            refund_amount_vnd=500_000,
+            refund_status="APPROVED",
+            fee_source="Synthetic merchant fee confirmation",
+        ),
+    )
+    assert res.status == "SUCCEEDED"
+    assert res.model_requests == 2
+    assert res.validated_result.finding == "MISMATCH"
+    repair_msg = model.calls[1].messages[-1]["content"][0]["text"]
+    assert "<untrusted_ocr_transcript>" in repair_msg
+    assert "cần chị ứng trước 20.000đ" in repair_msg

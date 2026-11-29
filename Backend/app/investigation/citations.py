@@ -89,9 +89,7 @@ def needs_otp_review(quotes: list[str], actions: set[str] | list[str]) -> bool:
         return False
     for clause in _CLAUSE_SPLIT_RE.split(combined):
         for match in _OTP_REQUEST_RE.finditer(clause):
-            if not any(
-                neg.start() < match.start() for neg in _OTP_NEGATION_RE.finditer(clause)
-            ):
+            if not any(neg.start() < match.start() for neg in _OTP_NEGATION_RE.finditer(clause)):
                 return True
     return False
 

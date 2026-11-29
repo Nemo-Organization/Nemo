@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.api.schemas import (
     ClaimedTransferDirection,
@@ -71,6 +71,13 @@ class FactSupport(BaseModel):
 SupportItem = Annotated[QuoteSupport | FactSupport, Field(discriminator="kind")]
 
 
+def _coerce_nullish_str(value: Any) -> Any:
+    """Coerce model-emitted nullish strings ("null", "none", "") to None without loosening enums."""
+    if isinstance(value, str) and value.strip().lower() in {"", "null", "none"}:
+        return None
+    return value
+
+
 class FindingProposal(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -79,6 +86,11 @@ class FindingProposal(BaseModel):
     relation: Literal["SUPPORTS_CONCERN", "COUNTERS_CONCERN", "UNRESOLVED"]
     signal: InvestigationSignal | None = None
     supports: Annotated[list[SupportItem], Field(min_length=1, max_length=8)]
+
+    @field_validator("signal", mode="before")
+    @classmethod
+    def _normalize_nullish_signal(cls, value: Any) -> Any:
+        return _coerce_nullish_str(value)
 
 
 class ModelQuoteInput(BaseModel):
@@ -89,6 +101,11 @@ class ModelQuoteInput(BaseModel):
     source: Literal["IMAGE_TRANSCRIPTION", "CUSTOMER_TEXT", "REPORT"]
     text: Annotated[str, Field(min_length=1, max_length=1000)]
     report_id: UUID | None = None
+
+    @field_validator("report_id", mode="before")
+    @classmethod
+    def _normalize_nullish_report_id(cls, value: Any) -> Any:
+        return _coerce_nullish_str(value)
 
 
 class ModelEvidenceInput(BaseModel):

@@ -1,8 +1,9 @@
 import { AxiosError } from "axios";
 
-import { apiClient, setCsrfToken } from "@/lib/api/client";
+import { advanceSessionIdentity, apiClient, setCsrfToken } from "@/lib/api/client";
 import type {
   ActorDto,
+  AuthModeDto,
   BootstrapDto,
   DemoScenarioDto,
   MeDto,
@@ -11,6 +12,7 @@ import type {
 export type SessionRole = ActorDto["role"];
 
 export const SESSION_QUERY_KEY = ["session", "me"] as const;
+export const AUTH_MODE_QUERY_KEY = ["auth", "mode"] as const;
 export const SIGN_IN_ACTORS_QUERY_KEY = ["auth", "actors"] as const;
 
 const DEFAULT_SCENARIO: DemoScenarioDto = "MAIN_REFUND";
@@ -72,6 +74,11 @@ export function signOutSession() {
   setCsrfToken(null);
 }
 
+export async function getAuthMode(): Promise<AuthModeDto> {
+  const { data } = await apiClient.get<AuthModeDto>("/auth/mode");
+  return data;
+}
+
 export async function getMe(): Promise<MeDto> {
   const { data } = await apiClient.get<MeDto>("/me");
   setCsrfToken(data.actor_csrf_token);
@@ -108,7 +115,8 @@ export async function selectActor(
 
 // Returns the active actor only if explicitly signed in and the backend cookie is valid.
 export async function getCurrentSession(): Promise<MeDto | null> {
-  if (!isSignedIn()) return null;
+  const { mode } = await getAuthMode();
+  if (mode === "demo" && !isSignedIn()) return null;
 
   try {
     return await getMe();
@@ -119,6 +127,41 @@ export async function getCurrentSession(): Promise<MeDto | null> {
     }
     throw error;
   }
+}
+
+export async function signInWithCredentials(username: string, password: string): Promise<MeDto> {
+  advanceSessionIdentity();
+  const { data } = await apiClient.post<MeDto>("/auth/login", { username, password });
+  setCsrfToken(data.actor_csrf_token);
+  markSignedIn();
+  return data;
+}
+
+function apiErrorCode(error: unknown): string | null {
+  if (!(error instanceof AxiosError)) return null;
+  const data = error.response?.data as { error?: { code?: string } } | undefined;
+  return data?.error?.code ?? null;
+}
+
+async function postJudgeLogout(): Promise<void> {
+  try {
+    await apiClient.post("/auth/logout");
+  } catch (error) {
+    if (apiErrorCode(error) === "CSRF_FAILED") {
+      await getMe();
+      await apiClient.post("/auth/logout");
+      return;
+    }
+    if (error instanceof AxiosError && error.response?.status === 401) return;
+    throw error;
+  }
+}
+
+export async function logoutCurrentSession(): Promise<void> {
+  advanceSessionIdentity();
+  const { mode } = await getAuthMode();
+  if (mode === "judge") await postJudgeLogout();
+  signOutSession();
 }
 
 // Loads selectable sandbox accounts, reusing the current sandbox when still valid.
@@ -135,6 +178,7 @@ export async function signInAsActor(
   actor: ActorDto,
   scenario: DemoScenarioDto,
 ): Promise<MeDto> {
+  advanceSessionIdentity();
   const meta = readDemoMeta();
 
   if (meta && isMetaFresh(meta) && (meta.scenario ?? DEFAULT_SCENARIO) === scenario) {

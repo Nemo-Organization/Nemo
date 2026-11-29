@@ -14,7 +14,8 @@ from tests.restriction_support import RESTRICTIONS
 from tests.test_contract import OPERATIONS, assert_payload
 
 PROTECTED = [(p, m, o) for p, m, o in OPERATIONS if o.get("security")]
-SHARED = {"getMe", "getAnalysis", "getEvidence"}
+SHARED = {"getMe", "getAnalysis", "getEvidence", "judgeLogout"}
+JUDGE_ONLY = {"judgeLogout", "settleJudgeRefund"}
 
 
 @pytest.mark.parametrize(
@@ -149,7 +150,9 @@ def test_every_protected_operation_denies_missing_or_wrong_identity(
             403,
             "FORBIDDEN",
         )
-    if "{id}" in path or operation_id in {
+    if operation_id in JUDGE_ONLY:
+        denied(request(good.client, writes(token)), 403, "AUTH_MODE_DENIED")
+    elif "{id}" in path or operation_id in {
         "selectActor",
         "createTransfer",
         "createAnalysis",

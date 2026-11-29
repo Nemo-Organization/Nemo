@@ -30,7 +30,11 @@ function ColumnLabel({ labelKey }: { labelKey: ColumnLabelKey }) {
 
 function StatusCell({ status }: { status: OpsReportStatusDto }) {
   const t = useTranslations("operator.reports.status");
-  return <StatusBadge tone={REPORT_STATUS_TONE[status]}>{t(status)}</StatusBadge>;
+  return (
+    <StatusBadge tone={REPORT_STATUS_TONE[status]} className="max-w-full max-lg:whitespace-normal">
+      {t(status)}
+    </StatusBadge>
+  );
 }
 
 function OpenLink({ reportId }: { reportId: string }) {
@@ -52,7 +56,15 @@ export const reportColumns: ColumnDef<DataTableFeatures, OpsReportDto>[] = [
       <DataTableColumnHeader column={column} title={<ColumnLabel labelKey="id" />} />
     ),
     cell: ({ row }) => (
-      <span className="font-mono text-xs">{shortId(row.original.id)}</span>
+      <>
+        <Link
+          href={operatorReportRoute(row.original.id)}
+          className="inline-flex min-h-11 items-center whitespace-nowrap font-mono text-xs text-primary underline lg:hidden"
+        >
+          {shortId(row.original.id)}
+        </Link>
+        <span className="hidden font-mono text-xs lg:inline">{shortId(row.original.id)}</span>
+      </>
     ),
   },
   {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Guardian API
-  version: 1.4.0
+  version: 1.5.0
   description: 'Nemo contest contract. Synthetic finance; server-authenticated customer/operator roles. Datetimes
     are UTC and money is integer VND. Lists order newest first by timestamp then ID, except recipients by display_name
     then ID. Unknown /api paths return JSON errors. All responses with identity, money or evidence use Cache-Control:
@@ -10,15 +10,151 @@ info:
     to ModelEvidence and an optional nullable signal to InvestigationFinding. Revision 1.3 adds optional
     claimed_transfer_direction to ModelEvidence. Revision 1.4 adds listAnalyses, markNoticeRead, getOpsHold,
     recipient_account_id filtering on listRestrictions, and additive read-only display/context projections
-    matching the 19-table schema without altering database tables or security invariants. No chat, streaming or
+    matching the Guardian schema. Revision 1.5 adds judge login/logout, deployment auth mode, isolated
+    credential-bound sandboxes and Ops refund settlement without relaxing existing authorization or ledger guards.
+    No chat, streaming or
     public tool-execution endpoint is introduced. AI tools cannot mutate money, restrictions or notices.'
 servers:
 - url: /api/v1
 tags:
+- name: Auth
 - name: Demo
 - name: Customer
 - name: Operations
 paths:
+  /auth/mode:
+    get:
+      operationId: getAuthMode
+      tags:
+      - Auth
+      description: Returns the server-selected access mode. The browser must not infer the mode from cookies or local storage.
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthMode'
+        '400':
+          description: Malformed request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/login:
+    post:
+      operationId: judgeLogin
+      tags:
+      - Auth
+      description: Judge mode only. Normalizes ASCII usernames, verifies a pre-issued credential and sets a revocable guardian_session cookie. Invalid credentials are generic; repeated attempts are rate-limited. Requires the exact configured Origin.
+      security: []
+      parameters:
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Must exactly match the configured browser origin.
+      responses:
+        '200':
+          description: Signed-in actor and owned accounts
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: HttpOnly guardian_session cookie; any prior guardian_demo cookie is cleared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          description: Invalid username or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Origin denied or judge mode disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Login rate limit exceeded
+          headers:
+            Retry-After:
+              schema:
+                type: string
+              description: Seconds until another attempt may be accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JudgeLogin'
+  /auth/logout:
+    post:
+      operationId: judgeLogout
+      tags:
+      - Auth
+      description: Judge mode only. Requires the authenticated actor cookie, its CSRF token and the exact configured Origin. Revokes the presented server session before clearing the browser cookies.
+      security:
+      - actorCookie: []
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Must exactly match the configured browser origin.
+      responses:
+        '204':
+          description: Session revoked and cookies cleared
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Expires guardian_session and guardian_demo.
+        '401':
+          description: Session missing, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Origin, CSRF or access mode denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /health:
     get:
       operationId: getHealth
@@ -80,8 +216,8 @@ paths:
       operationId: createDemo
       tags:
       - Demo
-      description: Creates fresh fixtures and sets guardian_demo and guardian_session cookies. Same-origin creation
-        required; rate limit by client. Fresh create is not a replay.
+      description: Demo mode only. Creates fresh fixtures and sets guardian_demo and guardian_session cookies.
+        Judging mode rejects this operation even when a valid legacy controller cookie is presented.
       security: []
       responses:
         '201':
@@ -143,8 +279,8 @@ paths:
       operationId: selectActor
       tags:
       - Demo
-      description: Select a seeded actor in the authenticated controller sandbox. Replaces actor cookie and returns
-        its CSRF token.
+      description: Demo mode only. Selects a seeded actor in the authenticated controller sandbox. Judging mode
+        rejects this operation even when a valid legacy controller cookie is presented.
       security:
       - demoCookie: []
       responses:
@@ -215,8 +351,8 @@ paths:
       operationId: settleDemoRefund
       tags:
       - Demo
-      description: Settle a seeded APPROVED refund once, including while outgoing funds are held. Repeat returns
-        stored SETTLED result.
+      description: Demo mode only. Settles a seeded APPROVED refund once using the demo controller. Judging mode
+        uses the Ops-authorized /ops/refunds/{id}/settle route instead.
       security:
       - demoCookie: []
       responses:
@@ -1485,6 +1621,68 @@ paths:
           type: string
         description: Use controller or actor CSRF matching this endpoint credential. Origin must match the configured
           browser origin.
+  /ops/refunds/{id}/settle:
+    post:
+      operationId: settleJudgeRefund
+      tags:
+      - Operations
+      description: Judge mode only. OPERATOR settles an approved refund in the same sandbox once. A repeated request returns the stored result without a second credit. Another sandbox's or an unknown refund is 404.
+      security:
+      - actorCookie: []
+      responses:
+        '200':
+          description: Refund settled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '400':
+          description: Malformed request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Session missing or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Customer role, CSRF or Origin denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Refund missing or outside this sandbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Refund state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Use the actor CSRF token returned by /me. Origin must match the configured browser origin.
   /ops/reports:
     get:
       operationId: listOpsReports
@@ -2609,6 +2807,34 @@ components:
       - actor
       - accounts
       - actor_csrf_token
+    AuthMode:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum:
+          - demo
+          - judge
+      required:
+      - mode
+    JudgeLogin:
+      type: object
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - username
+      - password
     Refund:
       type: object
       additionalProperties: false

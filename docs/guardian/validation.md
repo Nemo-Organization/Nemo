@@ -1,5 +1,30 @@
 # Specification validation record
 
+## 30 November 2026 — Guardian v1.5 local validation
+
+Verified the working-tree candidate with synthetic accounts and disposable PostgreSQL. The original local process at port 8080 served v1.4 and returned 404 for `/api/v1/auth/mode`. The browser run used the v1.5 FastAPI app and the production Next.js build on separate local ports, with browser requests going through the same-origin Next proxy.
+
+| Check | Observed result |
+| --- | --- |
+| Backend regressions | 335 passed on PostgreSQL 18.6. Coverage includes authorization and CSRF, rate limits, refunds and ledger, HOLD/READY, AI failure handling, trace, notice recipients, and OpenAPI parity (39 operations across 34 paths). |
+| Migration | `0001_guardian` → `0002_judge_auth` kept a pre-existing actor session and matched the SQL and ORM schema. The container also upgraded a fresh PostgreSQL 16.14 database. Offline SQL creates 22 tables including Alembic's own table. |
+| Frontend build | Strict EN/VI message generation, ESLint and the production build with TypeScript passed. |
+| Judge browser | Chrome exercised EN/VI sign-in, invalid credentials, session reload and logout, notice preview language switching and publishing. Requests through the browser proxy covered financial state, analysis and report handoff, trace, An/Mai audience, and refund authorization. Reusing the signed-out session returned 401. |
+| Demo browser | The actor picker appeared in demo mode. Switching Linh → Ops within `MAIN_REFUND` kept the workspace. Each of `FALSE_POSITIVE` and `INSUFFICIENT_EVIDENCE` opened a separate workspace. |
+| Provisioning | Created three independent judge workspaces plus one for each alternate scenario in the temporary database. Backend tests cover retrying the same manifest and refusing a conflicting batch. |
+| Linux backend image | Built the production image, confirmed UID 10001 and `vie` data, and tested OCR over stdin. The sample extracts `Mã hồ sơ` and `A-017` by default. Setting `AI_OCR_ENABLED=false` returns `DISABLED`. |
+| Static checks | Ruff lint/format, backend dependency lock and Git diff whitespace passed. |
+
+The analysis smoke used a scripted provider and in-memory evidence storage. Remaining release acceptance covers the hosted HTTPS proxy and Secure cookie round-trip, the live model and object store, and the full [judge walkthrough](uat-guide.md) on the deployed build. Ops refund settlement is covered at the API layer. The local run used no provider quota and performed no deployment or shared-database writes.
+
+### UI walkthrough on the revised build
+
+Chrome drove the production Next.js build through the v1.5 API and a disposable PostgreSQL database. The walkthrough used separate Customer and Ops accounts, submitted a normal transfer, approved a held transfer and reconfirmed it as the customer, then rejected a second hold and verified that the reserve was released. The Ops screen showed the completed state after reconfirmation. Switching to the customer history tab refreshed the wallet and displayed zero on hold without reloading the page.
+
+An and Linh submitted separate reports from the web with A-018 and A-017. Both traced to the same batch. Customer analysis sent the EN header and Ops investigation sent the VI header. Ops resolved the report, previewed and published the notice. An received it and Mai did not. This run used a scripted provider.
+
+Sign-in, Transfer, the Ops queue, hold detail, report detail, notice preview and Refunds were checked at 1440, 390 and 320 pixels. The checked pages fit without page-level horizontal overflow. The Ops language switch worked at 390 pixels, the report/hold IDs opened details from the mobile queue, and sign-out returned the browser to sign-in. Strict i18n, ESLint, the build and 35 targeted backend tests passed. The many-batch notice selector remains tracked in the [trace seed plan](../superpowers/plans/2026-11-30-guardian-trace-seed.md).
+
 ## 29 November 2026 backend acceptance
 
 Backend Tasks 10–15 extend the `e091131` baseline on `feat/guardian-task9-ai`. The implementation exposes all 35 OpenAPI v1.4.0 operations across 30 paths. Whole-contract tests validate both OpenAPI 3.1 documents, resolve response schemas and compare all 55 component shapes, required/null fields, enums, security, tags, request references and success/error status coverage. Schema/model DDL remains 19 tables / 161 columns; there is no new migration.

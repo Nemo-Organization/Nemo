@@ -20,6 +20,8 @@ import { QueueToolbar } from "./queues/queue-toolbar";
 import { reportColumns } from "./queues/report-columns";
 
 const QUEUES = ["reports", "holds"] as const;
+const COMPACT_REPORT_COLUMNS = { id: "max-lg:w-[28%]", recipient: "", status: "max-lg:w-[29%]" };
+const COMPACT_HOLD_COLUMNS = { id: "max-lg:w-[30%]", amount_vnd: "max-lg:w-[26%]", status: "" };
 type QueueKey = (typeof QUEUES)[number];
 
 export function OperatorView() {
@@ -69,7 +71,7 @@ function OperatorQueues() {
       <div
         role="group"
         aria-label={t("queues.label")}
-        className="inline-flex border border-border bg-background"
+        className="inline-grid w-full grid-cols-2 border border-border bg-background sm:inline-flex sm:w-auto"
       >
         {tabs.map((tab) => (
           <button
@@ -78,7 +80,7 @@ function OperatorQueues() {
             aria-pressed={queue === tab.key}
             onClick={() => setQueue(tab.key)}
             className={cn(
-              "flex items-center gap-2 px-4 py-2 text-sm font-medium transition-colors",
+              "flex min-w-0 items-center justify-center gap-2 px-3 py-2 text-sm font-medium transition-colors sm:px-4",
               queue === tab.key
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
@@ -86,7 +88,7 @@ function OperatorQueues() {
           >
             {tab.label}
             {tab.count !== null && (
-              <span className="tabular-nums text-xs opacity-80">{tab.count}</span>
+              <span className="shrink-0 tabular-nums text-xs opacity-80">{tab.count}</span>
             )}
           </button>
         ))}
@@ -106,6 +108,7 @@ function OperatorQueues() {
         <DataTable
           columns={reportColumns}
           data={reports}
+          compactColumns={COMPACT_REPORT_COLUMNS}
           renderToolbar={(table) => (
             <QueueToolbar
               table={table}
@@ -123,6 +126,7 @@ function OperatorQueues() {
         <DataTable
           columns={holdColumns}
           data={holds}
+          compactColumns={COMPACT_HOLD_COLUMNS}
           renderToolbar={(table) => (
             <QueueToolbar
               table={table}

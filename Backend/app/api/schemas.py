@@ -18,6 +18,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    SecretStr,
     StrictInt,
     TypeAdapter,
     field_validator,
@@ -151,6 +152,15 @@ class Me(ContractModel):
     actor: Actor
     accounts: list[Account]
     actor_csrf_token: str
+
+
+class AuthMode(ContractModel):
+    mode: Literal["demo", "judge"]
+
+
+class JudgeLogin(ContractModel):
+    username: Annotated[str, Field(min_length=1, max_length=64)]
+    password: Annotated[SecretStr, Field(min_length=1, max_length=128)]
 
 
 # Orders, risk and transfers
@@ -586,6 +596,8 @@ _MODELS: tuple[type[BaseModel], ...] = (
     Recipient,
     Bootstrap,
     Me,
+    AuthMode,
+    JudgeLogin,
     Refund,
     Order,
     RiskReason,

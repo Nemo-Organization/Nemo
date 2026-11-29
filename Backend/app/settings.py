@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = "development"
+    auth_mode: Literal["demo", "judge"] = Field(
+        default="demo", validation_alias="GUARDIAN_AUTH_MODE"
+    )
     port: int = Field(default=8080, ge=1, le=65535)
     public_app_origin: str = "http://localhost:3000"
     database_url: SecretStr | None = None

@@ -9,7 +9,7 @@ import type { OpsTransferStatusDto } from "../../types";
 export function HoldStatusBadge({ status }: { status: OpsTransferStatusDto }) {
   const t = useTranslations("operator.holds.status");
   return (
-    <StatusBadge tone={TRANSFER_STATUS_TONE[status]}>
+    <StatusBadge tone={TRANSFER_STATUS_TONE[status]} className="max-w-full whitespace-normal">
       {t(status)}
     </StatusBadge>
   );

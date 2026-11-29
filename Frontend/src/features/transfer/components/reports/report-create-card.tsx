@@ -44,6 +44,7 @@ export function ReportCreateCard({
   }) => Promise<boolean>;
 }) {
   const t = useTranslations("transfer.reports");
+  const tVerdict = useTranslations("transfer.analysis.verdict");
   const locale = useLocale();
   const [recipientId, setRecipientId] = useState("");
   const [transferId, setTransferId] = useState("");
@@ -134,7 +135,7 @@ export function ReportCreateCard({
                 <option value="">{t("noEvidence")}</option>
                 {evidences.map((ev) => (
                   <option key={ev.id} value={ev.id}>
-                    {shortId(ev.id)} - {ev.finding}
+                    {shortId(ev.id)} - {tVerdict(ev.finding)}
                   </option>
                 ))}
               </NativeSelect>

@@ -1,4 +1,4 @@
-"""The initial migration must reproduce docs/guardian/schema.sql exactly and enforce its rules."""
+"""The full migration chain must reproduce docs/guardian/schema.sql and enforce its rules."""
 
 from __future__ import annotations
 
@@ -72,7 +72,7 @@ def catalog(connection, schema: str) -> dict[str, list[tuple]]:
     }
 
 
-def test_initial_migration_has_19_tables_and_161_columns(pg_engine: Engine):
+def test_current_migration_has_21_tables_and_174_columns(pg_engine: Engine):
     with pg_engine.connect() as connection:
         tables = public_tables(connection)
         columns = connection.execute(
@@ -83,9 +83,9 @@ def test_initial_migration_has_19_tables_and_161_columns(pg_engine: Engine):
         ).scalar_one()
         revision = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
 
-    assert len(tables) == 19
-    assert columns == 161
-    assert revision == "0001_guardian"
+    assert len(tables) == 21
+    assert columns == 174
+    assert revision == "0002_judge_auth"
 
 
 def test_migration_matches_schema_sql(pg_engine: Engine):

@@ -60,7 +60,7 @@ export function ReportReviewActions({
 
   return (
     <>
-      <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+      <div className="flex shrink-0 flex-wrap gap-2 lg:justify-end">
         {actions.map((item) => (
           <Button
             key={item}

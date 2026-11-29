@@ -1,6 +1,6 @@
 # Guardian frontend integration notes
 
-Prepared on 24 November 2026 against `dev` commit `6f96e51`. This note records differences between the current UI mocks and the agreed API. It does not change the API contract or claim that business endpoints are implemented.
+Historical integration note prepared on 24 November 2026 against `dev` commit `6f96e51`. It records differences between the UI mocks and the then-agreed API; statements that endpoints or panels are planned/not implemented describe that snapshot only. The source checkout now contains the v1.5 integration. Use [openapi.yaml](openapi.yaml), [Backend README](../../Backend/README.md) and [the UAT guide](uat-guide.md) for current contract and usage.
 
 ## Contract and ownership
 

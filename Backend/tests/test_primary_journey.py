@@ -15,7 +15,9 @@ def test_main_refund_exact_balances_and_audience(pg_engine, failure):
     with TestClient(app):
         result = main_journey(app, pg_engine, failure=failure)
         try:
-            assert result["successes"] == {op["operationId"] for _, _, op in OPERATIONS}
+            judge_only = {"judgeLogin", "judgeLogout", "settleJudgeRefund"}
+            demo_operations = {op["operationId"] for _, _, op in OPERATIONS} - judge_only
+            assert result["successes"] == demo_operations
         finally:
             for client in result["clients"]:
                 client.close()

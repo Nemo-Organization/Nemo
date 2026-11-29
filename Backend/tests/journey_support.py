@@ -173,6 +173,7 @@ def main_journey(app, engine, *, failure=None, exercise_remaining=True):
         return client
 
     customer = open_sandbox(browser())
+    assert customer.client.get("/api/v1/auth/mode").json() == {"mode": "demo"}
     assert customer.client.get("/api/v1/health").status_code == 200
     assert money(customer.wallet()) == (10_000_000, 0, 10_000_000)
     normal = customer.draft("CAFE", 20_000)

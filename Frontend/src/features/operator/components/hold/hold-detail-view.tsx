@@ -133,7 +133,7 @@ function HoldDetailContent({ holdId }: { holdId: string }) {
 
       <Card>
         <CardContent>
-          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
+          <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
             {fields.map((field) => (
               <div key={field.label} className="space-y-0.5">
                 <dt className="text-xs text-muted-foreground">{field.label}</dt>
@@ -148,7 +148,7 @@ function HoldDetailContent({ holdId }: { holdId: string }) {
                 <HoldStatusBadge status={transfer.status} />
               </dd>
             </div>
-            <div className="space-y-0.5">
+            <div className="col-span-2 space-y-0.5 sm:col-span-1">
               <dt className="text-xs text-muted-foreground">{t("holds.fields.deadline")}</dt>
               <dd className="font-medium">{formatDateTime(transfer.expires_at)}</dd>
             </div>
@@ -156,35 +156,36 @@ function HoldDetailContent({ holdId }: { holdId: string }) {
         </CardContent>
       </Card>
 
-      <HoldSignalBoxes
-        assessment={transfer.assessment}
-        activeRestriction={activeRestriction}
-      />
-
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
-          <HoldDecisionCard
-            transfer={transfer}
-            customerName={customerName}
-            isPending={reviewHoldMutation.isPending}
-            onDecide={handleDecideHold}
-          />
-          <EvidenceCard
-            analysis={linkedAnalysis}
-            linkedTransfer={transfer}
-            context="hold"
+      <div className="space-y-4">
+        <HoldSignalBoxes
+          assessment={transfer.assessment}
+          activeRestriction={activeRestriction}
+        />
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <div className="space-y-4">
+            <HoldDecisionCard
+              transfer={transfer}
+              customerName={customerName}
+              isPending={reviewHoldMutation.isPending}
+              onDecide={handleDecideHold}
+            />
+            <EvidenceCard
+              analysis={linkedAnalysis}
+              linkedTransfer={transfer}
+              context="hold"
+            />
+          </div>
+          <RecipientRestrictionCard
+            recipient={transfer.recipient}
+            restriction={activeRestriction}
+            history={restrictionHistory}
+            canCreate={false}
+            createLockedHint={t("decision.lockedFromHold")}
+            isMutating={revokeRestrictionMutation.isPending}
+            onCreate={async () => false}
+            onRevoke={handleRevokeRestriction}
           />
         </div>
-        <RecipientRestrictionCard
-          recipient={transfer.recipient}
-          restriction={activeRestriction}
-          history={restrictionHistory}
-          canCreate={false}
-          createLockedHint={t("decision.lockedFromHold")}
-          isMutating={revokeRestrictionMutation.isPending}
-          onCreate={async () => false}
-          onRevoke={handleRevokeRestriction}
-        />
       </div>
     </PageContainer>
   );

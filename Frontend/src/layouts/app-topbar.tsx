@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import {
+  ArrowsLeftRightIcon,
   ShieldCheckIcon,
   SignInIcon,
   SignOutIcon,
@@ -13,6 +14,7 @@ import { ThemeToggle } from "@/components/shared/theme/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
 import { useCurrentSession, useSignOut } from "@/hooks/use-session";
+import { useApiErrorToast } from "@/hooks/use-api-error-toast";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import type { SessionRole } from "@/lib/api/session";
@@ -30,6 +32,7 @@ export function AppTopbar() {
   const router = useRouter();
   const session = useCurrentSession();
   const signOut = useSignOut();
+  const notifyError = useApiErrorToast();
 
   const actor = session.data?.actor ?? null;
   const navItem = actor ? ROLE_NAV[actor.role] : null;
@@ -39,12 +42,12 @@ export function AppTopbar() {
 
   return (
     <header className="border-b bg-card">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-6 sm:px-8">
-        <div className="flex items-center gap-6">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-8">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-6">
           <Link
             href={ROUTES.home}
             aria-label={t("home")}
-            className="flex items-center gap-2 transition-opacity hover:opacity-80"
+            className="flex shrink-0 items-center gap-2 transition-opacity hover:opacity-80"
           >
             <Image
               src="/icon.png"
@@ -53,7 +56,7 @@ export function AppTopbar() {
               height={24}
               className="size-6 object-contain dark:invert"
             />
-            <span className="text-sm font-semibold tracking-tight text-foreground">
+            <span className="hidden text-sm font-semibold tracking-tight text-foreground min-[375px]:inline">
               Nemo
             </span>
           </Link>
@@ -61,25 +64,30 @@ export function AppTopbar() {
           {navItem && (
             <nav
               aria-label={t("main")}
-              className="flex items-center gap-1 overflow-x-auto"
+              className="flex shrink-0 items-center"
             >
               <Link
                 href={navItem.href}
                 aria-current={isActive(navItem.href) ? "page" : undefined}
                 className={cn(
-                  "px-3 py-1.5 text-xs font-medium transition-colors",
+                  "inline-flex min-h-8 items-center whitespace-nowrap px-2 py-1.5 text-xs font-medium transition-colors sm:px-3",
                   isActive(navItem.href)
                     ? "bg-secondary text-primary"
                     : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
                 )}
               >
-                {t(navItem.key)}
+                {navItem.key === "operator" ? (
+                  <ShieldCheckIcon className="size-4 sm:hidden" aria-hidden />
+                ) : (
+                  <ArrowsLeftRightIcon className="size-4 sm:hidden" aria-hidden />
+                )}
+                <span className="sr-only sm:not-sr-only">{t(navItem.key)}</span>
               </Link>
             </nav>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {actor ? (
             <div className="flex items-center gap-2">
               <div className="hidden items-center gap-1.5 border border-border bg-secondary/40 px-2.5 py-1 text-xs sm:inline-flex">
@@ -99,11 +107,12 @@ export function AppTopbar() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={signOut}
+                onClick={() => void signOut.mutateAsync().catch(notifyError)}
+                disabled={signOut.isPending}
                 className="h-8 gap-1.5 px-2.5 text-xs"
               >
                 <SignOutIcon className="size-3.5" aria-hidden />
-                <span>{t("signOut")}</span>
+                <span className="sr-only min-[375px]:not-sr-only">{t("signOut")}</span>
               </Button>
             </div>
           ) : (
@@ -132,6 +141,7 @@ export function AppTopbar() {
                 <button
                   key={targetLocale}
                   type="button"
+                  aria-pressed={selected}
                   onClick={() => {
                     if (selected) return;
                     const query = Object.fromEntries(new URLSearchParams(window.location.search));

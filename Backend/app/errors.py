@@ -24,6 +24,7 @@ class ApplicationError(Exception):
         *,
         current_transfer: Transfer | None = None,
         assessment: RiskAssessment | None = None,
+        headers: dict[str, str] | None = None,
     ):
         super().__init__(message)
         self.status_code = status_code
@@ -31,6 +32,7 @@ class ApplicationError(Exception):
         self.message = message
         self.current_transfer = current_transfer
         self.assessment = assessment
+        self.headers = headers
 
 
 def error_response(
@@ -68,6 +70,7 @@ def install_error_handlers(app: FastAPI) -> None:
             exc.status_code,
             exc.code,
             exc.message,
+            exc.headers,
             current_transfer=exc.current_transfer,
             assessment=exc.assessment,
         )

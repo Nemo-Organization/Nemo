@@ -101,8 +101,8 @@ jobs:
           uv run alembic -x "url=$url" upgrade head
           uv run alembic -x "url=$url" upgrade head --sql > "$RUNNER_TEMP/offline.sql"
           tables=$(grep -c '^CREATE TABLE' "$RUNNER_TEMP/offline.sql")
-          echo "Offline SQL creates $tables tables (19 Guardian tables plus alembic_version)."
-          test "$tables" -eq 20
+          echo "Offline SQL creates $tables tables (21 Guardian tables plus alembic_version)."
+          test "$tables" -eq 22
 
   image:
     name: Container image and health smoke

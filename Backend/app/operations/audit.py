@@ -116,6 +116,7 @@ _SUMMARIES = {
     "TRANSFER_REJECTED": "Operator rejected a held transfer.",
     "TRANSFER_EXPIRED": "Transfer expired and its reservation was released.",
     "REFUND_SETTLED": "Demo controller settled an approved refund.",
+    "JUDGE_REFUND_SETTLED": "Operator settled an approved synthetic refund.",
     "AI_MODEL_REQUEST_RESERVED": "A bounded AI provider request was reserved.",
     "AI_RUNS_TIMED_OUT": "Maintenance timed out abandoned pending AI runs.",
     "SANDBOX_CLEANUP_FAILED": (

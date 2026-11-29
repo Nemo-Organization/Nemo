@@ -13,6 +13,16 @@
   padding: 0.75rem 1rem;
 }
 
+@media (width < 64rem) {
+  [data-slot="table"][data-compact] :is([data-slot="table-head"], [data-slot="table-cell"]) {
+    padding-inline: 0.5rem;
+  }
+
+  [data-slot="table"][data-compact] [data-slot="table-cell"] {
+    padding-block: 0.5rem;
+  }
+}
+
 [data-slot="table-body"] [data-slot="table-row"]:hover {
   background-color: color-mix(in oklch, var(--accent) 45%, transparent);
 }

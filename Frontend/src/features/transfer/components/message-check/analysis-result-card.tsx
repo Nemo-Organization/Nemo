@@ -70,7 +70,7 @@ export function AnalysisResultCard({
                 onClick={() => onSelectHistory(item.id)}
                 className="h-7 px-2 font-mono text-xs"
               >
-                {shortId(item.id)} - {item.finding}
+                {shortId(item.id)} - {t(`verdict.${item.finding}`)}
               </Button>
             ))}
           </div>

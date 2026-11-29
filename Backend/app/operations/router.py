@@ -15,6 +15,7 @@ from app.api.schemas import (
     OpsHoldDetail,
     PublishNotice,
     PublishResult,
+    Refund,
     Report,
     ReportDetail,
     ReportList,
@@ -35,6 +36,8 @@ from app.auth.dependencies import (
     OperatorWriter,
     settings_of,
 )
+from app.demo import refunds
+from app.errors import ApplicationError
 from app.investigation.grouping import investigate_report
 from app.investigation.language import preferred_output_language
 from app.operations import audit, holds, notices, reports, restrictions
@@ -44,6 +47,23 @@ Pagination = Annotated[PageParams, Query()]
 TransferId = Annotated[UUID, Path(alias="id")]
 ReportId = Annotated[UUID, Path(alias="id")]
 RestrictionId = Annotated[UUID, Path(alias="id")]
+RefundId = Annotated[UUID, Path(alias="id")]
+
+
+@router.post(
+    "/ops/refunds/{id}/settle",
+    operation_id="settleJudgeRefund",
+    response_model=Refund,
+    openapi_extra=CSRF_OPENAPI,
+    description="Judge mode only. OPERATOR settles an approved refund in the same sandbox once. "
+    "Repeat returns the stored result without a second credit.",
+)
+def settle_judge_refund(
+    principal: OperatorWriter, refund_id: RefundId, request: Request, session: DbSession
+) -> Refund:
+    if settings_of(request).auth_mode != "judge":
+        raise ApplicationError(403, "AUTH_MODE_DENIED", "Judge refund settlement is disabled.")
+    return refunds.settle_refund(session, principal, refund_id)
 
 
 @router.get(

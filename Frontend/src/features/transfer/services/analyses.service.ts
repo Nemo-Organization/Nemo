@@ -14,6 +14,7 @@ export async function listAnalyses(
 
 export async function createAnalysis(
   payload: CreateAnalysisRequest,
+  locale: string,
 ): Promise<AnalysisDto> {
   const form = new FormData();
   form.append("client_request_id", payload.client_request_id);
@@ -23,7 +24,7 @@ export async function createAnalysis(
   if (payload.image) form.append("image", payload.image);
 
   const { data } = await apiClient.post<AnalysisDto>("/analyses", form, {
-    headers: { "Content-Type": "multipart/form-data" },
+    headers: { "Content-Type": "multipart/form-data", "Accept-Language": locale },
   });
   return data;
 }

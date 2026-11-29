@@ -132,9 +132,11 @@ export function AppTopbar() {
                 <button
                   key={targetLocale}
                   type="button"
-                  onClick={() =>
-                    router.replace(pathname, { locale: targetLocale })
-                  }
+                  onClick={() => {
+                    if (selected) return;
+                    const query = Object.fromEntries(new URLSearchParams(window.location.search));
+                    router.replace({ pathname, query }, { locale: targetLocale });
+                  }}
                   className={cn(
                     "px-2 py-1 text-xs font-medium uppercase transition-colors",
                     selected

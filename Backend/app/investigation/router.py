@@ -23,6 +23,7 @@ from app.auth.dependencies import (
 from app.auth.principal import Principal
 from app.errors import ApplicationError
 from app.investigation import service
+from app.investigation.language import preferred_output_language
 
 router = APIRouter(tags=["Customer"])
 AnalysisId = Annotated[UUID, Path(alias="id")]
@@ -104,6 +105,7 @@ async def create_analysis(
         evidence_store=request.app.state.evidence_store,
         reasoning_model=request.app.state.reasoning_model,
         ocr_extractor=getattr(request.app.state, "ocr_extractor", None),
+        output_language=preferred_output_language(request.headers.get("Accept-Language")),
     )
     if result.replayed:
         response.status_code = 200

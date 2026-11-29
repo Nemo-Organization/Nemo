@@ -34,6 +34,7 @@ from app.evidence.ocr import OcrExtractor
 from app.evidence.storage import EvidenceStorageError, EvidenceStore, make_evidence_key
 from app.evidence.validation import ValidatedImage, validate_image_upload
 from app.investigation.citations import build_partial_dossier, validate_customer_output
+from app.investigation.language import OutputLanguage
 from app.investigation.prompts import PROMPT_VERSION
 from app.investigation.provider import ReasoningModel
 from app.investigation.quotas import ANALYSIS_KINDS, admit_ai_run
@@ -242,6 +243,7 @@ def create_analysis(
     evidence_store: EvidenceStore,
     reasoning_model: ReasoningModel,
     ocr_extractor: OcrExtractor | None = None,
+    output_language: OutputLanguage | None = None,
 ) -> Analysis:
     """Validate input, admit PENDING run, upload evidence, run bounded AI, and finalize."""
     if data.text is not None and len(data.text) > settings.ai_max_text_chars:
@@ -392,6 +394,7 @@ def create_analysis(
         deadline_monotonic=deadline_monotonic,
         ocr_text=ocr_text,
         ocr_status=ocr_status,
+        output_language=output_language,
         max_model_requests=settings.ai_max_model_requests,
         max_tool_calls=settings.ai_max_tool_calls,
         max_output_tokens=settings.ai_max_output_tokens,

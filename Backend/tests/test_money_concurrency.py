@@ -85,7 +85,7 @@ def test_competing_spends_cannot_overspend(
 ):
     binh = as_actor(open_sandbox(TestClient(bounded_app)), "Binh")
     assert money(binh.wallet()) == (5_000_000, 0, 5_000_000)
-    # Binh has no history (no behavioral warning); 3,000,000 + 3,000,000 exceeds 5,000,000.
+    # Binh has fewer than five historical payments; 3,000,000 + 3,000,000 exceeds 5,000,000.
     drafts = [binh.draft("CAFE", 3_000_000), binh.draft(second_symbol, 3_000_000)]
     browsers = [same_actor(bounded_app, binh) for _ in drafts]
 

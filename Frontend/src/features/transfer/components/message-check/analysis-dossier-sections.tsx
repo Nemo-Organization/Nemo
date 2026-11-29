@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { m } from "motion/react";
 
+import { useEvidenceText } from "@/hooks/use-evidence-text";
 import type { InvestigationDossierDto, ModelEvidenceDto } from "@/lib/api/types";
 import { itemVariants } from "@/lib/ui/motion";
 
@@ -14,6 +15,7 @@ export function AnalysisDossierSections({
   dossier?: InvestigationDossierDto | null;
 }) {
   const t = useTranslations("transfer.analysis");
+  const evidenceText = useEvidenceText();
 
   return (
     <>
@@ -38,7 +40,7 @@ export function AnalysisDossierSections({
           <p className="text-xs font-medium text-muted-foreground">{t("missingInfo")}</p>
           <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
             {evidence.missing_information.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item}>{evidenceText(item)}</li>
             ))}
           </ul>
         </m.div>
@@ -52,7 +54,7 @@ export function AnalysisDossierSections({
           <ul className="space-y-1.5 text-xs">
             {dossier.findings.map((finding) => (
               <li key={finding.id} className="border bg-secondary/25 p-2.5">
-                <p>{finding.statement}</p>
+                <p>{evidenceText(finding.statement)}</p>
               </li>
             ))}
           </ul>
@@ -66,7 +68,7 @@ export function AnalysisDossierSections({
           </p>
           <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
             {dossier.recommended_checks.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item}>{evidenceText(item)}</li>
             ))}
           </ul>
         </m.div>
@@ -77,7 +79,7 @@ export function AnalysisDossierSections({
           <p className="text-xs font-medium text-muted-foreground">{t("limitations")}</p>
           <ul className="list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
             {dossier.limitations.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item}>{evidenceText(item)}</li>
             ))}
           </ul>
         </m.div>

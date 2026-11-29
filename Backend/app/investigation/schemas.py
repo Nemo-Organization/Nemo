@@ -192,6 +192,7 @@ class InvestigationContext:
     activity: list[InvestigationActivity] = field(default_factory=list)
     citation_warnings: list[str] = field(default_factory=list)
     total_tool_bytes: int = 0
+    output_language: Literal["en", "vi"] | None = None
     root_report_id: UUID | None = None
     report_snapshot: dict[str, Any] = field(default_factory=dict)
     established_batch_ids: set[UUID] = field(default_factory=set)

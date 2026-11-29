@@ -1,4 +1,22 @@
 {
+  "evidenceText": {
+    "accessCaveat": "Bản ghi xác nhận có lượt đọc dữ liệu. Lượt đọc có thể hợp lệ và chưa đủ để quy trách nhiệm.",
+    "forwardedCaveat": "Ảnh chụp sao chép hoặc chuyển tiếp có thể chứa mã đã phát hành. Mã chưa xác định được người tiết lộ.",
+    "linkedTranscription": "Hãy đối chiếu ảnh gốc với bản chép ảnh liên kết do mô hình tạo.",
+    "modelTranscription": "Hãy đối chiếu ảnh gốc với bản chép do mô hình tạo.",
+    "ocrTranscription": "Hãy kiểm tra bản chép OCR bằng ảnh gốc.",
+    "analysisTimeout": "Phân tích đã hết thời gian. Các dữ kiện đã xác minh vẫn có giá trị.",
+    "analysisFailed": "Phân tích chưa hoàn tất. Các dữ kiện đã xác minh vẫn có giá trị.",
+    "investigationTimeout": "Điều tra đã hết thời gian. Hãy xem bằng chứng gốc và kết quả tra mã chính xác.",
+    "investigationFailed": "Điều tra chưa hoàn tất. Hãy xem bằng chứng gốc và kết quả tra mã chính xác.",
+    "relatedCaveat": "Đoạn trích cho thấy báo cáo này đáng xem xét. Mối liên hệ và nguồn tiết lộ vẫn chưa được xác minh.",
+    "traceFinding": "Dữ kiện ghi nhận xác định phạm vi điều tra. Việc truy cập có thể hợp lệ. Mã được sao chép hoặc chuyển tiếp chưa xác định người tiết lộ hay trách nhiệm.",
+    "otpCheck": "Đoạn trích có thể chứa yêu cầu cung cấp OTP hoặc thông tin bí mật. Giữ kín OTP, PIN và mã xác thực.",
+    "toolDenied": "Tham số hoặc phạm vi dữ liệu của công cụ bị từ chối.",
+    "toolUnavailable": "Không lấy được kết quả trong giới hạn của lượt chạy.",
+    "toolNotFound": "Không tìm thấy bản ghi phù hợp trong phạm vi cho phép.",
+    "toolSucceeded": "Đã lấy bằng chứng trong phạm vi quyền vận hành."
+  },
   "app": {
     "name": "Nemo Guardian",
     "description": "Chuyển tiền với tín hiệu rủi ro rõ ràng và xác minh bằng chứng bằng AI"

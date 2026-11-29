@@ -10,7 +10,7 @@ export function HoldStatusBadge({ status }: { status: OpsTransferStatusDto }) {
   const t = useTranslations("operator.holds.status");
   return (
     <StatusBadge tone={TRANSFER_STATUS_TONE[status]}>
-      {status} - {t(status)}
+      {t(status)}
     </StatusBadge>
   );
 }

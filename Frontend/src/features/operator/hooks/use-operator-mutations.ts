@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useLocale } from "next-intl";
 
 import {
   createOpsRestriction,
@@ -38,6 +39,7 @@ export function useReviewOpsReportMutation() {
 }
 
 export function useInvestigateOpsReportMutation() {
+  const locale = useLocale();
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -46,7 +48,7 @@ export function useInvestigateOpsReportMutation() {
     }: {
       reportId: string;
       payload: InvestigateReportRequest;
-    }) => investigateOpsReport(reportId, payload),
+    }) => investigateOpsReport(reportId, payload, locale),
     onSuccess: (_data, { reportId }) => {
       void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.report(reportId) });
       void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.trace(reportId) });

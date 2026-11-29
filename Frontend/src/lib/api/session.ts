@@ -19,6 +19,7 @@ const SIGNED_IN_STORAGE_KEY = "guardian.auth.signedIn";
 
 type StoredDemoMeta = {
   sandbox_id: string;
+  scenario?: DemoScenarioDto;
   expires_at: string;
   actors: ActorDto[];
   controller_csrf_token: string;
@@ -32,14 +33,6 @@ function saveDemoMeta(meta: StoredDemoMeta) {
   }
 }
 
-function clearDemoMeta() {
-  try {
-    sessionStorage.removeItem(META_STORAGE_KEY);
-  } catch {
-    // Ignore SSR errors.
-  }
-}
-
 export function readDemoMeta(): StoredDemoMeta | null {
   try {
     const raw = sessionStorage.getItem(META_STORAGE_KEY);
@@ -49,8 +42,7 @@ export function readDemoMeta(): StoredDemoMeta | null {
   }
 }
 
-function isMetaFresh(meta: StoredDemoMeta | null): meta is StoredDemoMeta {
-  if (!meta) return false;
+function isMetaFresh(meta: StoredDemoMeta): boolean {
   const expiryMs = Date.parse(meta.expires_at);
   return !Number.isNaN(expiryMs) && expiryMs > Date.now() + 60_000;
 }
@@ -93,6 +85,7 @@ export async function createDemo(
   setCsrfToken(data.actor_csrf_token);
   saveDemoMeta({
     sandbox_id: data.sandbox_id,
+    scenario: data.scenario,
     expires_at: data.expires_at,
     actors: data.actors,
     controller_csrf_token: data.controller_csrf_token,
@@ -122,7 +115,6 @@ export async function getCurrentSession(): Promise<MeDto | null> {
   } catch (error) {
     if (error instanceof AxiosError && error.response?.status === 401) {
       signOutSession();
-      clearDemoMeta();
       return null;
     }
     throw error;
@@ -132,17 +124,20 @@ export async function getCurrentSession(): Promise<MeDto | null> {
 // Loads selectable sandbox accounts, reusing the current sandbox when still valid.
 export async function prepareSignInActors(): Promise<ActorDto[]> {
   const existing = readDemoMeta();
-  if (isMetaFresh(existing)) return existing.actors;
+  if (existing && isMetaFresh(existing)) return existing.actors;
 
-  const boot = await createDemo(DEFAULT_SCENARIO);
+  const boot = await createDemo(existing?.scenario ?? DEFAULT_SCENARIO);
   return boot.actors;
 }
 
 // Signs in as the chosen sandbox actor; transparently recreates sandbox if expired.
-export async function signInAsActor(actor: ActorDto): Promise<MeDto> {
+export async function signInAsActor(
+  actor: ActorDto,
+  scenario: DemoScenarioDto,
+): Promise<MeDto> {
   const meta = readDemoMeta();
 
-  if (isMetaFresh(meta)) {
+  if (meta && isMetaFresh(meta) && (meta.scenario ?? DEFAULT_SCENARIO) === scenario) {
     try {
       const me = await selectActor(actor.id, meta.controller_csrf_token);
       markSignedIn();
@@ -153,11 +148,10 @@ export async function signInAsActor(actor: ActorDto): Promise<MeDto> {
     }
   }
 
-  const boot = await createDemo(DEFAULT_SCENARIO);
-  const matched =
-    boot.actors.find(
-      (item) => item.role === actor.role && item.display_name === actor.display_name,
-    ) ?? boot.actors.find((item) => item.role === actor.role);
+  const boot = await createDemo(scenario);
+  const matched = boot.actors.find(
+    (item) => item.role === actor.role && item.display_name === actor.display_name,
+  );
 
   if (!matched) {
     throw new Error("Matching sandbox actor not found");

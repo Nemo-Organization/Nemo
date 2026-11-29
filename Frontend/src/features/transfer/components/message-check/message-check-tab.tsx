@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PanelSkeleton } from "@/components/shared/feedback/panel-skeleton";
 import { QueryErrorState } from "@/components/shared/feedback/query-error-state";
 import { useApiErrorToast } from "@/hooks/use-api-error-toast";
+import { usePageParam } from "@/hooks/use-tab-param";
 import { useCreateAnalysisMutation } from "../../hooks/use-transfer-mutations";
 import {
   useAnalysesQuery,
@@ -30,7 +31,7 @@ export function MessageCheckTab({
   const [text, setText] = useState("");
   const [transferId, setTransferId] = useState("");
   const [orderId, setOrderId] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = usePageParam("analysis");
 
   if (analysesQuery.isPending || ordersQuery.isPending || transfersQuery.isPending) {
     return <PanelSkeleton />;

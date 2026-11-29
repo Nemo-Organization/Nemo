@@ -17,6 +17,21 @@ Generate fresh UUIDs for every sandbox. Refer to symbolic names below only in fi
 
 Linh's five historical outgoing settled transfers are VND 100,000, 200,000, 300,000, 400,000 and 500,000 over the last ten days. Median is 300,000. CAFE appears in that history. Opening funds of VND 11,500,000 and the historical debits leave a current posted balance of VND 10,000,000. All credits/debits have matching ledger entries. Other customer accounts get sufficient opening funds for their tests.
 
+## Additional seeded data
+
+Each newly created sandbox has 12 completed historical transfers, 7 orders and 6 external recipients. `FALSE_POSITIVE` also includes the shop with a mistaken restriction, for a total of 7 recipients. The additional fixtures give judges distinct inputs to try.
+
+| Fixture | Data and what to try |
+| --- | --- |
+| More recipients | Neighborhood Bookshop, City Transit Pass and Home Parcel Service. They are visible in the recipient picker alongside CAFE, Fast Refund Support and New Contact. |
+| More history | Bình has 3 purchases across the new recipients and Mai has 2. Both still start with VND 5,000,000 after their historical debits. An keeps 2 historical payments for the sparse-history case. |
+| `SHOP-4601` | Linh's VND 280,000 bookshop order with a verified VND 15,000 return fee. Try a message asking to pay that fee and compare the result with `SHOP-4502`, where the verified fee is zero in the main scenario. A matching fee alone does not establish the sender's legitimacy. |
+| `SHOP-4602`, `SHOP-4603` | Bình's VND 135,000 bookshop order with zero return fee and Mai's VND 350,000 parcel order with a verified VND 25,000 fee. |
+| Ops in `FALSE_POSITIVE` | A new complaint about a forwarded screenshot naming the shop and a parcel surcharge report already under review. Open the latter to continue review or dismiss it with a reason. |
+| Ops in `INSUFFICIENT_EVIDENCE` | A cropped reference `A-0` produces `NO_REFERENCE`. The valid-shaped reference `Z-552` produces `NO_MATCH` because it was never issued. |
+
+In `INSUFFICIENT_EVIDENCE`, explicitly select `SHOP-4502` to test an unknown fee. The order list shows verified fees before undated fees, so `SHOP-4601` appears first for Linh. The existing main refund walkthrough uses `SHOP-4502`.
+
 Provide three selectable QR fixture cards. Each supplies a synthetic recipient ID and amount, validated server-side. Also allow a typed amount and a recipient selected from same-sandbox fixtures. Camera scanning is optional post-contest work. Card labels describe the scenario and never pre-populate the AI answer.
 
 ## MAIN_REFUND

@@ -110,36 +110,39 @@ def test_lists_are_scoped_paginated_and_deterministic(browser, pg_engine: Engine
     boot_b = start_demo(second)
     expected_a = external_ids(pg_engine, boot_a["sandbox_id"])
     expected_b = external_ids(pg_engine, boot_b["sandbox_id"])
-    assert len(expected_a) == 4 and len(expected_b) == 3, "SHOP_REAL only in FALSE_POSITIVE"
+    assert len(expected_a) == 7 and len(expected_b) == 6, "SHOP_REAL only in FALSE_POSITIVE"
 
     full_a = get_ok(first, RECIPIENTS)
     RecipientList.model_validate(full_a)
-    assert (full_a["total"], full_a["limit"], full_a["offset"]) == (4, 20, 0)
+    assert (full_a["total"], full_a["limit"], full_a["offset"]) == (7, 20, 0)
     assert ids(full_a) == expected_a
     full_b = get_ok(second, RECIPIENTS)
-    assert (full_b["total"], ids(full_b)) == (3, expected_b)
+    assert (full_b["total"], ids(full_b)) == (6, expected_b)
     assert not set(expected_a) & set(expected_b)
     assert get_ok(first, RECIPIENTS) == full_a, "repeat reads are identical"
 
-    pages = [get_ok(first, RECIPIENTS, limit=1, offset=offset) for offset in range(5)]
-    assert [(p["total"], p["limit"], p["offset"]) for p in pages] == [(4, 1, i) for i in range(5)]
+    pages = [get_ok(first, RECIPIENTS, limit=1, offset=offset) for offset in range(8)]
+    assert [(p["total"], p["limit"], p["offset"]) for p in pages] == [(7, 1, i) for i in range(8)]
     assert [item for page in pages for item in ids(page)] == expected_a
     assert pages[-1]["items"] == []
     window = get_ok(first, RECIPIENTS, limit=2, offset=1)
-    assert (window["total"], ids(window)) == (4, expected_a[1:3])
+    assert (window["total"], ids(window)) == (7, expected_a[1:3])
     beyond = get_ok(first, RECIPIENTS, limit=100, offset=50)
-    assert (beyond["total"], beyond["items"], beyond["limit"]) == (4, [], 100)
+    assert (beyond["total"], beyond["items"], beyond["limit"]) == (7, [], 100)
 
     # Linh in sandbox A gets three more orders: a same-timestamp pair and an unknown-fee order.
     with Session(pg_engine) as db, db.begin():
         linh = next(
             a for a in rows(db, models.Actor, boot_a["sandbox_id"]) if a.display_name == "Linh"
         )
-        (shop,) = [
-            o
-            for o in rows(db, models.Order, boot_a["sandbox_id"])
-            if o.customer_actor_id == linh.id
-        ]
+        shop, bookshop = sorted(
+            (
+                o
+                for o in rows(db, models.Order, boot_a["sandbox_id"])
+                if o.customer_actor_id == linh.id
+            ),
+            key=lambda order: order.order_reference,
+        )
         newer = shop.fee_verified_at + timedelta(hours=12)
         extras = [
             models.Order(
@@ -156,23 +159,23 @@ def test_lists_are_scoped_paginated_and_deterministic(browser, pg_engine: Engine
             for n in (1, 2, 3)
         ]
         db.add_all(extras)
-        shop_id = str(shop.id)
+        shop_id, bookshop_id = str(shop.id), str(bookshop.id)
         tied, undated = [str(o.id) for o in extras[:2]], str(extras[2].id)
-    expected_orders = [*sorted(tied, key=uuid.UUID, reverse=True), shop_id, undated]
+    expected_orders = [*sorted(tied, key=uuid.UUID, reverse=True), shop_id, bookshop_id, undated]
 
     orders = get_ok(first, ORDERS)
     OrderList.model_validate(orders)
-    assert (orders["total"], orders["limit"], orders["offset"]) == (4, 20, 0)
+    assert (orders["total"], orders["limit"], orders["offset"]) == (5, 20, 0)
     assert ids(orders) == expected_orders, "newest timestamp first, then id; unknown time last"
     assert get_ok(first, ORDERS) == orders
     sliced = get_ok(first, ORDERS, limit=1, offset=2)
-    assert (sliced["total"], ids(sliced)) == (4, [shop_id])
+    assert (sliced["total"], ids(sliced)) == (5, [shop_id])
     tail = get_ok(first, ORDERS, limit=2, offset=3)
-    assert (tail["total"], ids(tail)) == (4, expected_orders[3:])
+    assert (tail["total"], ids(tail)) == (5, expected_orders[3:])
 
     before = snapshot(pg_engine, boot_b["sandbox_id"])
     orders_b = get_ok(second, ORDERS)
-    assert orders_b["total"] == 1 and orders_b["items"][0]["order_reference"] == "SHOP-4502"
+    assert orders_b["total"] == 2 and orders_b["items"][0]["order_reference"] == "SHOP-4502"
     assert not set(ids(orders_b)) & set(expected_orders)
     get_ok(second, RECIPIENTS, limit=2)
     get_ok(second, ME)
@@ -245,7 +248,7 @@ def test_order_fee_zero_and_unknown_are_distinct(browser, pg_engine: Engine):
         (wallet,) = get_ok(client, ME)["accounts"]
         response = client.get(ORDERS)
         assert response.status_code == 200, response.text
-        (order,) = response.json()["items"]
+        order = next(o for o in response.json()["items"] if o["order_reference"] == "SHOP-4502")
         assert set(order) == ORDER_FIELDS, "required nullable fields stay present"
         assert (order["order_reference"], order["original_amount_vnd"]) == ("SHOP-4502", 500_000)
         assert order["merchant_name"]
@@ -341,8 +344,8 @@ def test_operator_cannot_read_customer_only_lists(browser, pg_engine: Engine):
     client = browser()
     bootstrap = start_demo(client)
     linh_token = client.cookies.get("guardian_session")
-    assert get_ok(client, RECIPIENTS)["total"] == 3
-    assert get_ok(client, ORDERS)["total"] == 1
+    assert get_ok(client, RECIPIENTS)["total"] == 6
+    assert get_ok(client, ORDERS)["total"] == 2
 
     select_actor(client, bootstrap, "Ops")
     linh = actor_named(bootstrap, "Linh")

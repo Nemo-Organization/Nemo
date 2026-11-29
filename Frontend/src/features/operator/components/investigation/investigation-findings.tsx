@@ -13,6 +13,7 @@ import { Collapse } from "@/components/motion/collapse";
 import { StatusBadge } from "@/components/shared/display/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { useDateTimeFormatter } from "@/hooks/use-date-formatter";
+import { useEvidenceText } from "@/hooks/use-evidence-text";
 import { shortId } from "@/lib/format";
 import { itemVariants } from "@/lib/ui/motion";
 import {
@@ -44,6 +45,7 @@ export function InvestigationFindings({
   trace: TraceDto;
 }) {
   const t = useTranslations("operator.investigation");
+  const evidenceText = useEvidenceText();
   const formatDateTime = useDateTimeFormatter();
   const [showActivity, setShowActivity] = useState(false);
 
@@ -66,7 +68,7 @@ export function InvestigationFindings({
         variants={itemVariants}
         className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
       >
-        <StatusBadge tone={RUN_STATUS_TONE[run.status]}>{run.status}</StatusBadge>
+        <StatusBadge tone={RUN_STATUS_TONE[run.status]}>{t(`runStatus.${run.status}`)}</StatusBadge>
         {activity.length > 0 && (
           <span className="tabular-nums">
             {t("activityCount", {
@@ -90,7 +92,7 @@ export function InvestigationFindings({
                   {t(`relation.${finding.relation}`)}
                 </StatusBadge>
                 <div className="min-w-0 space-y-1">
-                  <p className="text-sm">{finding.statement}</p>
+                  <p className="text-sm">{evidenceText(finding.statement)}</p>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                     <span>{t("findings.sources")}</span>
                     {finding.source_ids.map((sourceId) => {
@@ -98,7 +100,7 @@ export function InvestigationFindings({
                       return (
                         <span key={sourceId} className="font-mono">
                           {sourceId}
-                          {src ? ` (${src.kind.replaceAll("_", " ")})` : ""}
+                          {src ? ` (${t(`sourceKind.${src.kind}`)})` : ""}
                         </span>
                       );
                     })}
@@ -134,10 +136,10 @@ export function InvestigationFindings({
                       {shortId(item.report_id)}
                     </span>
                     <span className="text-muted-foreground">: </span>
-                    {item.summary ?? item.rationale}
+                    {item.summary ?? evidenceText(item.rationale)}
                   </p>
                   {item.status && (
-                    <ReportStatusBadge status={item.status} withLabel={false} />
+                    <ReportStatusBadge status={item.status} />
                   )}
                 </li>
               ))}
@@ -168,7 +170,7 @@ export function InvestigationFindings({
           <h3 className={SECTION_TITLE}>{t("missing")}</h3>
           <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
             {run.missing_information.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item}>{evidenceText(item)}</li>
             ))}
           </ul>
         </m.section>
@@ -185,7 +187,7 @@ export function InvestigationFindings({
           </p>
           <ul className="list-disc space-y-1 pl-5 text-xs">
             {limitations.map((item) => (
-              <li key={item}>{item}</li>
+              <li key={item}>{evidenceText(item)}</li>
             ))}
           </ul>
         </m.section>
@@ -215,11 +217,11 @@ export function InvestigationFindings({
                   {activity.map((item) => (
                     <li key={item.step} className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="tabular-nums text-muted-foreground">{item.step}.</span>
-                      <span className="font-mono">{item.tool}</span>
+                      <span>{t(`tool.${item.tool}`)}</span>
                       <StatusBadge tone={ACTIVITY_STATUS_TONE[item.status]}>
-                        {item.status}
+                        {t(`activityStatus.${item.status}`)}
                       </StatusBadge>
-                      <span className="text-muted-foreground">{item.summary}</span>
+                      <span className="text-muted-foreground">{evidenceText(item.summary)}</span>
                     </li>
                   ))}
                 </ol>

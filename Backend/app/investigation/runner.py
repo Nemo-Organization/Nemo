@@ -24,6 +24,7 @@ from app.investigation.citations import (
     validate_customer_output,
     validate_ops_candidate,
 )
+from app.investigation.language import localized_prompt
 from app.investigation.prompts import (
     CITATION_REPAIR_PROMPT,
     CUSTOMER_SYSTEM_PROMPT,
@@ -173,7 +174,7 @@ class InvestigationRunner:
         return self._run(
             context,
             messages,
-            CUSTOMER_SYSTEM_PROMPT,
+            localized_prompt(CUSTOMER_SYSTEM_PROMPT, context.output_language),
             CustomerModelOutput,
             candidate_validator=validator,
             candidate_comparator=is_better_customer_candidate,
@@ -200,7 +201,7 @@ class InvestigationRunner:
         return self._run(
             context,
             messages,
-            OPS_SYSTEM_PROMPT,
+            localized_prompt(OPS_SYSTEM_PROMPT, context.output_language),
             OpsModelOutput,
             candidate_validator=validate_ops_candidate,
             candidate_comparator=is_better_ops_candidate,

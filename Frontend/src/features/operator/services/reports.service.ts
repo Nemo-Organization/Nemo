@@ -37,10 +37,12 @@ export async function reviewOpsReport(
 export async function investigateOpsReport(
   reportId: string,
   payload: InvestigateReportRequest,
+  locale: string,
 ): Promise<InvestigationDto> {
   const { data } = await apiClient.post<InvestigationDto>(
     `/ops/reports/${reportId}/investigate`,
     payload,
+    { headers: { "Accept-Language": locale } },
   );
   return data;
 }

@@ -20,9 +20,12 @@ import { roleHomeRoute } from "@/config/routes";
 import { useApiErrorToast } from "@/hooks/use-api-error-toast";
 import { useCurrentSession } from "@/hooks/use-session";
 import { useRouter } from "@/i18n/navigation";
-import type { ActorDto } from "@/lib/api/types";
+import { readDemoMeta } from "@/lib/api/session";
+import type { ActorDto, DemoScenarioDto } from "@/lib/api/types";
 import { useSignInActorsQuery, useSignInMutation } from "../hooks/use-sign-in";
 import { ActorOptionCard } from "./actor-option-card";
+
+const SCENARIOS = ["MAIN_REFUND", "FALSE_POSITIVE", "INSUFFICIENT_EVIDENCE"] as const;
 
 export function SignInView() {
   const t = useTranslations("auth.signIn");
@@ -36,6 +39,7 @@ export function SignInView() {
   const signInMutation = useSignInMutation();
 
   const [pickedActorId, setPickedActorId] = useState<string | null>(null);
+  const [pickedScenario, setPickedScenario] = useState<DemoScenarioDto | null>(null);
 
   useEffect(() => {
     if (signedInActor) {
@@ -55,6 +59,8 @@ export function SignInView() {
   }
 
   const actors = actorsQuery.data ?? [];
+  const currentScenario = readDemoMeta()?.scenario ?? "MAIN_REFUND";
+  const scenario = pickedScenario ?? currentScenario;
   const customers = actors.filter((a) => a.role === "CUSTOMER");
   const operators = actors.filter((a) => a.role === "OPERATOR");
   const selectedActor: ActorDto | null =
@@ -64,7 +70,7 @@ export function SignInView() {
     event.preventDefault();
     if (!selectedActor) return;
     try {
-      const me = await signInMutation.mutateAsync(selectedActor);
+      const me = await signInMutation.mutateAsync({ actor: selectedActor, scenario });
       router.replace(roleHomeRoute(me.actor.role));
     } catch (error) {
       notifyError(error);
@@ -99,6 +105,31 @@ export function SignInView() {
               className="flex flex-col gap-6"
             >
               <CardContent className="space-y-5">
+                <div className="space-y-2">
+                  <label htmlFor="demo-scenario" className="text-sm font-medium">
+                    {t("scenario.label")}
+                  </label>
+                  <select
+                    id="demo-scenario"
+                    className="h-10 w-full border border-input bg-background px-3 text-sm"
+                    value={scenario}
+                    disabled={signInMutation.isPending}
+                    onChange={(event) =>
+                      setPickedScenario(
+                        SCENARIOS.find((option) => option === event.target.value) ?? null,
+                      )
+                    }
+                  >
+                    {SCENARIOS.map((option) => (
+                      <option key={option} value={option}>
+                        {t(`scenario.${option}`)}
+                      </option>
+                    ))}
+                  </select>
+                  {scenario !== currentScenario && (
+                    <p className="text-xs text-muted-foreground">{t("scenario.freshSandbox")}</p>
+                  )}
+                </div>
                 {customers.length > 0 && (
                   <section className="space-y-2">
                     <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">

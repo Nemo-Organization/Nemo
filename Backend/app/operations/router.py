@@ -36,6 +36,7 @@ from app.auth.dependencies import (
     settings_of,
 )
 from app.investigation.grouping import investigate_report
+from app.investigation.language import preferred_output_language
 from app.operations import audit, holds, notices, reports, restrictions
 
 router = APIRouter(tags=["Operations"])
@@ -101,6 +102,7 @@ def investigate(
         body.client_request_id,
         settings=settings_of(request),
         reasoning_model=reasoning_model,
+        output_language=preferred_output_language(request.headers.get("Accept-Language")),
     )
 
 

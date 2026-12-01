@@ -14,6 +14,7 @@ import {
   listRecipients,
   listTransfers,
 } from "../services";
+import type { TransferListParams } from "../types/transfer.types";
 
 export const transferQueryKeys = {
   all: ["transfer"] as const,
@@ -22,7 +23,7 @@ export const transferQueryKeys = {
     paginatedKey(["transfer", "recipients"] as const, params),
   orders: (params?: PaginationParams) =>
     paginatedKey(["transfer", "orders"] as const, params),
-  transfers: (params?: PaginationParams) =>
+  transfers: (params?: TransferListParams) =>
     paginatedKey(["transfer", "transfers"] as const, params),
   transfer: (id: string) => ["transfer", "transfer", id] as const,
   analyses: (params?: PaginationParams) =>
@@ -59,10 +60,11 @@ export function useOrdersQuery(params?: PaginationParams, enabled = true) {
   });
 }
 
-export function useTransfersQuery(params?: PaginationParams, enabled = true) {
+export function useTransfersQuery(params?: TransferListParams, enabled = true) {
+  const listParams = { ...params, direction: params?.direction ?? "OUTGOING" } as const;
   return useQuery({
-    queryKey: transferQueryKeys.transfers(params),
-    queryFn: () => listTransfers(params),
+    queryKey: transferQueryKeys.transfers(listParams),
+    queryFn: () => listTransfers(listParams),
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     enabled,

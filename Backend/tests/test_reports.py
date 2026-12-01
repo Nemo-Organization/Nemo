@@ -46,7 +46,7 @@ def test_report_ownership_and_recipient_consistency(browser):
     analysis = post_analysis(customer, text="A-017", transfer_id=draft["id"])
     assert analysis.status_code == 201, analysis.text
     for changes in (
-        {"recipient_account_id": other.wallet_id},
+        {"recipient_account_id": customer.wallet_id},
         {"recipient_account_id": foreign.recipient_id("CAFE")},
         {"transfer_id": other.draft("NEW_RECIPIENT", 20_000)["id"]},
         {"analysis_id": post_analysis(other, text="A-017").json()["id"]},

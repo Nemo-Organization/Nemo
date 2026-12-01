@@ -19,8 +19,8 @@ from app.db import create_database_engine
 from app.demo import fixtures
 from app.settings import Settings
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
-ACTOR_ORDER = ("LINH", "AN", "BINH", "MAI", "OPS")
+LEGACY_ACTOR_KEYS = frozenset(("LINH", "AN", "BINH", "MAI", "OPS"))
+ACTOR_ORDER = ("LINH", "AN", "BINH", "MAI", "SHOP", "OPS")
 _BATCH_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{0,47}$")
 
 
@@ -47,10 +47,14 @@ def _expires_at(value: str) -> datetime:
     return result
 
 
-def _assert_external_path(path: Path) -> Path:
+def external_credential_path(path: Path) -> Path:
     resolved = path.expanduser().resolve()
+    source_root = Path(__file__).resolve().parents[1]
+    # The checkout nests the backend under Nemo; Docker copies it directly into /app.
+    if source_root.name == "Backend":
+        source_root = source_root.parent
     try:
-        resolved.relative_to(REPOSITORY_ROOT)
+        resolved.relative_to(source_root)
     except ValueError:
         return resolved
     raise ValueError("Credential manifests must be stored outside the Git repository.")
@@ -94,7 +98,7 @@ def secrets_token() -> str:
 
 
 def write_manifest(path: Path, manifest: dict[str, Any]) -> Path:
-    output = _assert_external_path(path)
+    output = external_credential_path(path)
     flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
     descriptor = os.open(output, flags, 0o600)
     try:
@@ -110,7 +114,7 @@ def write_manifest(path: Path, manifest: dict[str, Any]) -> Path:
 
 
 def read_manifest(path: Path) -> dict[str, Any]:
-    source = _assert_external_path(path)
+    source = external_credential_path(path)
     with source.open(encoding="utf-8") as file:
         return validate_manifest(json.load(file))
 
@@ -136,6 +140,7 @@ def validate_manifest(manifest: Any) -> dict[str, Any]:
         raise ValueError("Manifest cannot contain more than 32 workspaces.")
     indexes: set[int] = set()
     usernames: set[str] = set()
+    batch_actors: set[str] | None = None
     for workspace in workspaces:
         if not isinstance(workspace, dict):
             raise ValueError("Malformed workspace entry.")
@@ -144,14 +149,16 @@ def validate_manifest(manifest: Any) -> dict[str, Any]:
         if not isinstance(index, int) or isinstance(index, bool) or index < 1 or index in indexes:
             raise ValueError("Workspace indexes must be unique positive integers.")
         indexes.add(index)
-        if not isinstance(accounts, list) or len(accounts) != len(ACTOR_ORDER):
-            raise ValueError("Each workspace must contain all five actor accounts.")
-        manifest_actors = {entry.get("actor") for entry in accounts if isinstance(entry, dict)}
-        if manifest_actors != set(ACTOR_ORDER):
-            raise ValueError("Each workspace must contain Linh, An, Binh, Mai and Ops.")
+        if not isinstance(accounts, list):
+            raise ValueError("Malformed workspace accounts.")
+        actors: set[str] = set()
         for entry in accounts:
             if not isinstance(entry, dict):
                 raise ValueError("Malformed account entry.")
+            actor = entry.get("actor")
+            if not isinstance(actor, str) or actor in actors:
+                raise ValueError("Manifest has an invalid or duplicate actor.")
+            actors.add(actor)
             username = entry.get("username")
             password = entry.get("password")
             if (
@@ -163,6 +170,14 @@ def validate_manifest(manifest: Any) -> dict[str, Any]:
             ):
                 raise ValueError("Manifest has an invalid or duplicate credential.")
             usernames.add(username)
+        if actors not in (LEGACY_ACTOR_KEYS, set(ACTOR_ORDER)):
+            raise ValueError(
+                "Each workspace must contain all current or all legacy actor accounts."
+            )
+        if batch_actors is None:
+            batch_actors = actors
+        elif batch_actors != actors:
+            raise ValueError("Every workspace in a batch must contain the same actors.")
     manifest["batch_name"] = batch
     manifest["expires_at"] = expiry.isoformat()
     return manifest
@@ -232,11 +247,11 @@ def _existing_batch(session: Session, manifest: dict[str, Any]) -> bool:
 
 def apply_manifest(engine, manifest: dict[str, Any]) -> tuple[int, bool]:
     manifest = validate_manifest(manifest)
-    password_hashes = {
-        account["username"]: hash_password(account["password"])
+    usernames = [
+        account["username"]
         for workspace in manifest["workspaces"]
         for account in workspace["accounts"]
-    }
+    ]
     with Session(engine) as session, session.begin():
         session.execute(
             text("SELECT pg_advisory_xact_lock(hashtextextended(:batch, 0))"),
@@ -247,7 +262,6 @@ def apply_manifest(engine, manifest: dict[str, Any]) -> tuple[int, bool]:
         expiry = datetime.fromisoformat(manifest["expires_at"])
         if expiry <= session.scalar(select(func.now())):
             raise ValueError("Expiry must be in the future for a new batch.")
-        usernames = list(password_hashes)
         collision = session.scalar(
             select(models.JudgeAccount.username)
             .where(models.JudgeAccount.username.in_(usernames))
@@ -262,11 +276,12 @@ def apply_manifest(engine, manifest: dict[str, Any]) -> tuple[int, bool]:
                 manifest["scenario"],
                 created_at=now,
                 expires_at=expiry,
+                include_shop=len(workspace["accounts"]) == len(ACTOR_ORDER),
             )
             accounts = [
                 models.JudgeAccount(
                     username=account["username"],
-                    password_hash=password_hashes[account["username"]],
+                    password_hash=hash_password(account["password"]),
                     batch_name=manifest["batch_name"],
                     workspace_index=workspace["workspace_index"],
                     sandbox_id=seeded.id,
@@ -307,9 +322,8 @@ def main() -> int:
                 scenario=arguments.scenario,
                 expires_at=arguments.expires_at,
             )
-            output = write_manifest(arguments.out, manifest)
+            write_manifest(arguments.out, manifest)
             print(f"Generated credentials for {len(manifest['workspaces'])} workspaces.")
-            print(f"Private manifest: {output}")
             return 0
         manifest = read_manifest(arguments.manifest)
         settings = Settings()

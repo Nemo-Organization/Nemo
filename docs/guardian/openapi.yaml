@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Guardian API
-  version: 1.5.0
+  version: 1.6.0
   description: 'Nemo contest contract. Synthetic finance; server-authenticated customer/operator roles. Datetimes
     are UTC and money is integer VND. Lists order newest first by timestamp then ID, except recipients by display_name
     then ID. Unknown /api paths return JSON errors. All responses with identity, money or evidence use Cache-Control:
@@ -12,6 +12,7 @@ info:
     recipient_account_id filtering on listRestrictions, and additive read-only display/context projections
     matching the Guardian schema. Revision 1.5 adds judge login/logout, deployment auth mode, isolated
     credential-bound sandboxes and Ops refund settlement without relaxing existing authorization or ledger guards.
+    Revision 1.6 adds same-sandbox customer transfer recipients and settled incoming receipts.
     No chat, streaming or
     public tool-execution endpoint is introduced. AI tools cannot mutate money, restrictions or notices.'
 servers:
@@ -481,7 +482,8 @@ paths:
       operationId: listRecipients
       tags:
       - Customer
-      description: Seeded recipients in this sandbox, with masked identifiers.
+      description: Ownerless accounts and other customers' wallets in this sandbox, with masked identifiers.
+        All accounts owned by the caller are excluded. Ordered by display_name then ID.
       security:
       - actorCookie: []
       responses:
@@ -623,7 +625,11 @@ paths:
       operationId: listTransfers
       tags:
       - Customer
-      description: Transfers sent by the authenticated customer.
+      description: OUTGOING lists the authenticated customer's sent transfers and reconciles passed deadlines.
+        INCOMING lists only SUCCEEDED transfers into the caller's accounts, with masked sender identity,
+        zero reserved_amount_vnd, and null assessment, review_reason, customer_name, held_at and
+        reviewed_by_name. Both lists order by created_at then ID descending. Incoming receipts grant access
+        only through this list.
       security:
       - actorCookie: []
       responses:
@@ -689,12 +695,21 @@ paths:
           type: integer
           minimum: 0
           default: 0
+      - name: direction
+        in: query
+        schema:
+          type: string
+          enum:
+          - OUTGOING
+          - INCOMING
+          default: OUTGOING
     post:
       operationId: createTransfer
       tags:
       - Customer
       description: Immutable draft with a 30-minute lifetime. Does not reserve money. UUID client key replays identical
-        input with 200; changed data returns 409.
+        input with 200; changed data returns 409. The sender must be the caller's own wallet. The recipient must
+        be an ownerless account or another customer's wallet in the same sandbox.
       security:
       - actorCookie: []
       responses:
@@ -771,7 +786,7 @@ paths:
       operationId: getTransfer
       tags:
       - Customer
-      description: Customer-owned transfer; reconcile expiry before returning.
+      description: Sender-owned transfer with its latest assessment. Reconciles expiry before returning.
       security:
       - actorCookie: []
       responses:
@@ -2966,8 +2981,20 @@ components:
       properties:
         id: *id001
         sender_account_id: *id001
+        sender:
+          anyOf:
+          - $ref: '#/components/schemas/Recipient'
+          - type: 'null'
+          default: null
+          description: Masked identity of the sending account.
         recipient:
           $ref: '#/components/schemas/Recipient'
+        direction:
+          type: string
+          enum:
+          - OUTGOING
+          - INCOMING
+          default: OUTGOING
         amount_vnd: *id003
         status:
           type: string

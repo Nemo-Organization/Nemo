@@ -2,7 +2,7 @@
 
 Guardian protects a customer before a transfer and helps an operator investigate the evidence behind recipient warnings. Refund impersonation is the primary contest scenario. This pack describes the implemented application and its acceptance requirements.
 
-Status — API contract v1.5 and judge authentication are implemented locally. The backend includes the synthetic customer/operator flows, demo mode and pre-issued judge credentials; hosted HTTPS proxy, staging account provisioning and provider billing remain unverified. No deployment is performed by this local change.
+Status — API contract v1.6 adds settled incoming receipts and same-sandbox transfers between customers. The judge suite CLI prepares ten private three-scenario bundles. Hosted HTTPS, staging provisioning and provider billing remain release checks.
 
 ## Reading order
 
@@ -20,21 +20,22 @@ Status — API contract v1.5 and judge authentication are implemented locally. T
 | [API examples](api-examples.md) | Concrete request sequence, acknowledgement and failure handling |
 | [Scenarios and demo](scenarios.md) | Fixture blueprint, three-minute video, judge walkthrough |
 | [User guide and UAT](uat-guide.md) | Role-based usage instructions, prerequisites and step-by-step acceptance cases |
+| [v1.6 deployment handoff](release-1.6.md) | Build configuration, thirty-workspace provisioning and hosted smoke checks |
 | [AI evaluation](evaluation.md) | Model output, baselines, held-out cases and failure handling |
 | [Delivery plan](../superpowers/plans/2026-11-23-guardian.md) | Tasks, owners, exact files, interfaces, schedule and checks |
 | [Backend API implementation plan](../superpowers/plans/2026-11-24-guardian-backend-api.md) | Detailed backend tasks, all 32 operations, transaction rules, tests and FE handoff gates |
 | [Frontend integration notes](frontend-integration-notes.md) | Historical mock/contract differences, DTO mapping and integration sequence |
-| [Cloud deployment](cloud-deployment.md) | Historical deployment planning reference; not a verified release procedure |
+| [Cloud deployment](cloud-deployment.md) | Current GCP Cloud Run/Cloud SQL proposal and operator gates; cloud execution pending |
 | [Agent prompts](agent-prompts.md) | Small implementation assignments with acceptance gates |
 | [Decisions and expansion](decisions-and-expansion.md) | Assumptions, open dependencies and post-contest expansion |
 | [Validation record](validation.md) | Checks already performed and implementation checks still pending |
 
 ## Implementation baseline
 
-- Current source contract — OpenAPI v1.5.0, 39 operations across 34 paths; judge authentication, isolated credential-bound sandboxes and Ops refund settlement are implemented in the source checkout. See [Backend README](../../Backend/README.md) for implementation details.
+- Current source contract — OpenAPI v1.6.0, 39 operations across 34 paths. See [Backend README](../../Backend/README.md) for provisioning, judge authentication and transfer receipts.
 - Current frontend — Next.js App Router, React, TypeScript, Tailwind and next-intl; sign-in, role-based navigation and customer/operator workflows are integrated with the API in source.
-- Runtime/deployment — The v1.5 web and API passed local browser checks using a disposable database. Hosted HTTPS, staging credentials and the live provider remain open release checks. See the [validation record](validation.md).
-- Hosting design — Next.js and FastAPI use a same-origin browser path; PostgreSQL and evidence storage are private. The cloud document is a planning reference, not evidence that resources were provisioned.
+- Runtime/deployment — The v1.6 web/API passed local receiver browser checks and real development-provider/storage UAT. The [live report](results/2026-12-01-live-uat.md) distinguishes functional passes, the initial AI narrative defect and its retest. Hosted Cloud SQL/GCS, HTTPS and production credentials remain separate release gates. See the [validation record](validation.md).
+- Hosting design — GCP Cloud Run and Cloud SQL PostgreSQL are the judging target; Neon is development only. Next.js and FastAPI retain a same-origin browser path. The [cloud plan](cloud-deployment.md) records container, connectivity and private Cloud Storage preparation; no GCP resources have been provisioned by this change.
 - Contest theme — Anti-Fraud. AI interprets evidence and selects bounded read-only verification steps, returning validated source-linked dossiers. Exact system tracing supports investigation. Server code authenticates users, calculates money and enforces human-approved decisions.
 - Customer and operator are the two application roles. The demo controller only manages synthetic scenarios.
 - All payment balances, orders, partners and financial outcomes in the contest build are synthetic. Runtime behavior, database writes, permission checks and risk decisions require environment-specific acceptance; the current local evidence does not establish hosted release readiness.

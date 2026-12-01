@@ -34,6 +34,15 @@ def sent_by(principal: Principal) -> tuple[ColumnElement[bool], ...]:
     )
 
 
+def settled_receipts_for(principal: Principal) -> tuple[ColumnElement[bool], ...]:
+    """List-only scope for settled transfers into the calling customer's wallets."""
+    return (
+        models.Transfer.sandbox_id == principal.sandbox_id,
+        models.Transfer.recipient_account_id.in_(own_wallet_ids(principal)),
+        models.Transfer.status == "SUCCEEDED",
+    )
+
+
 def owned_transfer(session: Session, principal: Principal, transfer_id: UUID) -> models.Transfer:
     """The caller's own transfer, or 404 for missing and inaccessible IDs alike."""
     transfer = session.scalar(

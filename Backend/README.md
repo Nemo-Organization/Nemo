@@ -22,7 +22,7 @@ FastAPI foundation for Nemo's Guardian anti-fraud application. Python 3.12, Pyda
 - Notices and audit (Task 13): previewNotice, publishNotices, listNotifications, markNoticeRead and listAudit. Publication requires a resolved report and a trace-matched batch; identical retries create no duplicates and changed copy returns 409.
 - Maintenance (Task 14): `python -m app.maintenance` performs transfer expiry, abandoned-run recovery and retryable private-object/sandbox cleanup.
 
-All **39 OpenAPI v1.5.0 operations across 34 paths** are implemented, including health, mode discovery, judge login/logout and Ops refund settlement. The database has 21 tables / 174 columns with migration head `0002_judge_auth`. Product requirements, schema and API contract live in [the delivery pack](../docs/guardian/README.md).
+All **39 OpenAPI v1.6.0 operations across 34 paths** are implemented, including judge login/logout, Ops refund settlement and incoming transfer receipts. The database has 21 tables / 174 columns with migration head `0002_judge_auth`. Product requirements, schema and API contract live in [the delivery pack](../docs/guardian/README.md).
 
 Whole-contract acceptance validates the live OpenAPI document and actual HTTP response bodies against the shared schemas. It exercises the primary journey, failed/timed-out AI variants, false-positive correction and independent concurrent sandboxes on disposable PostgreSQL. Deterministic injected AI/storage adapters prove backend behavior; frontend proxy/browser integration, hosted deployment and live provider/storage verification are separate gates.
 
@@ -38,7 +38,7 @@ The command releases due transfer reservations through the shared account-first 
 
 Output is redacted JSON with `expired_transfers`, `timed_out_runs`, `purged_sandboxes`, `deleted_objects` and `failed_sandboxes`. Exit status is 0 for success, 1 for incomplete cleanup or dependency failure, and 2 for an unconfigured database. Repeated or overlapping runs converge. There is no HTTP cleanup endpoint.
 
-For Cloud Run, configure `guardian-maintenance` from the backend image with command `python` and arguments `-m,app.maintenance`. Inject its separate `DATABASE_URL`, `EVIDENCE_BUCKET` and the actual `EVIDENCE_S3_*` settings in the configuration table below. The older generic AWS storage names in the planning runbook do not configure this adapter. An authorized operator can invoke the prepared job with:
+For Cloud Run, configure `guardian-maintenance` from the backend image with command `python` and arguments `-m,app.maintenance`. Inject its separate Cloud SQL `DATABASE_URL`, `EVIDENCE_BUCKET` and the actual `EVIDENCE_S3_*` settings in the configuration table below. Hosted private GCS interoperability or a native adapter must pass the cloud runbook's storage gate before judging. An authorized operator can invoke the prepared job with:
 
 ```text
 gcloud run jobs execute guardian-maintenance --region=REGION --wait
@@ -137,16 +137,16 @@ Implemented operations are at `/openapi.json`. The full planned contract is `../
 | Environment | Database location | Backend configuration |
 | --- | --- | --- |
 | Everyday development | Dedicated Neon development branch/database | Private `.env` contains that branch's TLS connection URL |
-| Shared online demo | Separate Neon demo branch/database | Cloud Run injects the demo URL from Secret Manager |
+| Shared online demo | GCP Cloud SQL for PostgreSQL | Planned Cloud Run attachment and Secret Manager credentials; see the cloud runbook |
 | Backend integration tests | Dedicated disposable PostgreSQL database | `TEST_DATABASE_URL`, isolated from development and the live demo |
-| Alternative provider | Supabase PostgreSQL | Use a direct connection or the session pooler and retain TLS |
+| Alternative development provider | Supabase PostgreSQL | Development only; use a direct connection or session pooler and retain TLS |
 
-Neon is the proposed default because this application already implements its own backend and primarily needs PostgreSQL. Supabase is a supported alternative. Verify current quotas in [Neon pricing](https://neon.com/pricing) or [Supabase pricing](https://supabase.com/pricing) before exposing the judging URL. A free plan has resource and availability limits.
+Neon is for development. The agreed judging deployment keeps PostgreSQL on GCP through Cloud SQL, with separate runtime, migration and maintenance users. Cloud resources have not been provisioned by this change; follow the [GCP deployment plan](../docs/guardian/cloud-deployment.md) and verify project permissions and actual service costs before deployment.
 
-### Connect Neon or Supabase
+### Connect Neon or Supabase for development
 
 1. Create a project in the selected provider. Choose a region close to the Cloud Run service where available.
-2. Keep separate development and demo databases/branches. Obtain the development connection string through the provider console.
+2. Obtain the development connection string through the provider console. Do not reuse this development database for the GCP judging deployment.
 3. For Neon, start with a direct connection. For Supabase, use direct PostgreSQL when reachable, otherwise the session pooler. Verify IPv4/IPv6 reachability and connection limits.
 4. Open the private `.env` created by the launcher. Change `postgresql://` in the copied string to `postgresql+psycopg://` and retain the actual host, port, database and TLS query parameters.
 
@@ -211,9 +211,9 @@ uv run alembic current
 
 ### Hosted deployment
 
-The [cloud runbook](../docs/guardian/cloud-deployment.md) uses Cloud Run for frontend/backend, managed Neon PostgreSQL by default, private Neon Object Storage via an S3 adapter and Secret Manager. Supabase can replace Neon with the same schema and API.
+The [cloud runbook](../docs/guardian/cloud-deployment.md) plans Cloud Run for the frontend/backend and Cloud SQL PostgreSQL on GCP. Neon remains the development environment. The current evidence adapter is S3-compatible; the GCP plan explicitly tracks its Cloud Storage integration and container packaging gaps.
 
-Cloud Run receives the provider's TLS DATABASE_URL directly. The API and migration/maintenance jobs use their own credentials. No Cloud SQL instance or Cloud SQL attachment is required for this plan. Provider access, quotas and actual billing must be verified during deployment.
+The API and migration/maintenance jobs use their own database credentials. Cloud SQL connectivity, service identities, Secret Manager access and hosted UAT must be configured and verified on the team's GCP project. The deployment plan is not evidence of a running cloud environment.
 
 ## Configuration
 
@@ -246,16 +246,20 @@ A configured DB creates a lazy engine during lifespan. Liveness stays available 
 
 ## Judge provisioning
 
-The judging deployment uses `GUARDIAN_AUTH_MODE=judge`; local development defaults to `demo`. Run the following from `Backend/` using a protected provisioning database credential, not the normal API runtime credential:
+The judging deployment uses `GUARDIAN_AUTH_MODE=judge`. Local development defaults to `demo`. From `Backend/`, generate one suite for ten judges. Set the expiry to an explicit date-time with a UTC offset that covers judging and its buffer. Apply the suite with a provisioning database credential that can write fixtures and judge accounts, after confirming the database target and applying migrations.
 
 ```text
-uv run python -m app.provision_judges generate --batch techday-2026 --count 4 --scenario MAIN_REFUND --expires-at 2026-12-13T00:00:00+07:00 --out <private-file-outside-repository>
-uv run python -m app.provision_judges apply --manifest <same-private-file>
+uv run python -m app.provision_judge_suite generate --batch techday-2026 --expires-at 2026-12-13T00:00:00+07:00 --out <new-private-directory-outside-repository>
+uv run python -m app.provision_judge_suite apply --suite <same-private-directory>
 ```
 
-The default batch contains three judge workspaces and one reserve. Each has Linh, An, Binh, Mai and Ops in one isolated sandbox. Reapplying the same manifest verifies the existing credentials and leaves issued accounts and fixture data unchanged; a new batch name creates new workspaces. The command prints only counts and safe diagnostics.
+`suite.json` maps bundle indexes `01`–`10` to the same workspace index in each of the three scenario batches. Each bundle has one `MAIN_REFUND`, one `FALSE_POSITIVE` and one `INSUFFICIENT_EVIDENCE` sandbox. Each sandbox contains six sign-ins for Linh, An, Binh, Mai, Corner Cafe and Ops. The suite has 30 sandboxes and 180 credential pairs. After `apply` reports success, send each judge only their corresponding `judge-01.json` through `judge-10.json` handout and the verified UAT URL. The three scenario manifests are for operators applying the suite.
 
-The manifest contains plaintext passwords. Keep it outside Git and logs, do not overwrite it, and deliver credentials through the organizer's approved private channel. On POSIX, store it in a user-only directory (`chmod 700 <private-directory>`) with a mode-`0600` file. On Windows, create the destination directory with access limited to the provisioning operator and remove inherited access for other users using the folder Security settings. Do not copy credentials into `.env`, source, tickets or CI logs. Apply migrations before provisioning; grant the provisioning identity fixture/account writes while the normal runtime identity remains unable to seed accounts or read the manifest.
+The suite directory must be new and its parent must already exist outside the repository. Use an operator-only parent directory. On POSIX the command creates the directory with mode `0700` and files with mode `0600`. On Windows use a private parent folder and verify access in the folder's Security settings. Manifests and handouts contain plaintext passwords. Keep them outside Git, `.env`, support tickets and logs. Deliver handouts through the organizer's approved private channel. The CLI prints counts and safe diagnostics.
+
+Each scenario batch applies transactionally. If an apply stops partway through the suite, fix the reported issue and retry using the same directory. Reapplying verifies existing bindings and credentials without reseeding or restoring balances. Conflict with an issued batch fails without changing that batch. Login and reload use the existing workspace until its expiry. Maintenance can remove expired sandbox data after the 24-hour retention grace. For a fresh run, generate and apply a suite with a new batch name and a new private directory.
+
+For a single scenario, `app.provision_judges` still supports `generate --batch <batch> --count <count> --scenario <scenario> --expires-at <iso8601> --out <private-file>` and `apply --manifest <same-private-file>`. New manifests issue six actors. Previously issued five-actor manifests still apply and reapply with their original account ownership and data.
 
 ## Demo sessions
 
@@ -270,7 +274,7 @@ The manifest contains plaintext passwords. Keep it outside Git and logs, do not 
 | Access mode | In judge mode, demo session creation, actor selection and demo refund settlement are denied even with an older valid controller cookie. Use `/auth/login`, `/auth/logout` and the Ops settlement route instead |
 | `/me` | Returns the actor, its accounts with masked identifiers and the same actor CSRF token, re-derived from the cookie without changing state. Ops gets its identity and no accounts |
 | Role | `/recipients` and `/orders` are CUSTOMER-only: an authenticated operator gets 403 `FORBIDDEN` |
-| `/recipients` | The sandbox's seeded external accounts (never a customer wallet), masked, ordered by display_name then ID |
+| `/recipients` | Ownerless accounts and other customers' accounts in the same sandbox, excluding any account belonging to the caller. Identifiers are masked. Results are ordered by display_name then ID |
 | `/orders` | The caller's own orders with nested refund or null, newest `fee_verified_at` first (unknown last) then ID descending. An unknown fee is `null`, distinct from a verified `0` |
 | Cookies | HttpOnly, SameSite=Lax, Path=/, Max-Age up to 24 hours. Secure unless `PUBLIC_APP_ORIGIN` is `http://` on localhost/127.0.0.1/::1 outside `APP_ENV=production` |
 
@@ -282,6 +286,7 @@ All amounts are integer VND. Every mutation needs the Origin and the actor CSRF 
 
 | Operation | Behavior |
 | --- | --- |
+| `GET /transfers` | Defaults to `OUTGOING` and returns transfers sent by the current customer. `direction=INCOMING` returns only settled receipts into owned accounts, with masked sender identity. Transfer detail and commands remain sender-owned |
 | `POST /transfers` (createTransfer) | CUSTOMER only. The sender must be the caller's wallet and the recipient must come from `/recipients`; otherwise 404. Sending to yourself is 422. A new draft is 201 and reserves nothing. Repeating the same `client_request_id` with the same fields is 200 with `replayed: true`; with different fields it is 409 `IDEMPOTENCY_CONFLICT` |
 | `POST /transfers/{id}/assess` | Behavioral rule: at least five settled outgoing transfers in the last 30 days, and an amount of at least three times the median and at least 2,000,000 gives WARN. Fewer samples give `INSUFFICIENT_HISTORY`. An active recipient restriction gives WARN or HOLD. The assessment lasts `ASSESSMENT_TTL_SECONDS` and changes no money |
 | `POST /transfers/{id}/confirm` | Re-checks risk at confirmation time. HOLD reserves the amount once and sets `RISK_HELD` with a `HOLD_TTL_SECONDS` deadline. WARN needs a current `acknowledged_assessment_id`; otherwise 409 `ACKNOWLEDGEMENT_REQUIRED` with a fresh `error.assessment`. ALLOW or an acknowledged WARN writes one debit and one credit. Too little available money is 409 `INSUFFICIENT_FUNDS`. Confirming again returns the stored result |
@@ -390,11 +395,11 @@ Inside the backend container, `guardian-postgres:5432` reaches the database cont
 
 ## AI and evidence status
 
-The approved [AI investigation design](../docs/guardian/ai-investigation.md) defines bounded read-only function calling and optional dossier responses for the Analysis/Investigation APIs. [Guardian API contract v1.5 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) defines all 39 operations across 34 paths; earlier versions are in [the archive](../docs/guardian/archive/README.md).
+The approved [AI investigation design](../docs/guardian/ai-investigation.md) defines bounded read-only function calling and optional dossier responses for the Analysis/Investigation APIs. [Guardian API contract v1.6 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) defines all 39 operations across 34 paths; earlier versions are in [the archive](../docs/guardian/archive/README.md).
 
 Task 9 implements:
 - Private evidence upload/decoding validation (PNG/JPEG/WebP, 5 MiB cap, decompression-bomb guard), unguessable scoped object keys, an explicit SigV4 path-style S3 adapter (`S3EvidenceStore`) targeting Neon Object Storage, and authenticated owner/same-sandbox-operator bytes delivery (`GET /api/v1/analyses/{id}/evidence`).
 - Bounded read-only AI customer analysis (`POST /api/v1/analyses`, `GET /api/v1/analyses`, `GET /api/v1/analyses/{id}` and `getOpsHold.linked_analysis`): pluggable `bedrock_proxy`, `bedrock` and `openai_compatible` adapters; shared 20-second deadline; at most 3 model requests and 4 tool calls; customer-only `get_customer_context` allowlist; quote/fact citation verification and deterministic Contract 1.2/1.3 finding composition; advisory-locked idempotency, hourly sandbox quotas and global daily `AI_MODEL_REQUEST_RESERVED` reservations; private `_execution` audit isolation without changing physical columns.
 - When `AI_PROVIDER` or `EVIDENCE_BUCKET` is not configured, runtime endpoints fail explicitly (`MODEL_UNAVAILABLE` / `STORAGE_UNAVAILABLE`) without fabricating AI verdicts or claiming `evidence_available=true`.
 
-Automated tests verify these behaviors against real PostgreSQL using injected fake adapters (`InMemoryEvidenceStore`, `ScriptedModel`). Real object-storage round-trip proof (Neon S3 credentials) and live `POST /api/v1/analyses` verification against the configured Bedrock proxy remain separately tracked live-integration checks. Do not add secrets to shared docs or commit `.env`.
+Automated tests verify these behaviors against real PostgreSQL using injected adapters (`InMemoryEvidenceStore`, `ScriptedModel`). The [1 December live UAT](../docs/guardian/results/2026-12-01-live-uat.md) separately records actual Bedrock-proxy Nova analysis, byte-identical DEV S3 image retrieval and permission checks, plus the initial refund-wording defect and distinct retest. These development integrations do not establish hosted Cloud SQL/GCS or HTTPS acceptance. Do not add secrets to shared docs or commit `.env`.

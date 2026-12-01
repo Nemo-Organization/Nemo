@@ -1,5 +1,12 @@
 # Guardian specification changes
 
+## 1 December 2026 — API contract 1.6, transfer receipts and judge suites
+
+- Added `direction=INCOMING` to `GET /transfers` for settled receipts into the caller's accounts. Receipts include the existing transfer ID and masked sender identity. Detail, commands, linked reports and AI access remain sender-owned.
+- Added other customers' accounts to the same-sandbox recipient picker. Corner Cafe logs in as a CUSTOMER and owns the seeded cafe account with VND 1,900,000 in existing historical credits.
+- Added `app.provision_judge_suite` for ten judge bundles, 30 isolated workspaces and individual private handouts. Reapply preserves issued data. Legacy five-actor manifests remain valid.
+- Preserved the previous [OpenAPI v1.5.0 contract](archive/openapi-1.5.0.yaml) byte-for-byte in the archive.
+
 ## 30 November 2026 — API contract 1.5, judge authentication
 
 Scope: additive judge-mode access on top of the existing demo flow. No deployment, private credential delivery or live provider changes are included.
@@ -11,7 +18,7 @@ Scope: additive judge-mode access on top of the existing demo flow. No deploymen
 - Added `app.provision_judges` to generate private credential manifests and atomically seed isolated workspaces using `seed_sandbox`. A repeated manifest verifies credentials and leaves issued fixture data unchanged.
 - Updated the sign-in card with localized username/password form in judge mode, preserving the demo scenario picker, current components and page layout. `/me` remains the source of truth on reload/focus, and judge logout performs server revocation.
 - The UI UX Pro Max skill was requested but unavailable in the loaded skill catalog and workspace. The current sign-in screen and shared components remain the visual reference.
-- Archived the previous OpenAPI v1.4.0 contract byte-for-byte in [archive/openapi-1.4.0.yaml](archive/openapi-1.4.0.yaml); [openapi.yaml](openapi.yaml) is now the current v1.5.0 contract.
+- Archived the previous OpenAPI v1.4.0 contract byte-for-byte in [archive/openapi-1.4.0.yaml](archive/openapi-1.4.0.yaml). This revision introduced the v1.5.0 contract.
 
 ## 28 November 2026 — API contract 1.4, Frontend integration alignment
 

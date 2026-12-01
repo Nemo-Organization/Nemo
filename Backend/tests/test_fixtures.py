@@ -126,14 +126,17 @@ def test_actors_wallets_and_external_recipients(seeded):
     view = seeded()
 
     customers = sorted(a.display_name for a in view.actors if a.role == "CUSTOMER")
-    assert customers == ["An", "Binh", "Linh", "Mai"]
+    assert customers == ["An", "Binh", "Corner Cafe (synthetic)", "Linh", "Mai"]
     ops = view.operator()
     assert not [a for a in view.accounts if a.owner_actor_id == ops.id], "Ops has no wallet"
     wallets = {view.wallet(name).id for name in customers}
-    assert len(wallets) == 4
+    assert len(wallets) == 5
     external = [a for a in view.accounts if a.owner_actor_id is None]
-    assert len(external) == 6
+    assert len(external) == 5
     cafe = view.cafe()
+    assert view.wallet("Corner Cafe (synthetic)").id == cafe.id
+    assert cafe.balance_vnd == 1_900_000
+    assert [e.kind for e in view.ledger if e.account_id == cafe.id] == ["TRANSFER_CREDIT"] * 7
     risk = view.db.get(models.Account, view.risk_restriction().recipient_account_id)
     new_recipient = next(a for a in external if a.account_identifier == "DEMO-ACCT-3303")
     assert new_recipient.id not in {cafe.id, risk.id}
@@ -258,9 +261,9 @@ def test_shop_real_mistaken_hold_only_in_false_positive(seeded, scenario):
     external = [a for a in view.accounts if a.owner_actor_id is None]
 
     if scenario != "FALSE_POSITIVE":
-        assert others == [] and len(external) == 6
+        assert others == [] and len(external) == 5
         return
-    assert len(external) == 7
+    assert len(external) == 6
     (mistaken,) = others
     assert (mistaken.action, mistaken.status) == ("HOLD", "ACTIVE")
     assert mistaken.created_by == view.operator().id

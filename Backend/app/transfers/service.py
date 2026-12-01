@@ -13,14 +13,15 @@ assessment or a reconciled expiry, that state is committed before the conflict i
 Rulings where the docs are silent:
 - A self-transfer (sender == recipient) is 422 VALIDATION_ERROR. It is checked before any lookup,
   so the response reveals nothing about either ID.
-- The sender must be a wallet owned by the calling customer and the recipient must be in
-  `recipient_scope` (the sandbox's seeded ownerless accounts). Anything else, including another
-  customer's wallet or another sandbox's account, is the same 404 NOT_FOUND.
+- The sender must be a wallet owned by the calling customer. `recipient_scope` permits
+  ownerless accounts and other customers' wallets in the same sandbox. Ineligible accounts
+  return 404 NOT_FOUND.
 - Creating a draft neither checks nor reserves funds; confirmation does.
 - A replay returns the stored transfer as it is now, whatever its status, and never extends its
   deadline. The idempotency key is the database constraint (sandbox, sender, client_request_id).
-  A replay, like every transfer read, first reconciles the caller's passed deadlines.
-- listTransfers is the caller's own sent transfers, newest created_at first, then id descending.
+  Replays and outgoing reads first reconcile the caller's passed deadlines.
+- listTransfers defaults to sent transfers. Incoming lists are settled receipts only.
+  Both sort by created_at then id descending.
 - Confirmation persists the assessment it acted on (HOLD, executed ALLOW/WARN, or the fresh WARN
   returned with 409 ACKNOWLEDGEMENT_REQUIRED), so Transfer.assessment explains the outcome.
   Insufficient funds (409 INSUFFICIENT_FUNDS) persists no assessment and changes nothing.
@@ -53,7 +54,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.api.pagination import PageParams
-from app.api.schemas import CreateTransfer, Transfer, TransferList
+from app.api.schemas import CreateTransfer, Transfer, TransferDirection, TransferList
 from app.auth.principal import Principal
 from app.demo.queries import recipient_scope
 from app.errors import ApplicationError
@@ -69,7 +70,7 @@ from app.risk.service import (
 from app.transfers import serialization
 from app.transfers.expiry import ACTIVE_STATUSES, lock_sender_transfers, reconcile_actor_accounts
 from app.transfers.locking import database_clock, lock_accounts, lock_recipient_policy
-from app.transfers.ownership import not_found, owned_transfer, sent_by
+from app.transfers.ownership import not_found, owned_transfer, sent_by, settled_receipts_for
 
 __all__ = [
     "cancel_transfer",
@@ -170,9 +171,18 @@ def get_transfer(session: Session, principal: Principal, transfer_id: UUID) -> T
     return serialization.load_transfer_view(session, transfer)
 
 
-def list_transfers(session: Session, principal: Principal, page: PageParams) -> TransferList:
-    reconcile_caller(session, principal)
-    scope = sent_by(principal)
+def list_transfers(
+    session: Session,
+    principal: Principal,
+    page: PageParams,
+    *,
+    direction: TransferDirection = "OUTGOING",
+) -> TransferList:
+    if direction == "INCOMING":
+        scope = settled_receipts_for(principal)
+    else:
+        reconcile_caller(session, principal)
+        scope = sent_by(principal)
     total = session.execute(
         select(func.count()).select_from(models.Transfer).where(*scope)
     ).scalar_one()
@@ -184,7 +194,9 @@ def list_transfers(session: Session, principal: Principal, page: PageParams) -> 
         .offset(page.offset)
     ).all()
     return TransferList(
-        items=serialization.transfer_views(session, principal.sandbox_id, transfers),
+        items=serialization.transfer_views(
+            session, principal.sandbox_id, transfers, direction=direction
+        ),
         total=total,
         limit=page.limit,
         offset=page.offset,

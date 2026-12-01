@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import pytest
 import yaml
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
@@ -355,6 +356,144 @@ def test_missing_fee_is_uncertain(pg_engine: Engine):
         assert body["finding"] == "UNCERTAIN"
         assert body["official_facts"]["return_fee_vnd"] is None
         assert body["official_facts"]["fee_source"] is None
+
+
+@pytest.mark.parametrize(
+    ("scenario", "refund_status", "fee", "verdict"),
+    [
+        pytest.param("MAIN_REFUND", "APPROVED", 0, "MISMATCH", id="approved-zero-fee"),
+        pytest.param("INSUFFICIENT_EVIDENCE", "APPROVED", None, "UNCERTAIN", id="approved-no-fee"),
+        pytest.param("MAIN_REFUND", "SETTLED", 0, "MISMATCH", id="settled"),
+    ],
+)
+@pytest.mark.parametrize("language", ["vi", "en"])
+def test_dossier_does_not_turn_refund_approval_into_settlement(
+    pg_engine: Engine,
+    scenario: str,
+    refund_status: str,
+    fee: int | None,
+    verdict: str,
+    language: str,
+):
+    if language == "vi":
+        quote = "Ứng trước 20.000đ phí xử lý. Đơn đã được hoàn tiền."
+        direct = "Đơn đã được hoàn tiền."
+        settled_claim = "Tin nhắn yêu cầu ứng trước phí trong khi đơn đã được hoàn tiền."
+        if fee is None:
+            settled_claim = (
+                "Tin nhắn yêu cầu ứng trước phí trong khi đơn hàng đã được hoàn trả hoàn toàn."
+            )
+        settled_check = "Kiểm tra khoản phí sau khi đơn đã hoàn tiền."
+        attributed = 'Tin nhắn nói rằng "Đơn đã được hoàn tiền".'
+        negated = "Khoản hoàn tiền đã được phê duyệt. Chưa có bằng chứng đơn đã hoàn tiền."
+        verify = "Xác minh xem đơn đã hoàn tiền chưa."
+        independent = "Tin nhắn yêu cầu ứng trước phí xử lý."
+        physical_return = "Đơn hàng đã được hoàn trả hoàn toàn về kho."
+    else:
+        quote = "Advance the VND 20,000 fee. The order has already been refunded."
+        direct = "The order has already been refunded."
+        settled_claim = "The message demands a fee even though the order was already refunded."
+        settled_check = "Check the fee after the order has been refunded."
+        attributed = 'The message claims "The order has already been refunded".'
+        negated = "The refund is approved. There is no evidence that the order has been refunded."
+        verify = "Verify whether the order has been refunded."
+        independent = "The message asks for an advance fee."
+        physical_return = "The parcel has already been returned to the seller."
+
+    text_support = {"kind": "quote", "source_id": "src_customer_text", "exact_quote": quote}
+    refund_support = {"kind": "fact", "source_id": "src_refund", "field": "refund_status"}
+    fee_support = {"kind": "fact", "source_id": "src_order", "field": "return_fee_vnd"}
+
+    def proposal(id: str, statement: str, *supports: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": id,
+            "statement": statement,
+            "relation": "SUPPORTS_CONCERN",
+            "supports": list(supports),
+        }
+
+    official_status_support = {**refund_support, "value": refund_status}
+    model = ScriptedModel(
+        _tool_then_final(
+            {
+                "evidence": {
+                    "requested_action": "PAY_FEE",
+                    "quotes": [{"source": "CUSTOMER_TEXT", "text": quote}],
+                },
+                "findings": [
+                    proposal(
+                        "unsupported_settlement",
+                        settled_claim,
+                        text_support,
+                        {**fee_support, "value": fee},
+                        official_status_support,
+                    ),
+                    proposal("direct_settlement", direct, text_support),
+                    proposal("attributed", attributed, text_support),
+                    proposal("independent", independent, text_support),
+                    proposal(
+                        "physical_return",
+                        physical_return,
+                        {
+                            **text_support,
+                            "exact_quote": physical_return,
+                        },
+                    ),
+                    *(
+                        [proposal("negated", negated, official_status_support)]
+                        if refund_status == "APPROVED"
+                        else []
+                    ),
+                ],
+                "recommended_checks": [settled_check, verify],
+            }
+        )
+    )
+    with TestClient(make_ai_app(reasoning_model=model)) as client:
+        customer = open_sandbox(client, scenario)
+        orders = client.get(f"{API}/orders").json()["items"]
+        order = next(o for o in orders if o["order_reference"] == "SHOP-4502")
+        if refund_status == "SETTLED":
+            refund = client.post(
+                f"{API}/demo/refunds/{order['refund']['id']}/settle",
+                headers=writes(customer.bootstrap["controller_csrf_token"]),
+            )
+            assert refund.status_code == 200, refund.text
+        response = post_analysis(
+            customer,
+            order_id=order["id"],
+            text=f"{quote} {physical_return}",
+            headers={**writes(customer.csrf), "Accept-Language": language},
+        )
+
+    assert response.status_code == 201, response.text
+    body = response.json()
+    assert body["status"] == "SUCCEEDED"
+    assert body["finding"] == verdict
+    assert body["official_facts"]["refund_status"] == refund_status
+    assert body["official_facts"]["return_fee_vnd"] == fee
+    assert body["evidence"]["requested_action"] == "PAY_FEE"
+    assert body["evidence"]["quotes"][0]["text"] == quote
+    dossier = body["dossier"]
+    if refund_status == "APPROVED":
+        assert [item["statement"] for item in dossier["findings"]] == [
+            attributed,
+            independent,
+            physical_return,
+            negated,
+        ]
+        assert dossier["recommended_checks"] == [verify]
+        assert any("refund" in item.lower() for item in dossier["citation_warnings"])
+    else:
+        assert [item["statement"] for item in dossier["findings"]] == [
+            settled_claim,
+            direct,
+            attributed,
+            independent,
+            physical_return,
+        ]
+        assert dossier["recommended_checks"] == [settled_check, verify]
+        assert dossier["citation_warnings"] == []
 
 
 def test_timeout_keeps_official_facts(pg_engine: Engine):

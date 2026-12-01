@@ -1,9 +1,9 @@
 """Task 4: scoped customer context and discovery lists (/me, /recipients, /orders).
 
 Fixture IDs are discovered through these APIs and cross-checked against persisted rows. Rulings
-encoded here: recipients are the sandbox's ownerless (external) seeded accounts, ordered by
-display_name then id; orders are the caller's own, newest fee_verified_at first (NULL last) then
-id descending; both lists are CUSTOMER-only, while /me serves both roles.
+encoded here: recipients are ownerless accounts and other customer wallets in the same sandbox,
+ordered by display_name then id. Orders belong to the caller and sort by fee_verified_at
+(NULL last) then id descending. Both lists are CUSTOMER-only, while /me serves both roles.
 """
 
 import uuid
@@ -24,7 +24,6 @@ ORIGIN = {"Origin": TEST_ORIGIN}
 ME = f"{API}/me"
 RECIPIENTS = f"{API}/recipients"
 ORDERS = f"{API}/orders"
-CUSTOMERS = ("Linh", "An", "Binh", "Mai")
 ORDER_FIELDS = {
     "id",
     "order_reference",
@@ -74,10 +73,15 @@ def rows(db: Session, model, sandbox_id: str) -> list[Any]:
     return list(db.scalars(select(model).where(model.sandbox_id == uuid.UUID(sandbox_id))))
 
 
-def external_ids(pg_engine: Engine, sandbox_id: str) -> list[str]:
-    """Ownerless seeded accounts of one sandbox in the contract order (display_name, id)."""
+def other_seeded_accounts(pg_engine: Engine, bootstrap: dict[str, Any], customer: str) -> list[str]:
+    """All seeded accounts but the named customer's, in the contract order."""
+    owner = uuid.UUID(actor_named(bootstrap, customer)["id"])
     with Session(pg_engine) as db:
-        accounts = [a for a in rows(db, models.Account, sandbox_id) if a.owner_actor_id is None]
+        accounts = [
+            a
+            for a in rows(db, models.Account, bootstrap["sandbox_id"])
+            if a.owner_actor_id != owner
+        ]
     return [str(a.id) for a in sorted(accounts, key=lambda a: (a.display_name, a.id))]
 
 
@@ -108,27 +112,27 @@ def test_lists_are_scoped_paginated_and_deterministic(browser, pg_engine: Engine
     first, second = browser(), browser()
     boot_a = start_demo(first, "FALSE_POSITIVE")
     boot_b = start_demo(second)
-    expected_a = external_ids(pg_engine, boot_a["sandbox_id"])
-    expected_b = external_ids(pg_engine, boot_b["sandbox_id"])
-    assert len(expected_a) == 7 and len(expected_b) == 6, "SHOP_REAL only in FALSE_POSITIVE"
+    expected_a = other_seeded_accounts(pg_engine, boot_a, "Linh")
+    expected_b = other_seeded_accounts(pg_engine, boot_b, "Linh")
+    assert len(expected_a) == 10 and len(expected_b) == 9, "SHOP_REAL only in FALSE_POSITIVE"
 
     full_a = get_ok(first, RECIPIENTS)
     RecipientList.model_validate(full_a)
-    assert (full_a["total"], full_a["limit"], full_a["offset"]) == (7, 20, 0)
+    assert (full_a["total"], full_a["limit"], full_a["offset"]) == (10, 20, 0)
     assert ids(full_a) == expected_a
     full_b = get_ok(second, RECIPIENTS)
-    assert (full_b["total"], ids(full_b)) == (6, expected_b)
+    assert (full_b["total"], ids(full_b)) == (9, expected_b)
     assert not set(expected_a) & set(expected_b)
     assert get_ok(first, RECIPIENTS) == full_a, "repeat reads are identical"
 
-    pages = [get_ok(first, RECIPIENTS, limit=1, offset=offset) for offset in range(8)]
-    assert [(p["total"], p["limit"], p["offset"]) for p in pages] == [(7, 1, i) for i in range(8)]
+    pages = [get_ok(first, RECIPIENTS, limit=1, offset=offset) for offset in range(11)]
+    assert [(p["total"], p["limit"], p["offset"]) for p in pages] == [(10, 1, i) for i in range(11)]
     assert [item for page in pages for item in ids(page)] == expected_a
     assert pages[-1]["items"] == []
     window = get_ok(first, RECIPIENTS, limit=2, offset=1)
-    assert (window["total"], ids(window)) == (7, expected_a[1:3])
+    assert (window["total"], ids(window)) == (10, expected_a[1:3])
     beyond = get_ok(first, RECIPIENTS, limit=100, offset=50)
-    assert (beyond["total"], beyond["items"], beyond["limit"]) == (7, [], 100)
+    assert (beyond["total"], beyond["items"], beyond["limit"]) == (10, [], 100)
 
     # Linh in sandbox A gets three more orders: a same-timestamp pair and an unknown-fee order.
     with Session(pg_engine) as db, db.begin():
@@ -186,7 +190,7 @@ def test_lists_are_scoped_paginated_and_deterministic(browser, pg_engine: Engine
     assert an_orders["total"] == 1
     assert [o["order_reference"] for o in an_orders["items"]] == ["SHOP-4518"]
     assert an_orders["items"][0]["refund"] is None
-    assert ids(get_ok(first, RECIPIENTS)) == expected_a
+    assert ids(get_ok(first, RECIPIENTS)) == other_seeded_accounts(pg_engine, boot_a, "An")
 
     for query in (
         {"limit": 0},
@@ -205,34 +209,46 @@ def test_lists_are_scoped_paginated_and_deterministic(browser, pg_engine: Engine
 def test_own_wallet_is_not_a_recipient(browser, pg_engine: Engine):
     client = browser()
     bootstrap = start_demo(client)
-    expected = external_ids(pg_engine, bootstrap["sandbox_id"])
+    alternate, operator_wallet = uuid.uuid4(), uuid.uuid4()
+    with Session(pg_engine) as db, db.begin():
+        for account_id, owner in ((alternate, "Linh"), (operator_wallet, "Ops")):
+            db.add(
+                models.Account(
+                    id=account_id,
+                    sandbox_id=uuid.UUID(bootstrap["sandbox_id"]),
+                    owner_actor_id=uuid.UUID(actor_named(bootstrap, owner)["id"]),
+                    bank_code="DEMO",
+                    account_identifier=f"DEMO-TEST-{owner}",
+                    display_name=f"{owner} alternate account",
+                )
+            )
 
-    wallets: set[str] = set()
-    for name in CUSTOMERS:
+    listed_by_actor = {}
+    for actor in bootstrap["actors"]:
+        if actor["role"] != "CUSTOMER":
+            continue
+        name = actor["display_name"]
         me = select_actor(client, bootstrap, name)
         own = {account["id"] for account in me["accounts"]}
-        assert len(own) == 1, name
-        listed = get_ok(client, RECIPIENTS, limit=100)
-        assert not own & set(ids(listed)), f"{name} sees own wallet as a recipient"
-        assert ids(listed) == expected, "every customer sees the same seeded recipients"
-        wallets |= own
-    assert len(wallets) == 4 and not wallets & set(expected)
-
-    with Session(pg_engine) as db:
-        accounts = {str(a.id): a for a in rows(db, models.Account, bootstrap["sandbox_id"])}
-        assert all(accounts[recipient].owner_actor_id is None for recipient in expected)
-        assert {i for i, a in accounts.items() if a.owner_actor_id is not None} == wallets
-        linh_wallet = next(
-            a
-            for a in accounts.values()
-            if a.owner_actor_id == uuid.UUID(actor_named(bootstrap, "Linh")["id"])
-        )
-        familiar = {
-            str(t.recipient_account_id)
-            for t in rows(db, models.Transfer, bootstrap["sandbox_id"])
-            if t.sender_account_id == linh_wallet.id
-        }
-    assert len(familiar) == 1 and familiar <= set(expected), "CAFE is discoverable"
+        listed = ids(get_ok(client, RECIPIENTS, limit=100))
+        assert not (own | {str(operator_wallet)}) & set(listed)
+        listed_by_actor[name] = listed
+        if name == "Linh":
+            assert str(alternate) in own and len(own) == 2
+            sender_id = next(account_id for account_id in own if account_id != str(alternate))
+            for recipient_id in (alternate, operator_wallet):
+                denied = client.post(
+                    f"{API}/transfers",
+                    json={
+                        "client_request_id": str(uuid.uuid4()),
+                        "sender_account_id": sender_id,
+                        "recipient_account_id": str(recipient_id),
+                        "amount_vnd": 20_000,
+                    },
+                    headers={**ORIGIN, "X-CSRF-Token": me["actor_csrf_token"]},
+                )
+                assert (denied.status_code, error_code(denied)) == (404, "NOT_FOUND")
+    assert str(alternate) in listed_by_actor["An"]
 
 
 def test_order_fee_zero_and_unknown_are_distinct(browser, pg_engine: Engine):
@@ -304,7 +320,7 @@ def test_account_identifiers_masked(browser, pg_engine: Engine):
             assert identifier not in response.text
         assert "DEMO-WALLET" not in response.text and "DEMO-ACCT" not in response.text
 
-    for name in CUSTOMERS:
+    for name in (a["display_name"] for a in bootstrap["actors"] if a["role"] == "CUSTOMER"):
         select_actor(client, bootstrap, name)
         me_response, recipients_response, orders_response = (
             client.get(ME),
@@ -344,7 +360,7 @@ def test_operator_cannot_read_customer_only_lists(browser, pg_engine: Engine):
     client = browser()
     bootstrap = start_demo(client)
     linh_token = client.cookies.get("guardian_session")
-    assert get_ok(client, RECIPIENTS)["total"] == 6
+    assert get_ok(client, RECIPIENTS)["total"] == 9
     assert get_ok(client, ORDERS)["total"] == 2
 
     select_actor(client, bootstrap, "Ops")

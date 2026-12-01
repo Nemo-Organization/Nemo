@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import createNextIntlPlugin from 'next-intl/plugin';
 
 const nextConfig: NextConfig = {
+  output: process.env.NEXT_BUILD_STANDALONE === "1" ? "standalone" : undefined,
   experimental: {
     agentFeedback: true,
   },

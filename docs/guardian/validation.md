@@ -1,5 +1,31 @@
 # Specification validation record
 
+## 1 December 2026 — v1.6 actor transfers and judge suites
+
+### PostgreSQL and backend checks
+
+The integrated actor-transfer candidate passed **352 tests, 0 failures, 0 skips**, in 275.18 seconds on a task-created PostgreSQL 16 container. The tests use a dedicated `TEST_DATABASE_URL`, not the development Neon database. Coverage includes receiver balances and matching transfer IDs, customer-to-customer settlement, opposite-direction concurrency, sender-only commands/evidence, incoming-field redaction, HOLD/READY, fixtures, legacy manifest compatibility, thirty-workspace suite integrity and no-reset reapplication. Ruff lint, format, dependency lock, OpenAPI 1.6 validation and Git whitespace checks passed.
+
+The first aggregate run found an order-dependent maintenance test: a pending image-analysis cleanup anchor left by an earlier failure test also became stale during the longer suite. Production maintenance correctly processed both sandboxes. The regression now accounts for all eligible rows, verifies exact per-run and per-sandbox audit outcomes and rolls back its global reconciliation. The corrected aggregate run is the 352-pass result above.
+
+### Frontend checks
+
+Strict VI/EN namespace generation, ESLint, TypeScript and the production Next.js build passed. The final receipt UI shows signed posted money, unsigned unsettled/canceled requests, masked counterparties and full copyable IDs. Direction is stored as a non-sensitive URL enum; sender-owned evidence pickers remain outgoing-only. Three executable React/source regression checks passed for signed amounts and direction remount behavior.
+
+The browser drove Linh's 20,000 VND payment through the production Next proxy. Linh changed from 10,000,000 to 9,980,000 and Corner Cafe from 1,900,000 to 1,920,000. Both histories showed the same full transfer ID; reload preserved the balance and incoming selection. A canceled cafe-to-An draft stayed unsigned at 20,000 VND and left the cafe's balance unchanged. VI/EN receipt copy, 638/660px header layout and an actual local API outage/recovery were checked. During refetch failure the UI retained Received and the last known balance with an explicit retry alert.
+
+### Live provider and object-storage UAT
+
+The [live HTTP UAT report](results/2026-12-01-live-uat.md) records the actual Next proxy, FastAPI, local PostgreSQL, Bedrock-proxy Nova and development S3 object store. Five logical AI runs made twelve persisted provider requests; all completed without timeout. Money/hold/reconfirmation, byte-identical image retrieval and access denial, exact trace, notice audience and retry checks passed. These are live provider/storage results, not injected adapters.
+
+The pre-fix live run found a narrative defect in three of four customer dossiers: free-form text described an APPROVED refund as already paid. Structured status, fee facts, money and verdict enums remained correct. A separate browser run reproduced the narrative defect while successfully completing real analysis and evidence-linked report submission. This issue is tracked in the report for a focused fix and distinct live retest; a correct verdict enum alone is not a pass for narrative fidelity.
+
+### Provisioning, GCP and release boundary
+
+Generated a private release suite with ten handouts, thirty scenario workspaces and 180 credentials, with an explicit expiry of 15 December 2026 at 23:59:59 Asia/Bangkok. The files are outside Git in an operator-only local directory. All handouts match the manifests, and a source scan found none of their passwords in tracked or unignored files. Generating local manifests does not create hosted accounts.
+
+The user will deploy. The [GCP plan](cloud-deployment.md) targets Cloud Run and Cloud SQL PostgreSQL, with Neon used only for development. Actual Cloud SQL provisioning, database-role grants, private Cloud Storage compatibility, HTTPS/Secure cookies, hosted provider/storage checks and final distribution remain operator acceptance gates. See the [deployment handoff](release-1.6.md). No GCP resources or hosted judge database were created by this local validation.
+
 ## 30 November 2026 — Guardian v1.5 local validation
 
 Verified the working-tree candidate with synthetic accounts and disposable PostgreSQL. The original local process at port 8080 served v1.4 and returned 404 for `/api/v1/auth/mode`. The browser run used the v1.5 FastAPI app and the production Next.js build on separate local ports, with browser requests going through the same-origin Next proxy.

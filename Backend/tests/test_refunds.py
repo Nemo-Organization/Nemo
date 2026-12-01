@@ -218,12 +218,12 @@ def test_refund_must_match_its_order_and_account(browser, pg_engine: Engine):
     linh = open_sandbox(browser())
     refund = refund_of(linh)
     an = actor_in(browser(), linh, "An")
-    cafe_id = linh.recipient_id("CAFE")
+    external_id = linh.recipient_id("NEW_RECIPIENT")
     original = {"account_id": uuid.UUID(linh.wallet_id), "amount_vnd": 500_000}
 
     for tampered in (
         {"account_id": uuid.UUID(an.wallet_id)},  # wallet of a customer who does not own the order
-        {"account_id": uuid.UUID(cafe_id)},  # an ownerless external account
+        {"account_id": uuid.UUID(external_id)},  # an ownerless external account
         {"amount_vnd": 500_001},  # more than the order's original amount
     ):
         tamper_refund(pg_engine, refund["id"], **tampered)

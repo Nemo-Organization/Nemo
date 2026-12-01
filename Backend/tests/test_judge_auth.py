@@ -60,6 +60,22 @@ def csrf_headers(me: dict):
     return {"Origin": TEST_ORIGIN, "X-CSRF-Token": me["actor_csrf_token"]}
 
 
+def test_cafe_credentials_open_the_seeded_receiver_account(judge_browser, pg_engine):
+    manifest = provision(pg_engine, count=1)
+    customer, cafe = judge_browser(), judge_browser()
+    linh_me = sign_in(customer, account_for(manifest, 1, "LINH")).json()
+    login = sign_in(cafe, account_for(manifest, 1, "SHOP"))
+
+    assert login.status_code == 200, login.text
+    cafe_me = login.json()
+    assert cafe_me["sandbox_id"] == linh_me["sandbox_id"]
+    assert cafe_me["actor"]["role"] == "CUSTOMER"
+    assert cafe_me["actor"]["display_name"] == "Corner Cafe (synthetic)"
+    (wallet,) = cafe_me["accounts"]
+    assert wallet["available_vnd"] == wallet["balance_vnd"] == 1_900_000
+    assert cafe.get(f"{API}/me").json() == cafe_me
+
+
 def test_judge_login_bad_credentials_logout_and_old_cookie_revocation(judge_browser, pg_engine):
     manifest = provision(pg_engine, count=1)
     account = account_for(manifest, 1, "LINH")

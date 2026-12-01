@@ -41,7 +41,11 @@ def test_only_resolved_same_recipient_reports_support_restriction(browser, pg_en
         ops, {**valid, "recipient_account_id": customer.recipient_id("CAFE")}
     )
     assert response.status_code == 422, response.text
-    for recipient_id in (customer.wallet_id, str(uuid4())):
+    # Customer wallets are valid recipients. The supplied evidence is for another account.
+    mismatch = create_restriction(ops, {**valid, "recipient_account_id": customer.wallet_id})
+    assert (mismatch.status_code, error_code(mismatch)) == (422, "VALIDATION_ERROR")
+    foreign = open_sandbox(browser())
+    for recipient_id in (foreign.wallet_id, str(uuid4())):
         assert (
             create_restriction(ops, {**valid, "recipient_account_id": recipient_id}).status_code
             == 404
@@ -50,6 +54,9 @@ def test_only_resolved_same_recipient_reports_support_restriction(browser, pg_en
     assert response.status_code == 201, response.text
     assert response.json()["created_by_name"] == "Ops"
     assert response.json()["revoked_at"] is None
+    cafe = create_restriction(ops, restriction_body(customer, ops, pg_engine, "CAFE"))
+    assert cafe.status_code == 201, cafe.text
+    assert cafe.json()["recipient_account_id"] == customer.recipient_id("CAFE")
 
 
 def test_active_duplicate_conflict(browser, pg_engine):

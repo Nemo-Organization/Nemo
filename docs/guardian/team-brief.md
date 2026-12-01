@@ -1,6 +1,6 @@
 # Guardian team brief
 
-Updated 30 November 2026. The v1.5 candidate connects the customer and operator web screens to the Guardian API. See the [UAT guide](uat-guide.md) for the judging walkthrough and the [validation record](validation.md) for local checks and staging requirements.
+Updated 1 December 2026. The v1.6 candidate adds receiver-verifiable actor transfers and ten private three-scenario judge bundles. GCP Cloud Run and Cloud SQL are the judging target; Neon is development-only. See the [UAT guide](uat-guide.md), [live development UAT](results/2026-12-01-live-uat.md) and [validation record](validation.md) for observed checks and hosted requirements.
 
 ## What we are building
 
@@ -25,7 +25,7 @@ AI interprets what someone is asking the customer to do, chooses permitted verif
 
 Function calls are backend-controlled read-only functions. Customer tools see only explicitly linked owned facts. Ops tools may read the selected case, search bounded related reports, look up an evidenced code exactly and retrieve access events for a matched batch. No tool can transfer/cancel money, change policy, publish a notice, execute SQL or run shell commands.
 
-Default run bounds: 20 seconds shared, at most three model requests and four tool executions. SDK retries/final formatting count inside the model budget. A provider outage leaves deterministic payment controls available. Sources and activity are validated/redacted by the backend; schema-valid JSON alone does not prove correctness.
+Default run bounds: 20 seconds shared, at most three model requests for customers or five for Ops, and four tool executions. SDK retries/final formatting count inside the model budget. A provider outage leaves deterministic payment controls available. Sources and activity are validated/redacted by the backend; schema-valid JSON alone does not prove correctness.
 
 ## What the wallet actually means
 
@@ -54,11 +54,11 @@ Show AI value using changed-evidence variants and held-out evaluation. A pre-exi
 | API 1.3 | Optional ModelEvidence.claimed_transfer_direction for finding rule 1; nothing else changes. Version 1.2 is archived |
 | DB | The original AI dossier change retained the 19-table/161-column baseline; later judge auth migration adds two tables and one session column, for the current 21-table/174-column schema |
 | Tracing | Already in scope; now explicitly reused by permitted investigation tools, with exact-match and no-attribution limitations |
-| Storage | Private Neon Object Storage via S3 adapter, alongside Neon Postgres; Cloud Run still hosts the app |
-| Provider | Configurable adapter. Groq Qwen is an initial candidate, Gemini an alternative; selection/billing/live access still require team configuration and measurement |
+| Hosting and storage | Judging targets GCP Cloud Run and Cloud SQL PostgreSQL; Neon is development only. The current S3 evidence adapter serves the dev store; the GCP plan tracks private Cloud Storage compatibility or native adapter work |
+| Provider | Configurable adapter. Real development UAT uses Bedrock-proxy Nova with private DEV evidence storage. Hosted provider credentials, quotas and acceptance remain deployment checks |
 | FE | Keep existing screens; map wire DTOs, add result/source cards and investigate action. No chat pages or live activity stream |
 
-The current authentication contract is API v1.5.0; it adds judge login/logout and server-selected mode while retaining the demo scenario picker. The previous v1.4.0 API contract is preserved in [the archive](archive/openapi-1.4.0.yaml).
+The current contract is API v1.6.0. It retains v1.5 judge login/logout and server-selected mode, adds masked settled incoming receipts and same-sandbox customer recipients, and keeps sender-only payment/evidence actions. The v1.5.0 contract is preserved in [the archive](archive/openapi-1.5.0.yaml).
 
 ## Scope boundary
 

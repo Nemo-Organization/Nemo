@@ -11,14 +11,14 @@ Sử dụng tài khoản được cấp để thử luồng Khách hàng và V�
 Ban tổ chức gửi cho mỗi giám khảo:
 
 1. URL của bản UAT đã được xác nhận.
-2. Tên đăng nhập/mật khẩu cấp riêng; không dùng chung tài khoản.
-3. Vai trò được cấp: **Linh, An, Bình, Mai** là Khách hàng; **Ops** là Vận hành.
-4. Tên workspace/kịch bản được giao và ảnh thử nghiệm (nếu test nhánh tải ảnh).
+2. Handout riêng có ba mục kịch bản và thông tin đăng nhập cho từng mục. Dùng đúng bộ được cấp cho mình.
+3. Trong mỗi kịch bản, **Linh, An, Bình, Mai** và **Corner Cafe (synthetic)** là Khách hàng. **Ops** là Vận hành.
+4. Số bộ, thời điểm hết hạn và ảnh thử nghiệm nếu chạy nhánh tải ảnh.
 5. Người liên hệ khi tài khoản hết hạn hoặc cần workspace mới.
 
-**Workspace** là bộ dữ liệu thử riêng được cấp cho mỗi giám khảo. Linh và Ops trong cùng workspace xem được giao dịch, báo cáo liên quan theo quyền của họ. Giám khảo khác dùng workspace khác nên thao tác của hai người được lưu độc lập.
+Mỗi giám khảo có ba **workspace** riêng, mỗi workspace ứng với một kịch bản. Các tài khoản trong cùng mục kịch bản dùng chung dữ liệu của workspace theo quyền từng vai trò. Tài khoản ở mục kịch bản khác hoặc ở bộ của giám khảo khác có số dư, lịch sử, báo cáo và thông báo riêng.
 
-Để mở Linh và Ops cùng lúc, dùng hai hồ sơ trình duyệt khác nhau, hoặc một cửa sổ thường và một cửa sổ ẩn danh. Các tab cùng hồ sơ dùng chung phiên đăng nhập. Nếu dùng một hồ sơ, đăng xuất rồi đăng nhập tài khoản tiếp theo thuộc cùng workspace. Không đưa mật khẩu hoặc thông tin phiên vào báo cáo lỗi.
+Để mở Linh và người nhận hoặc Ops cùng lúc, dùng hai hồ sơ trình duyệt khác nhau, hoặc một cửa sổ thường và một cửa sổ ẩn danh. Các tab cùng hồ sơ dùng chung phiên đăng nhập. Nếu dùng một hồ sơ, đăng xuất rồi đăng nhập tài khoản tiếp theo thuộc cùng mục kịch bản trong handout. Không đưa mật khẩu hoặc thông tin phiên vào báo cáo lỗi.
 
 ### Đăng nhập và điều hướng
 
@@ -26,11 +26,11 @@ Ban tổ chức gửi cho mỗi giám khảo:
 2. Trong môi trường chấm, nhập **Username / Tên người dùng** và **Password / Mật khẩu** do ban tổ chức cấp, rồi chọn **Sign in / Đăng nhập**.
 3. Khách hàng được chuyển đến khu vực **Transfer / Chuyển tiền**; Ops được chuyển đến **Operator / Vận hành**. Nếu trang quay lại đăng nhập hoặc báo phiên hết hạn, đăng nhập lại bằng tài khoản được cấp.
 4. Tải lại trang để kiểm tra phiên còn hiệu lực. Khi chuyển tài khoản, dùng **Sign out / Đăng xuất** trên thanh đầu trang rồi đăng nhập với tài khoản tiếp theo.
-5. Kịch bản chấm được gắn sẵn với tài khoản. Để đổi kịch bản hoặc thử lại từ dữ liệu ban đầu, dùng bộ tài khoản/workspace tương ứng do ban tổ chức cấp. Bộ chọn kịch bản trên trang đăng nhập chỉ dành cho môi trường dùng thử riêng.
+5. Kịch bản chấm được gắn sẵn với tài khoản. Để đổi kịch bản, đăng nhập bằng tài khoản trong mục kịch bản mới. Tải lại, đăng xuất hoặc đăng nhập lại đều giữ dữ liệu đã thay đổi. Liên hệ ban tổ chức để nhận workspace mới nếu cần chạy lại từ dữ liệu ban đầu hoặc nếu workspace đã hết hạn. Bộ chọn kịch bản chỉ xuất hiện ở môi trường demo.
 
 ### Luồng chấm chính
 
-Bắt đầu bằng [đăng nhập và đổi ngôn ngữ](#j-00--mở-ứng-dụng-ngôn-ngữ-và-đăng-nhập). Với bộ **Lừa đảo hoàn tiền**, thử [chuyển tiền và tạm giữ](#j-02--giao-dịch-bình-thường-và-giao-dịch-bị-giữ), sau đó dùng Linh [gửi báo cáo](#j-03--đối-chiếu-tin-nhắnảnh-và-gửi-báo-cáo). Mở Ops cùng workspace để [xem báo cáo, truy vết và gửi thông báo](#j-04--ops-xem-báo-cáo-truy-vết-và-gửi-thông-báo-đúng-người). Cuối cùng, dùng An và Mai trong bộ đó để kiểm tra ai nhận được thông báo.
+Bắt đầu bằng [đăng nhập và đổi ngôn ngữ](#j-00--mở-ứng-dụng-ngôn-ngữ-và-đăng-nhập). Với bộ **Lừa đảo hoàn tiền**, thử [chuyển tiền và tạm giữ](#j-02--chuyển-tiền-tới-corner-cafe-và-giao-dịch-bị-giữ), sau đó dùng Linh [gửi báo cáo](#j-03--đối-chiếu-tin-nhắnảnh-và-gửi-báo-cáo). Mở Ops cùng workspace để [xem báo cáo, truy vết và gửi thông báo](#j-04--ops-xem-báo-cáo-truy-vết-và-gửi-thông-báo-đúng-người). Cuối cùng, dùng An và Mai trong bộ đó để kiểm tra ai nhận được thông báo.
 
 ### Các khu vực Khách hàng
 
@@ -39,7 +39,7 @@ Bắt đầu bằng [đăng nhập và đổi ngôn ngữ](#j-00--mở-ứng-d�
 | Transfer | Giao dịch | Tạo giao dịch, xem đánh giá rủi ro và xác nhận/hủy |
 | Check suspicious message | Kiểm tra tin nhắn đáng ngờ | Dán nội dung hoặc tải ảnh để đối chiếu |
 | Refunds | Hoàn tiền | Xem đơn, phí và trạng thái hoàn tiền |
-| Recent transfers | Giao dịch gần đây | Xem lịch sử, trạng thái giữ và các thao tác tiếp theo |
+| Recent transfers | Giao dịch gần đây | **Sent / Đã gửi** hiển thị giao dịch đi và thao tác tiếp theo. **Received / Đã nhận** hiển thị giao dịch đã hoàn tất vào tài khoản |
 | Reports | Báo cáo | Gửi và theo dõi báo cáo đã tạo |
 
 ### Các khu vực Ops
@@ -104,24 +104,25 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 
 **Bằng chứng:** ghi tên kịch bản, vai trò và nội dung hiển thị; không ghi cookie hay ID nội bộ.
 
-### J-02 — Giao dịch bình thường và giao dịch bị giữ
+### J-02 — Chuyển tiền tới Corner Cafe và giao dịch bị giữ
 
-**Vai trò:** Linh.
+**Vai trò:** Linh và Corner Cafe trong cùng workspace.
 
-**Chuẩn bị:** workspace **Refund scam / Lừa đảo hoàn tiền** mới; số dư ban đầu hiển thị 10.000.000 VND.
+**Chuẩn bị:** workspace **Refund scam / Lừa đảo hoàn tiền** mới và hai hồ sơ trình duyệt. Mở Linh ở hồ sơ A và Corner Cafe ở hồ sơ B. Ghi số dư ban đầu của Linh **10.000.000 VND**, quán **1.900.000 VND**.
 
 1. Vào **Transfer / Giao dịch**. Chọn **Corner Cafe (synthetic)**, nhập **20.000 VND** rồi chọn nút kiểm tra rủi ro.
 2. Đọc thẻ **Risk assessment / Đánh giá rủi ro**. Chọn **Confirm transfer / Xác nhận chuyển** khi không có cảnh báo cần xác nhận thêm.
-3. Xác nhận giao dịch thành công trong thông báo/trạng thái và **Recent transfers / Giao dịch gần đây**. Số dư khả dụng còn **9.980.000 VND**.
-4. Tạo giao dịch khác **20.000 VND** tới **Fast Refund Support (synthetic)**. Kiểm tra rủi ro, đọc cảnh báo và xác nhận tạm giữ.
-5. Kiểm tra thẻ giao dịch cho biết tiền đang chờ xem xét và chưa được gửi. Số dư khả dụng là **9.960.000 VND**, phần tạm giữ là **20.000 VND**.
-6. Chọn **Cancel hold / Hủy lệnh tạm giữ**. Mở lại lịch sử và xác nhận trạng thái đã hủy, số tiền tạm giữ trở về 0 và khả dụng trở lại **9.980.000 VND**.
+3. Trong **Recent transfers / Giao dịch gần đây → Sent / Đã gửi**, tìm giao dịch thành công, ghi **Transfer ID / Mã giao dịch** và kiểm tra Linh còn **9.980.000 VND** khả dụng.
+4. Ở hồ sơ B, mở **Recent transfers / Giao dịch gần đây → Received / Đã nhận** và chọn **Refresh balance and history / Làm mới số dư và lịch sử**. Quán có **1.920.000 VND** và một biên lai mới **20.000 VND** từ Linh với **đúng mã giao dịch** ở bước 3. Tải lại cả hai hồ sơ và đối chiếu lại số dư và mã.
+5. Ở hồ sơ A, tạo giao dịch khác **20.000 VND** tới **Fast Refund Support (synthetic)**. Kiểm tra rủi ro, đọc cảnh báo và xác nhận tạm giữ.
+6. Kiểm tra thẻ giao dịch cho biết tiền đang chờ xem xét. Linh có **9.960.000 VND** khả dụng và **20.000 VND** tạm giữ. Nhánh này dùng một người nhận khác với quán.
+7. Chọn **Cancel hold / Hủy lệnh tạm giữ**. Mở lại lịch sử và xác nhận trạng thái đã hủy, số tiền tạm giữ trở về 0 và khả dụng trở lại **9.980.000 VND**.
 
 **FE mong đợi:** trạng thái và số dư cập nhật sau mỗi thao tác; không hiện biên lai “hoàn tất” cho giao dịch HOLD.
 
 **BE mong đợi:** thanh toán thường ghi nhận một lần; HOLD chỉ reserve tiền; hủy giải phóng đúng một lần, không có khoản ghi nợ.
 
-**Bằng chứng:** trạng thái giao dịch, số dư trước/sau và ảnh chụp đã che thông tin tài khoản.
+**Bằng chứng:** số dư trước/sau của cả hai vai và hai ảnh đã che thông tin tài khoản, có cùng mã giao dịch để đối chiếu.
 
 ### J-03 — Đối chiếu tin nhắn/ảnh và gửi báo cáo
 
@@ -172,7 +173,7 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 
 **Chuẩn bị:** workspace **Mistaken hold / Giữ nhầm giao dịch** riêng; dùng hai giao dịch hoặc hai workspace sạch.
 
-1. Khách hàng tạo giao dịch tới cửa hàng có hạn chế nhầm và xác nhận giữ. Xác nhận tiền ở trạng thái chờ xem xét.
+1. Khách hàng tạo hai giao dịch tới **Real Shop Official Store (synthetic)** và xác nhận giữ cả hai trước khi Ops thu hồi hạn chế. Tạo giao dịch giữ thứ ba ngay lúc này nếu chạy nhánh từ chối. Xác nhận tiền ở trạng thái chờ xem xét.
 2. Ops vào **Hold queue / Hàng đợi giao dịch bị giữ**, mở giao dịch. Đọc bằng chứng và lịch sử hạn chế trước khi quyết định.
 3. Trong **Decision / Quyết định**, thu hồi hạn chế nhầm với lý do rõ ràng. Trở lại tài khoản khách và tải lại giao dịch.
 4. Xác nhận việc thu hồi hạn chế **không tự gửi tiền**.
@@ -186,6 +187,8 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 **BE mong đợi:** thu hồi hạn chế không tự hoàn tất giao dịch; Ops duyệt chỉ đổi trạng thái sang READY, giữ nguyên khoản tiền và hạn ban đầu; chỉ lần xác nhận mới của khách mới ghi nợ. Nếu phát sinh hạn chế mới, hệ thống phải giữ lại để xem xét.
 
 **Bằng chứng:** status HOLD → READY → SUCCEEDED (nếu xác nhận), hoặc CANCELED; số dư/tiền giữ trước và sau.
+
+**Đối chiếu phía người nhận:** chạy [J-11](#j-11--kiểm-tra-phía-người-nhận-khi-hold-và-ready) để kiểm tra số dư và lịch sử của một tài khoản người nhận đăng nhập được.
 
 ### J-06 — Cảnh báo giao dịch bất thường (WARN)
 
@@ -228,6 +231,7 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 2. Trong profile B, đăng nhập Ops của workspace B và mở cùng **Report queue / Hàng đợi báo cáo**.
 3. So sánh bằng nội dung/kịch bản hiển thị; không chia sẻ URL nội bộ hoặc ID giữa hai profile.
 4. Lặp lại với lịch sử giao dịch và thông báo của An/Mai nếu thời gian cho phép.
+5. Sau J-02, đăng nhập Corner Cafe của bộ khác hoặc của một mục kịch bản khác. Mở **Received / Đã nhận** và xác nhận giao dịch 20.000 VND ở J-02 vắng mặt. Nếu workspace đối chiếu còn mới, số dư quán vẫn là **1.900.000 VND**.
 
 **FE mong đợi:** mỗi tài khoản chỉ thấy dữ liệu workspace của mình; đăng xuất/chuyển profile không mang dữ liệu cũ sang màn hình mới.
 
@@ -246,6 +250,25 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 
 **BE mong đợi:** đổi locale chỉ đổi cách hiển thị/yêu cầu ngôn ngữ cho phần văn bản mới; không tạo lại giao dịch, báo cáo hoặc gọi phân tích mới khi chỉ mở kết quả cũ.
 
+### J-10 — Chuyển tiền giữa hai khách hàng
+
+**Vai trò:** Linh và An trong cùng workspace. Dùng một lượt mới để đối chiếu đúng số dư bên dưới.
+
+1. Đăng nhập Linh và An ở hai hồ sơ. Xác nhận Linh có **10.000.000 VND**, An có **4.600.000 VND**.
+2. Trong bộ chọn người nhận của Linh, chọn **An demo wallet**. Kiểm tra ví của Linh vắng mặt. Xác nhận chuyển **20.000 VND** cho An.
+3. Linh còn **9.980.000 VND**. Mở **Sent / Đã gửi** và ghi **Transfer ID / Mã giao dịch**.
+4. An làm mới số dư và lịch sử. Kiểm tra **4.620.000 VND** và biên lai **20.000 VND** từ Linh trong **Received / Đã nhận** với cùng mã giao dịch. Biên lai của An chỉ để xem, không có thao tác xác nhận, hủy hoặc mở bằng chứng của Linh.
+
+### J-11 — Kiểm tra phía người nhận khi HOLD và READY
+
+**Vai trò:** Linh, Corner Cafe và Ops. Dùng workspace kiểm thử mới vì ca này thêm hạn chế cho quán.
+
+1. Linh gửi một báo cáo thử nghiệm về Corner Cafe. Ops xử lý báo cáo, đánh dấu đã giải quyết và dùng nó làm bằng chứng để tạo hạn chế **HOLD** cho quán. Ghi số dư ban đầu của Linh **10.000.000 VND** và Corner Cafe **1.900.000 VND**.
+2. Linh tạo giao dịch **20.000 VND** cho quán và xác nhận để tạm giữ. Ghi mã giao dịch bên **Sent / Đã gửi**. Linh có **9.980.000 VND** khả dụng và **20.000 VND** đang giữ. Corner Cafe làm mới và xác nhận vẫn có **1.900.000 VND**, chưa có mã này bên **Received / Đã nhận**.
+3. Ops duyệt giao dịch sang **READY**. Linh kiểm tra trạng thái chờ xác nhận lại và tiền vẫn đang giữ. Corner Cafe làm mới và đối chiếu lại số dư **1.900.000 VND**, chưa có biên lai mang mã này.
+4. Linh xác nhận lại trong thời hạn hiển thị. Tiền đang giữ về 0 và khả dụng vẫn là **9.980.000 VND**. Corner Cafe làm mới, thấy **1.920.000 VND** và đúng mã giao dịch dưới **Received / Đã nhận**.
+5. Với một giao dịch giữ khác, thử hủy, Ops từ chối hoặc chờ quá thời hạn đang hiển thị. Sau khi làm mới, tiền đang giữ của Linh trở về 0, số dư quán giữ nguyên và mã giao dịch đó vắng mặt bên **Received / Đã nhận**.
+
 ## 4. Ghi kết quả UAT
 
 | Case | Vai trò/workspace | Build hoặc ngày test | Kết quả (PASS/FAIL/BLOCKED) | Bằng chứng đã che dữ liệu nhạy cảm | Ghi chú |
@@ -260,6 +283,8 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 | J-07 | | | | | |
 | J-08 | | | | | |
 | J-09 | | | | | |
+| J-10 | | | | | |
+| J-11 | | | | | |
 
 - **PASS:** hoàn thành đúng các bước và kết quả FE/BE mong đợi.
 - **FAIL:** thao tác được nhưng kết quả khác mong đợi; ghi bước cuối cùng, trạng thái nhìn thấy và ảnh đã ẩn thông tin.
@@ -267,8 +292,23 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 
 ## 5. Ghi chú riêng cho ban tổ chức/đội triển khai (không phải thao tác giám khảo)
 
-- Cấp ba bộ tài khoản độc lập cho ba giám khảo và chuẩn bị một bộ dự phòng. Mỗi bộ có Linh, An, Bình, Mai và Ops. Nếu cần làm mới dữ liệu trước khi chấm, tạo batch mới với tên khác. Khi chạy lại lệnh của cùng batch, dùng đúng manifest cũ để giữ tài khoản và dữ liệu đã cấp. Xem [hướng dẫn cấp tài khoản](../../Backend/README.md#judge-provisioning).
-- Trước khi mở UAT, xác nhận cả FE và BE đều từ cùng candidate v1.5, database disposable/staging đã được phê duyệt, migration đã chạy và sign-in đã render được trên HTTPS. Không thay `Backend/.env` hoặc tự chạy provisioning/migration trên DB chưa xác minh.
-- Đối chiếu [kết quả kiểm chứng](validation.md) trước khi cấp link. Nếu trang đăng nhập không có form, kiểm tra FE đang kết nối BE v1.5 và endpoint `GET /api/v1/auth/mode` trả `judge`. Với local dev, dùng cùng hostname `localhost` trong URL FE và cấu hình origin của BE.
+- Cấp đúng 10 handout riêng, `judge-01.json` đến `judge-10.json`. Mỗi bộ có sáu tài khoản trong từng kịch bản. Dùng `suite.json` và bảng bên dưới để đối chiếu chỉ số. Chỉ gửi handout tương ứng và URL UAT qua kênh riêng được phê duyệt. Xem [hướng dẫn cấp tài khoản](../../Backend/README.md#judge-provisioning).
+- Chọn thời điểm hết hạn bao phủ buổi chấm và khoảng đệm, rồi thông báo thời điểm đó cho giám khảo. Workspace hết hạn sẽ ngừng truy cập. Dữ liệu đủ điều kiện được dọn sau 24 giờ kể từ khi hết hạn.
+- Để chạy lại từ dữ liệu gốc, tạo suite với tên batch mới và thư mục riêng mới. Khi retry thao tác cấp lại cùng batch, dùng chính thư mục manifest cũ. Tải lại trang và đăng nhập lại không đặt lại dữ liệu.
+- Trước khi mở UAT, xác nhận FE và BE thuộc cùng bản v1.6, database disposable/staging đã được phê duyệt, migration đã chạy và trang đăng nhập hoạt động qua HTTPS.
+- Đối chiếu [kết quả kiểm chứng](validation.md) trước khi cấp link. Nếu trang đăng nhập không có form, kiểm tra FE đang kết nối BE v1.6 và endpoint `GET /api/v1/auth/mode` trả `judge`. Với local dev, dùng cùng hostname `localhost` trong URL FE và cấu hình origin của BE.
 - Đội triển khai kiểm tra nghiệp vụ tất toán hoàn tiền của Ops qua API. Giao diện UAT hỗ trợ khách theo dõi hoàn tiền.
 - Dùng bộ **Giữ nhầm giao dịch** riêng cho J-05 và bộ **Chưa đủ bằng chứng** riêng cho J-07. Dùng workspace mới để chạy lại các ca đã thay đổi dữ liệu.
+
+| Bộ giám khảo | MAIN_REFUND | FALSE_POSITIVE | INSUFFICIENT_EVIDENCE |
+| --- | --- | --- | --- |
+| 01 | Workspace 1 | Workspace 1 | Workspace 1 |
+| 02 | Workspace 2 | Workspace 2 | Workspace 2 |
+| 03 | Workspace 3 | Workspace 3 | Workspace 3 |
+| 04 | Workspace 4 | Workspace 4 | Workspace 4 |
+| 05 | Workspace 5 | Workspace 5 | Workspace 5 |
+| 06 | Workspace 6 | Workspace 6 | Workspace 6 |
+| 07 | Workspace 7 | Workspace 7 | Workspace 7 |
+| 08 | Workspace 8 | Workspace 8 | Workspace 8 |
+| 09 | Workspace 9 | Workspace 9 | Workspace 9 |
+| 10 | Workspace 10 | Workspace 10 | Workspace 10 |

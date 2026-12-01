@@ -60,10 +60,14 @@ export type TransferStatusDto =
   | "REJECTED"
   | "EXPIRED";
 
+export type TransferDirectionDto = "OUTGOING" | "INCOMING";
+
 export type TransferDto = {
   id: string;
   sender_account_id: string;
+  sender: RecipientDto | null;
   recipient: RecipientDto;
+  direction: TransferDirectionDto;
   amount_vnd: number;
   status: TransferStatusDto;
   reserved_amount_vnd: number;

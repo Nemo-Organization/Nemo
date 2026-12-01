@@ -6,7 +6,7 @@ and prompt-injection hardening verified against live AWS Bedrock Nova 2 Lite & K
 
 from __future__ import annotations
 
-PROMPT_VERSION = "guardian-customer-v1.6"
+PROMPT_VERSION = "guardian-customer-v1.7"
 OPS_PROMPT_VERSION = "guardian-ops-v1.4"
 
 CUSTOMER_SYSTEM_PROMPT = "\n".join(
@@ -99,6 +99,11 @@ CUSTOMER_SYSTEM_PROMPT = "\n".join(
         "  * `src_order`: `order_reference` (str), `merchant_name` (str), "
         "`original_amount_vnd` (int), `return_fee_vnd` (int|null), `fee_source` (str|null)",
         "  * `src_refund`: `refund_amount_vnd` (int), `refund_status` (str)",
+        "- In findings and recommended checks, describe `APPROVED` as an authorized refund "
+        "whose payout is unconfirmed (Vietnamese: đã phê duyệt hoàn tiền). Use completed or "
+        "credited wording (Vietnamese: đã được hoàn tiền) only for `SETTLED`. A refund amount "
+        "alone does not show that money was credited. Attribute any other settlement claim to "
+        "the message and ask the customer to verify status in the official app.",
         "- When a screenshot is attached without `<untrusted_ocr_transcript>`, transcribe ALL "
         "visible text verbatim into `evidence.transcription`. When `<untrusted_ocr_transcript>` "
         "is attached, inspect the screenshot for layout/meaning, use `<untrusted_ocr_transcript>` "

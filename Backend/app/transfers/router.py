@@ -10,6 +10,7 @@ from app.api.schemas import (
     CreateTransfer,
     RiskAssessment,
     Transfer,
+    TransferDirection,
     TransferList,
 )
 from app.auth.dependencies import (
@@ -24,20 +25,27 @@ from app.risk import service as risk_service
 from app.transfers import service
 
 router = APIRouter(tags=["Customer"])
-Pagination = Annotated[PageParams, Query()]
 TransferId = Annotated[UUID, Path(alias="id")]
+
+
+class TransferPageParams(PageParams):
+    direction: TransferDirection = "OUTGOING"
+
+
+Pagination = Annotated[TransferPageParams, Query()]
 
 
 @router.get(
     "/transfers",
     operation_id="listTransfers",
     response_model=TransferList,
-    description="Transfers sent by the authenticated customer. CUSTOMER only. Newest "
-    "created_at first, then ID descending; total counts the caller's transfers before paging. "
-    "Passed deadlines are first reconciled to EXPIRED, releasing reservations.",
+    description="CUSTOMER only. OUTGOING lists sent transfers and reconciles passed deadlines. "
+    "INCOMING lists settled receipts into the caller's accounts with masked sender identity "
+    "and null private assessment and review fields. Newest created_at first, then ID descending. "
+    "Total counts applicable transfers before paging.",
 )
 def list_transfers(principal: CustomerReader, page: Pagination, session: DbSession) -> TransferList:
-    return service.list_transfers(session, principal, page)
+    return service.list_transfers(session, principal, page, direction=page.direction)
 
 
 @router.post(
@@ -49,7 +57,8 @@ def list_transfers(principal: CustomerReader, page: Pagination, session: DbSessi
     openapi_extra=CSRF_OPENAPI,
     description="Immutable draft with a 30-minute lifetime. Does not reserve money. UUID client "
     "key replays identical input with 200; changed data returns 409. The sender must be the "
-    "caller's own wallet and the recipient a seeded recipient of this sandbox; otherwise 404. "
+    "caller's own wallet. An eligible recipient is an ownerless account or another customer's "
+    "wallet in the same sandbox; otherwise 404. "
     f"{ORIGIN_NOTE}",
 )
 def create_transfer(
@@ -70,8 +79,8 @@ def create_transfer(
     "/transfers/{id}",
     operation_id="getTransfer",
     response_model=Transfer,
-    description="Customer-owned transfer with its latest assessment. CUSTOMER only; another "
-    "customer's or sandbox's transfer is 404. Passed deadlines are first reconciled to EXPIRED.",
+    description="Sender-owned transfer with its latest assessment. CUSTOMER only. Transfer IDs "
+    "outside the caller's outgoing scope return 404. Passed deadlines are reconciled to EXPIRED.",
 )
 def get_transfer(
     principal: CustomerReader, transfer_id: TransferId, session: DbSession

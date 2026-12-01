@@ -24,6 +24,7 @@ from tests.money_support import (
     ME,
     TERMINAL_EVENTS,
     TRANSFERS,
+    actor_in,
     as_actor,
     assert_money_invariants,
     audit_of,
@@ -75,6 +76,30 @@ def test_concurrent_confirm_is_once(bounded_app: FastAPI, pg_engine: Engine, sym
     assert_money_invariants(pg_engine, linh.sandbox_id)
     for b in browsers:
         b.client.close()
+
+
+def test_concurrent_opposite_transfers_settle_to_both_wallets(
+    bounded_app: FastAPI, pg_engine: Engine
+):
+    with TestClient(bounded_app) as sender, TestClient(bounded_app) as receiver:
+        linh = open_sandbox(sender)
+        an = actor_in(receiver, linh, "An")
+        linh_before = linh.wallet()["balance_vnd"]
+        an_before = an.wallet()["balance_vnd"]
+        to_an = linh.draft("AN_WALLET", 20_000)
+        to_linh = an.draft("LINH_WALLET", 30_000)
+
+        responses = race(
+            pg_engine,
+            row_gate(pg_engine, "accounts", min(linh.wallet_id, an.wallet_id)),
+            [lambda: linh.confirm(to_an["id"]), lambda: an.confirm(to_linh["id"])],
+        )
+
+        assert [r.status_code for r in responses] == [200, 200], [r.text for r in responses]
+        assert [r.json()["status"] for r in responses] == ["SUCCEEDED", "SUCCEEDED"]
+        assert money(linh.wallet()) == (linh_before + 10_000, 0, linh_before + 10_000)
+        assert money(an.wallet()) == (an_before - 10_000, 0, an_before - 10_000)
+        assert_money_invariants(pg_engine, linh.sandbox_id)
 
 
 @pytest.mark.parametrize(

@@ -1,7 +1,12 @@
-export function formatVnd(value: number, locale: string) {
+export function formatVnd(
+  value: number,
+  locale: string,
+  signDisplay?: Intl.NumberFormatOptions["signDisplay"],
+) {
   return new Intl.NumberFormat(locale, {
     style: "currency",
     currency: "VND",
+    signDisplay,
   }).format(value);
 }
 

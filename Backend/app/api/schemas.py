@@ -79,6 +79,7 @@ def UniqueList(item: Any, *, min_items: int | None = None, max_items: int | None
 
 Role = Literal["CUSTOMER", "OPERATOR"]
 Scenario = Literal["MAIN_REFUND", "FALSE_POSITIVE", "INSUFFICIENT_EVIDENCE"]
+TransferDirection = Literal["OUTGOING", "INCOMING"]
 TransferStatus = Literal[
     "DRAFT", "RISK_HELD", "READY", "SUCCEEDED", "CANCELED", "REJECTED", "EXPIRED"
 ]
@@ -207,7 +208,9 @@ class RiskAssessment(ContractModel):
 class Transfer(ContractModel):
     id: UUID
     sender_account_id: UUID
+    sender: Recipient | None = None
     recipient: Recipient
+    direction: TransferDirection = "OUTGOING"
     amount_vnd: Vnd
     status: TransferStatus
     reserved_amount_vnd: VndBalance

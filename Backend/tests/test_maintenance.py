@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta
+from datetime import UTC, timedelta
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
@@ -51,61 +51,84 @@ def test_overlapping_sweeps_release_once(bounded_app, pg_engine):
         c1.close()
 
 
-def test_abandoned_pending_run_becomes_timed_out(browser, pg_engine):
+def test_abandoned_pending_run_becomes_timed_out(browser, pg_engine, db_session):
     from app.investigation.service import _conditional_finalize
     from app.maintenance import reconcile_stale_runs
 
     customer = open_sandbox(browser())
+    unrelated = open_sandbox(browser())
     cutoff = db_clock(pg_engine) - timedelta(seconds=120)
-    stale_id, fresh_id, finished_id = uuid4(), uuid4(), uuid4()
-    with Session(pg_engine) as db:
-        for rid, status, created_at in (
-            (stale_id, "PENDING", cutoff),
-            (fresh_id, "PENDING", db_clock(pg_engine)),
-            (finished_id, "SUCCEEDED", cutoff - timedelta(seconds=1)),
-        ):
-            db.add(
-                models.AiRun(
-                    id=rid,
-                    sandbox_id=customer.sandbox_id,
-                    owner_actor_id=UUID(customer.actor_id("Linh")),
-                    client_request_id=uuid4(),
-                    kind="TEXT_ANALYSIS",
-                    input_digest="synthetic",
-                    prompt_version="test",
-                    status=status,
-                    created_at=created_at,
-                    output={"public_result": {}},
-                )
+    stale_id, fresh_id, finished_id, unrelated_id = uuid4(), uuid4(), uuid4(), uuid4()
+    # The maintenance job is global. Account for earlier fixtures while rolling back its writes.
+    previously_stale = db_session.scalar(
+        select(func.count())
+        .select_from(models.AiRun)
+        .where(models.AiRun.status == "PENDING", models.AiRun.created_at <= cutoff)
+    )
+    older = cutoff - timedelta(seconds=1)
+    for owner, rid, status, created_at in (
+        (unrelated, unrelated_id, "PENDING", older),
+        (customer, stale_id, "PENDING", cutoff),
+        (customer, fresh_id, "PENDING", cutoff + timedelta(seconds=1)),
+        (customer, finished_id, "SUCCEEDED", older),
+    ):
+        db_session.add(
+            models.AiRun(
+                id=rid,
+                sandbox_id=owner.sandbox_id,
+                owner_actor_id=UUID(owner.actor_id("Linh")),
+                client_request_id=uuid4(),
+                kind="TEXT_ANALYSIS",
+                input_digest="synthetic",
+                prompt_version="test",
+                status=status,
+                created_at=created_at,
+                finished_at=created_at if status == "SUCCEEDED" else None,
+                output={"public_result": {}},
             )
-        db.commit()
-        assert reconcile_stale_runs(db, cutoff) == 1
-        assert reconcile_stale_runs(db, cutoff) == 0
-    with Session(pg_engine) as db:
-        stale = db.get(models.AiRun, stale_id)
-        assert stale.status == "TIMED_OUT" and stale.error_code == "MODEL_TIMEOUT"
-        assert stale.finished_at is not None
-        assert db.get(models.AiRun, fresh_id).status == "PENDING"
-        assert db.get(models.AiRun, finished_id).status == "SUCCEEDED"
-        late = _conditional_finalize(
-            db,
-            sandbox_id=customer.sandbox_id,
-            run_id=stale_id,
-            status="SUCCEEDED",
-            output={"public_result": {"invented": True}},
-            provider="fake",
-            model="fake",
-            error_code=None,
         )
-        assert late.status == "TIMED_OUT"
-        assert "invented" not in json.dumps(late.output)
-        events = db.scalars(
-            select(models.AuditEvent).where(
-                models.AuditEvent.sandbox_id == customer.sandbox_id,
-                models.AuditEvent.event_type == "AI_RUNS_TIMED_OUT",
-            )
-        ).all()
-        assert len(events) == 1 and events[0].actor_kind == "SYSTEM"
+    db_session.commit()
+    assert reconcile_stale_runs(db_session, cutoff) == previously_stale + 2
+    assert reconcile_stale_runs(db_session, cutoff) == 0
+
+    for run_id in (stale_id, unrelated_id):
+        run = db_session.get(models.AiRun, run_id)
+        assert run.status == "TIMED_OUT" and run.error_code == "MODEL_TIMEOUT"
+        assert run.finished_at is not None
+    fresh = db_session.get(models.AiRun, fresh_id)
+    assert fresh.status == "PENDING" and fresh.finished_at is None
+    finished = db_session.get(models.AiRun, finished_id)
+    assert finished.status == "SUCCEEDED" and finished.finished_at == older
+
+    stale_finished_at = db_session.get(models.AiRun, stale_id).finished_at
+    late = _conditional_finalize(
+        db_session,
+        sandbox_id=customer.sandbox_id,
+        run_id=stale_id,
+        status="SUCCEEDED",
+        output={"public_result": {"invented": True}},
+        provider="fake",
+        model="fake",
+        error_code=None,
+    )
+    assert late.status == "TIMED_OUT" and late.error_code == "MODEL_TIMEOUT"
+    assert late.finished_at == stale_finished_at and late.output == {"public_result": {}}
+
+    sandbox_ids = {customer.sandbox_id, unrelated.sandbox_id}
+    events = db_session.scalars(
+        select(models.AuditEvent).where(
+            models.AuditEvent.sandbox_id.in_(sandbox_ids),
+            models.AuditEvent.event_type == "AI_RUNS_TIMED_OUT",
+        )
+    ).all()
+    assert len(events) == 2 and {event.sandbox_id for event in events} == sandbox_ids
+    for event in events:
+        assert event.actor_kind == "SYSTEM"
+        assert event.details == {
+            "count": 1,
+            "reason": "ABANDONED_PENDING_RUN",
+            "cutoff": cutoff.astimezone(UTC).isoformat(),
+        }
 
 
 def test_grace_period_preserves_live_sandbox(browser, pg_engine):

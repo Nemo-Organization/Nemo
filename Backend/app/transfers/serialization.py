@@ -2,7 +2,8 @@
 
 `Transfer.assessment` is the latest persisted assessment of that transfer (assessed_at, then id,
 descending), whether or not it is still within its five-minute lifetime, or null when none exists.
-The nested recipient reuses the masked recipient projection, never the full account identifier.
+Sender and recipient use the masked account projection. Incoming receipts exclude private
+assessment and review data.
 """
 
 from collections.abc import Sequence
@@ -38,29 +39,33 @@ def assessment_view(row: models.RiskAssessment) -> schemas.RiskAssessment:
 
 def transfer_view(
     transfer: models.Transfer,
+    sender: models.Account,
     recipient: models.Account,
-    assessment: models.RiskAssessment | None,
+    assessment: models.RiskAssessment | None = None,
     *,
+    direction: schemas.TransferDirection = "OUTGOING",
     customer_name: str | None = None,
     reviewed_by_name: str | None = None,
-    replayed: bool = False,
 ) -> schemas.Transfer:
+    incoming = direction == "INCOMING"
     return schemas.Transfer(
         id=transfer.id,
         sender_account_id=transfer.sender_account_id,
+        sender=recipient_view(sender),
         recipient=recipient_view(recipient),
+        direction=direction,
         amount_vnd=transfer.amount_vnd,
         status=transfer.status,
-        reserved_amount_vnd=transfer.reserved_amount_vnd,
+        reserved_amount_vnd=0 if incoming else transfer.reserved_amount_vnd,
         expires_at=_utc(transfer.expires_at),
         created_at=_utc(transfer.created_at),
         completed_at=None if transfer.completed_at is None else _utc(transfer.completed_at),
-        assessment=None if assessment is None else assessment_view(assessment),
-        review_reason=transfer.review_reason,
-        replayed=replayed,
-        customer_name=customer_name,
-        held_at=None if transfer.held_at is None else _utc(transfer.held_at),
-        reviewed_by_name=reviewed_by_name,
+        assessment=None if incoming or assessment is None else assessment_view(assessment),
+        review_reason=None if incoming else transfer.review_reason,
+        replayed=False,
+        customer_name=None if incoming else customer_name,
+        held_at=None if incoming or transfer.held_at is None else _utc(transfer.held_at),
+        reviewed_by_name=None if incoming else reviewed_by_name,
     )
 
 
@@ -87,9 +92,13 @@ def latest_assessments(
 
 
 def transfer_views(
-    session: Session, sandbox_id: UUID, transfers: Sequence[models.Transfer]
+    session: Session,
+    sandbox_id: UUID,
+    transfers: Sequence[models.Transfer],
+    *,
+    direction: schemas.TransferDirection = "OUTGOING",
 ) -> list[schemas.Transfer]:
-    """Project authorized transfers with accounts, actor names and latest assessments."""
+    """Project authorized transfers, loading private context only for outgoing views."""
     if not transfers:
         return []
     account_ids = {t.recipient_account_id for t in transfers} | {
@@ -106,6 +115,17 @@ def transfer_views(
             )
         )
     }
+    if direction == "INCOMING":
+        return [
+            transfer_view(
+                t,
+                accounts[t.sender_account_id],
+                accounts[t.recipient_account_id],
+                direction=direction,
+            )
+            for t in transfers
+        ]
+
     actor_ids = {
         accounts[t.sender_account_id].owner_actor_id
         for t in transfers
@@ -128,6 +148,7 @@ def transfer_views(
     return [
         transfer_view(
             t,
+            accounts[t.sender_account_id],
             accounts[t.recipient_account_id],
             assessments.get(t.id),
             customer_name=(

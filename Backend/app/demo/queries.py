@@ -1,19 +1,16 @@
-"""Read-only customer discovery: seeded transfer recipients and the caller's own orders.
+"""Read-only customer discovery of transfer recipients and the caller's own orders.
 
 Scope always comes from the server-resolved principal; routes admit only CUSTOMER principals.
 Nothing here writes, flushes or commits, and full account identifiers never leave this module.
 Totals count the authorized set before limit/offset are applied.
 
-Rulings where the docs are silent:
-- Recipients are the sandbox's seeded external accounts (owner_actor_id NULL). Customer wallets,
-  including the caller's own, are never listed, so other customers' identities are not exposed.
-- Orders have no creation timestamp. The contract's "newest first by timestamp then ID" uses
-  fee_verified_at DESC with NULL (unknown fee) last, then id DESC.
+Orders have no creation timestamp. Newest first uses fee_verified_at DESC with NULL
+(unknown fee) last, then id DESC.
 """
 
 from datetime import UTC, datetime
 
-from sqlalchemy import ColumnElement, and_, func, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app import models
@@ -24,10 +21,18 @@ from app.auth.service import mask_identifier
 
 
 def recipient_scope(principal: Principal) -> tuple[ColumnElement[bool], ...]:
-    """Accounts a customer may name as a recipient: seeded, ownerless, in its own sandbox."""
+    """Same-sandbox external accounts and wallets of other CUSTOMER actors."""
+    other_customers = select(models.Actor.id).where(
+        models.Actor.sandbox_id == principal.sandbox_id,
+        models.Actor.role == "CUSTOMER",
+        models.Actor.id != principal.actor_id,
+    )
     return (
         models.Account.sandbox_id == principal.sandbox_id,
-        models.Account.owner_actor_id.is_(None),
+        or_(
+            models.Account.owner_actor_id.is_(None),
+            models.Account.owner_actor_id.in_(other_customers),
+        ),
     )
 
 

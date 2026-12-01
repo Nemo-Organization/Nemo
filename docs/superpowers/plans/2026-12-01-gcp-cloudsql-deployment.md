@@ -1,0 +1,85 @@
+# Guardian GCP Cloud SQL Implementation Plan
+
+> Steps use checkboxes for tracking. Review this plan before implementing repository prep or provisioning cloud resources.
+
+**Goal** — Prepare a reproducible GCP judge deployment for the demo and hand it to the deployment operator.
+
+**Architecture** — One second-generation Cloud Run service runs Next.js ingress and a FastAPI sidecar. Cloud SQL for PostgreSQL 16 holds judge data, Cloud Storage holds private evidence, and Cloud Run Jobs handle migration and maintenance.
+
+**Tech stack** — Next.js, Python 3.12 FastAPI, SQLAlchemy with psycopg, Alembic, OAuth, Secret Manager, Cloud Scheduler, and Artifact Registry.
+
+**Spec** — [GCP deployment design](../specs/2026-12-01-gcp-cloudsql-design.md)
+
+## Global constraints
+
+- Cloud SQL for PostgreSQL 16 and private GCS for hosted judging. Neon is development-only. Provision judge workspaces directly in Cloud SQL from the versioned release and private manifests.
+- Apply `0002_judge_auth` via Alembic `upgrade head`. Release v1.6 introduces no physical migration.
+- Same-origin `/api/v1`, `APP_ENV=production`, `GUARDIAN_AUTH_MODE=judge`, and `PUBLIC_APP_ORIGIN` equal to the final HTTPS browser origin.
+- Build both Linux/amd64 images from one reviewed commit, pin both digests and secret versions, and keep judge credentials in a private operator directory.
+- The operator owns cloud changes and hosted validation. This plan records proposed work.
+
+## Review focus
+
+| Condition | Check and owner |
+| --- | --- |
+| Production image has a stale upstream | Task 1 checks the built routes resolve only to the API sidecar and that both images start on their assigned ports. |
+| Proxy drops cookies, CSRF, Origin or multipart | Tasks 1 and 6 exercise a login, reload, valid and invalid mutations, and screenshot evidence via the Next.js origin. |
+| Migration works as admin but runtime grants fail | Task 4 verifies authenticated writes, append-only ledger and audit privileges, and maintenance permissions under their actual users. |
+| Private storage differs from the locally tested S3 provider | Tasks 2 and 6 run real PUT/GET/DELETE, correct MIME and oversized-image rejection using the chosen stack. |
+| Rollout, probe success or scheduler delivery masks a failure | Tasks 4–6 check DB capacity under revision overlap, completed job executions, actual provider output, and rollback compatibility. |
+
+## Repository preparation for review
+
+### Task 1 — Containerize the Next.js web server
+
+**Files** — `Frontend/Dockerfile`, `Frontend/.dockerignore`, `Frontend/next.config.ts` (standalone opt-in and `rewrites`), `Frontend/package.json` (`prebuild`, `build`), and `Frontend/src/lib/api/client.ts` (same-origin default).
+
+**Interfaces** — Build with `BACKEND_ORIGIN=http://127.0.0.1:8081` and `NEXT_PUBLIC_API_BASE_URL=/api/v1`. Serve ingress on `0.0.0.0:8080` via the Cloud Run `PORT`. FastAPI binds `8081` through its own `PORT`. Only the web port is exposed.
+
+- [x] Build with locked `npm ci`, strict namespace generation through `prebuild`, and a non-root Node 24 runtime. The context allowlist includes only the app inputs, and the runtime ships standalone output, `public`, and `.next/static`.
+- [x] Run `npm run lint`, `npm run typecheck`, and `npm run build` in Docker. Verified `/api/*` rewrites to `http://127.0.0.1:8081`, and checked runtime user, assets and absence of app environment files.
+- [x] Start both images with a shared local network namespace and a disposable PostgreSQL 16 judge workspace. Verified health, judge login, separate secure cookie headers, `/me` and no-store, wrong Origin and missing CSRF rejection, multipart forwarding and logout. The valid image hit the storage branch and returned the expected unconfigured storage result. Hosted GCS acceptance remains in Tasks 2 and 6.
+
+The sidecar uses the existing build-time rewrite. If the team selects two independent Cloud Run services, change `Frontend/next.config.ts` and add `Frontend/src/app/api/[...path]/route.ts`. Resolve `BACKEND_ORIGIN` at runtime, use Google service credentials to acquire the backend service URL audience ID token, pass it via `X-Serverless-Authorization`, explicitly forward required request headers including `Origin`, `Cookie`, `X-CSRF-Token` and `Content-Type`, and preserve upstream status and separate `Set-Cookie` values. Exercise those same tests plus direct invoker denial. [Service-to-service authentication](https://docs.cloud.google.com/run/docs/authenticating/service-to-service)
+
+### Task 2 — Confirm the private evidence adapter
+
+**Files** — `Backend/app/evidence/storage.py`, `Backend/app/settings.py`, `Backend/.env.example`, `Backend/README.md`, and existing evidence/maintenance tests. A native adapter would also update `Backend/pyproject.toml` and `Backend/uv.lock`.
+
+**Interface** — `EvidenceStore.put(key, content, mime)`, `get(key) -> StoredEvidence`, and idempotent `delete(key)`. The original key is generated by `make_evidence_key` and download ownership remains in FastAPI.
+
+- [ ] In an operator-approved GCS sandbox, probe the existing locked S3 client against `https://storage.googleapis.com` with separate GCS HMAC credentials and verified `EVIDENCE_S3_REGION`. Check SigV4, checksums, content type, put/read/delete on a 5 MiB fixture, repeated delete, and unauthorized access. The repo currently tests its S3 behavior. This step establishes compatibility with GCS.
+- [ ] If the GCS HMAC path fails or key creation is prohibited, implement native Cloud Storage with `google-cloud-storage` and ADC. Define `EVIDENCE_BACKEND=gcs` as an explicit selector, preserve current S3 behavior with the default `s3`, and use `EVIDENCE_BUCKET` with the same `EvidenceStore` interface. Map GCS missing objects to `EvidenceNotFoundError`, keep delete idempotent, and preserve the existing error and MIME contract. Record that new setting only after implementation.
+- [ ] Run the backend pytest suite on PostgreSQL 16. The live GCS check must cover API upload/read, forbidden cross-sandbox access, immediate API cleanup after a failed write, and maintenance deletion with its separate identity.
+
+### Task 3 — Freeze the reviewed release and its configuration
+
+**Files** — [Cloud runbook](../../guardian/cloud-deployment.md), [v1.6 handoff](../../guardian/release-1.6.md), [architecture](../../guardian/architecture.md) and [backend README](../../../Backend/README.md).
+
+- [ ] Reconcile any stale Neon deployment, proxy, or cloud settings text against the selected design. Keep setup references for Neon development.
+- [ ] Require local Docker and build checks, the PostgreSQL 16 full suite including migration and lock tests, and a review of the actual diff. Record the SHA and image build settings. Publish images to the approved Artifact Registry repository during the operator handoff and record both digests.
+- [ ] Record the selected Cloud SQL network mode, project, region, public origin, storage compatibility evidence, credentials ownership, model/provider, and projected charges in the release checklist. Keep secret values and judge manifests outside the PR.
+
+## Deployment operator steps
+
+### Task 4 — Prepare GCP and prove database access
+
+**Interface** — Each workload authenticates over its Cloud SQL connection as its own PostgreSQL user. For the default socket transport, use `postgresql+psycopg://USER:ENCODED_PASSWORD@/guardian?host=/cloudsql/PROJECT:REGION:INSTANCE` as a version-pinned secret, following the runbook.
+
+- [ ] Confirm billing, applicable org policy, region/quotas, Cloud SQL sizing and budget. Enable the required APIs and prepare IAM, backups/PITR, a private evidence bucket, and workload-specific secret access. Compare the networking path against policy before provisioning.
+- [ ] Create the database and PostgreSQL principals, prepare `pgcrypto` where needed, then run `guardian-migrate` once from the released API image. Verify `0002_judge_auth` and exact privileges. Test API read/write and ledger/audit append while UPDATE/DELETE of ledger/audit and schema DDL fail for the runtime principal. Verify maintenance can reconcile and purge expired sandbox rows, with storage deletion access.
+- [ ] Confirm connection headroom with `SHOW max_connections`, `pg_stat_activity`, and a load check at the configured Cloud Run concurrency. Ceiling estimate for two active revisions with two instances each and one worker is `2 × 2 × (3 + 2) = 20` API connections, plus jobs, ops and a surge/overlap margin.
+- [ ] Apply the private v1.6 judge suite through the authenticated provisioning path. Verify 30 workspaces and 180 separate accounts, and that reapplication preserves workspace state. Prepare a distinct smoke workspace, and confirm expiry covers judging.
+
+### Task 5 — Deploy the paired revision and schedule maintenance
+
+**Interface** — `guardian` Cloud Run service with `web` and `api` containers, and a single-container `guardian-maintenance` job from the API digest. Browser origin and secret versions are fixed for release acceptance.
+
+- [ ] Deploy the two containers with a startup probe on the API sidecar and make web depend on API startup. Use an initially restricted ingress/invoker configuration, determine the stable origin, and set `PUBLIC_APP_ORIGIN` before enabling judging traffic. Store the previous approved revision and its job configuration.
+- [ ] Execute `guardian-maintenance` manually, confirm its success counters, then create the minute Scheduler OAuth invocation. Check both Scheduler delivery and completed Cloud Run Job results. Confirm expiry, timeout reconciliation and cleanup behavior with disposable data.
+- [ ] Verify logs and dashboards for HTTP errors, model errors/timeouts, SQL connection utilization and failed maintenance. Exercise the operator rollback path with a schema-compatible revision and document its recovery check.
+
+### Task 6 — Sign off via the stable HTTPS URL
+
+- [ ] Complete the hosted checks in the [cloud runbook](../../guardian/cloud-deployment.md#8-hosted-acceptance-gates) and the [v1.6 deployment handoff](../../guardian/release-1.6.md#hosted-acceptance-before-distribution), including the actual AI/image flows in J-03 and J-04.
+- [ ] Record the released revision, image digests, schema head, secret version IDs, maintenance execution, HTTPS origin, smoke batch reference and acceptance results. Distribute each private judge handout and the UAT guide after sign-off.

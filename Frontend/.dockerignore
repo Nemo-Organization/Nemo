@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!next.config.ts
+!tsconfig.json
+!eslint.config.mjs
+!scripts/
+!scripts/**
+!src/
+!src/**
+!public/
+!public/**
+**/.env*
+**/.npmrc
+**/*.pem
+**/*.key

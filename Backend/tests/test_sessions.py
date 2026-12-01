@@ -100,6 +100,7 @@ def test_bootstrap_sets_distinct_hashed_credentials(browser, pg_engine: Engine):
     assert sorted(actor.display_name for actor in bootstrap.actors if actor.role == "CUSTOMER") == [
         "An",
         "Binh",
+        "Corner Cafe (synthetic)",
         "Linh",
         "Mai",
     ]

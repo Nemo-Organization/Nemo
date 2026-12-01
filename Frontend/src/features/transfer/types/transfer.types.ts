@@ -1,4 +1,4 @@
-import type { PaginatedResponse } from "@/lib/api/client";
+import type { PaginatedResponse, PaginationParams } from "@/lib/api/client";
 import type {
   AccountDto,
   ActorDto,
@@ -11,6 +11,7 @@ import type {
   ReportDto,
   RiskAssessmentDto,
   RiskDecisionDto,
+  TransferDirectionDto,
   TransferDto,
   TransferStatusDto,
 } from "@/lib/api/types";
@@ -27,6 +28,7 @@ export type {
   ReportDto as CustomerReportDto,
   RiskAssessmentDto,
   RiskDecisionDto,
+  TransferDirectionDto,
   TransferDto,
   TransferStatusDto,
 };
@@ -41,6 +43,9 @@ export type NoticeKind = "risk" | "refund" | "info";
 
 export type RecipientListDto = PaginatedResponse<RecipientDto>;
 export type OrderListDto = PaginatedResponse<OrderDto>;
+export type TransferListParams = PaginationParams & {
+  direction?: TransferDirectionDto;
+};
 export type TransferListDto = PaginatedResponse<TransferDto>;
 export type AnalysisListDto = PaginatedResponse<AnalysisDto>;
 export type CustomerReportListDto = PaginatedResponse<ReportDto>;

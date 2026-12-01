@@ -34,8 +34,8 @@ def test_all_39_contract_operations_are_implemented(guardian_app):
     live = TestClient(guardian_app).get("/openapi.json").json()
     validate(SPEC)
     validate(live)
-    assert SPEC["info"]["version"] == "1.5.0"
-    assert live["info"]["version"] == "1.5.0"
+    assert SPEC["info"]["version"] == "1.6.0"
+    assert live["info"]["version"] == "1.6.0"
     assert len(SPEC["paths"]) == 34 and len(OPERATIONS) == 39
     expected_operations = {(f"/api/v1{p}", m) for p, m, _ in OPERATIONS}
     assert {(p, m) for p, methods in live["paths"].items() for m in methods} == expected_operations

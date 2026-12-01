@@ -16,6 +16,8 @@ import { PageTabsList } from "@/components/layout/page-tabs";
 import { TabPanelMotion } from "@/components/motion/tab-panel-motion";
 import { QueryErrorState } from "@/components/shared/feedback/query-error-state";
 import { SessionGate } from "@/components/shared/providers/session-gate";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { useTabParam } from "@/hooks/use-tab-param";
@@ -73,7 +75,7 @@ function TransferContent() {
     );
   }
 
-  if (meQuery.isError) {
+  if (meQuery.isLoadingError) {
     return <QueryErrorState error={meQuery.error} onRetry={() => void meQuery.refetch()} />;
   }
 
@@ -87,6 +89,20 @@ function TransferContent() {
   return (
     <>
       <BalanceSummary account={account} />
+      {meQuery.isRefetchError && (
+        <Alert variant="destructive" className="flex flex-wrap items-center justify-between gap-2">
+          <AlertDescription>{t("balance.refreshError")}</AlertDescription>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={meQuery.isFetching}
+            onClick={() => void meQuery.refetch()}
+          >
+            {t("balance.retryRefresh")}
+          </Button>
+        </Alert>
+      )}
 
       <Tabs
         value={activeTab}
@@ -144,6 +160,8 @@ function TransferContent() {
           <TabPanelMotion direction={panelDirection}>
             {activeTab === "history" && (
               <TransferHistoryTab
+                refreshBalance={meQuery.refetch}
+                isRefreshingBalance={meQuery.isFetching}
                 onSyncTransfer={(updated) => {
                   if (activeTransfer?.id === updated.id) setActiveTransfer(updated);
                 }}

@@ -7,8 +7,9 @@ Generate fresh UUIDs for every sandbox. Refer to symbolic names below only in fi
 | Symbol | Fixture |
 | --- | --- |
 | LINH, AN, BINH, MAI | Four CUSTOMER actors, each with a distinct wallet |
+| SHOP | CUSTOMER actor Corner Cafe (synthetic), owner of CAFE |
 | OPS | One OPERATOR actor |
-| CAFE | Familiar, unrestricted recipient |
+| CAFE | Familiar, unrestricted recipient with a VND 1,900,000 balance from seven historical credits |
 | RISK_RECIPIENT | External recipient with a pre-existing verified HOLD restriction |
 | NEW_RECIPIENT | External recipient without a restriction |
 | PARTNER_A, PARTNER_B | Two synthetic refund-support partners |
@@ -19,7 +20,7 @@ Linh's five historical outgoing settled transfers are VND 100,000, 200,000, 300,
 
 ## Additional seeded data
 
-Each newly created sandbox has 12 completed historical transfers, 7 orders and 6 external recipients. `FALSE_POSITIVE` also includes the shop with a mistaken restriction, for a total of 7 recipients. The additional fixtures give judges distinct inputs to try.
+Each newly created sandbox has 12 completed historical transfers, 7 orders, 5 ownerless recipients and 5 customer-owned accounts. `FALSE_POSITIVE` adds the ownerless shop with a mistaken restriction. The sender sees other customers' accounts and ownerless accounts in the recipient picker.
 
 | Fixture | Data and what to try |
 | --- | --- |
@@ -44,7 +45,7 @@ PARTNER_A has a READ event for BATCH_A at a time after issuance and before Linh'
 
 ### Judge walkthrough
 
-1. Create MAIN_REFUND and select Linh. Confirm a normal VND 20,000 transfer to CAFE. Posted balance becomes 9,980,000.
+1. Open MAIN_REFUND as Linh and Corner Cafe in separate browser profiles. Linh starts at VND 10,000,000 and Corner Cafe at VND 1,900,000. Linh confirms a normal VND 20,000 transfer to CAFE. Linh's posted balance becomes VND 9,980,000. Corner Cafe refreshes and verifies VND 1,920,000 and the same transfer ID under Received.
 2. Create VND 20,000 to RISK_RECIPIENT, assess, then attempt confirmation. The API returns RISK_HELD. Posted balance stays 9,980,000; reserved is 20,000; available is 9,960,000. The reason is an active verified recipient restriction.
 3. Analyze the supplied screenshot with this draft and Linh's order. The UI shows source quotation, outgoing 20,000, approved refund 500,000 and verified fee 0. Requested action is PAY_FEE; backend finding is MISMATCH.
 4. Cancel the hold. Reserved becomes zero and available becomes 9,980,000. Submit a near-miss report with the analysis ID and original draft ID. Canceled drafts remain valid report evidence.
@@ -52,6 +53,8 @@ PARTNER_A has a READ event for BATCH_A at a time after issuance and before Linh'
 6. Open trace. A-017 resolves to BATCH_A and A's access event. Preview recipients Linh, An and Binh. Mai is outside the batch. Mark the report RESOLVED with a reason that separates recipient evidence from source uncertainty.
 7. Publish a precautionary notice to BATCH_A. Select An and see it. Select Mai and verify none exists. Repeated publication does not duplicate notices.
 8. Settle Linh's pre-approved refund through the labeled demo toolbar. Its posted balance becomes 10,480,000. Repeat settlement and verify it stays 10,480,000.
+
+The contest suite applies these same fixtures across ten judges. Bundle `n` receives workspace `n` in each of `MAIN_REFUND`, `FALSE_POSITIVE` and `INSUFFICIENT_EVIDENCE`. Each of the 30 workspaces has its own IDs, balances, history and credentials. See the [judge UAT guide](uat-guide.md) for case order and fresh-run instructions.
 
 ## Additional live acceptance cases
 

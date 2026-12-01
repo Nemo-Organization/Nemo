@@ -9,11 +9,12 @@ Symbols are construction and test labels only. They never appear in API response
 | Symbol | Persisted fixture |
 | --- | --- |
 | LINH, AN, BINH, MAI | CUSTOMER actors "Linh", "An", "Binh", "Mai", each with one NEMO wallet |
+| SHOP | CUSTOMER actor "Corner Cafe (synthetic)", owner of CAFE in new sandboxes |
 | OPS | OPERATOR actor "Ops"; no wallet |
 | LINH_WALLET | DEMO-WALLET-0001; OPENING 11,500,000 less five history debits = 10,000,000 |
 | AN_WALLET | DEMO-WALLET-0002; OPENING 5,000,000 less two history debits = 4,600,000 |
 | BINH_WALLET, MAI_WALLET | DEMO-WALLET-0003/0004; 5,000,000 each after seeded purchases |
-| CAFE | DEMOBANK DEMO-ACCT-1001 "Corner Cafe (synthetic)"; familiar, unrestricted |
+| CAFE | DEMOBANK DEMO-ACCT-1001; familiar, unrestricted, seven credits = 1,900,000 |
 | RISK_RECIPIENT | DEMOBANK DEMO-ACCT-6602; ACTIVE HOLD by OPS citing two RESOLVED reports |
 | NEW_RECIPIENT | DEMOBANK DEMO-ACCT-3303; no history, no restriction |
 | SHOP_REAL | FALSE_POSITIVE only: DEMOBANK DEMO-ACCT-4404 with a mistaken ACTIVE HOLD |
@@ -23,11 +24,11 @@ Symbols are construction and test labels only. They never appear in API response
 | BATCH_A | Issued to PARTNER_A: A-017 (SHOP-4502), A-018 (An), A-019 (Binh); READ by PARTNER_A |
 | BATCH_B | Issued to PARTNER_B: B-001 (Mai); READ by PARTNER_B only |
 
-External recipients have no OPENING entry: their cached balance is exactly the credits received
+DEMOBANK accounts have no OPENING entry: their cached balance is exactly the credits received
 from seeded history. Every cached balance is computed from the ledger rows written here.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -114,6 +115,7 @@ ACTORS: dict[str, ActorSpec] = {
     "AN": ActorSpec("CUSTOMER", "An"),
     "BINH": ActorSpec("CUSTOMER", "Binh"),
     "MAI": ActorSpec("CUSTOMER", "Mai"),
+    "SHOP": ActorSpec("CUSTOMER", "Corner Cafe (synthetic)"),
     "OPS": ActorSpec("OPERATOR", "Ops"),
 }
 
@@ -126,7 +128,7 @@ ACCOUNTS: dict[str, AccountSpec] = {
         "BINH", WALLET_BANK, "DEMO-WALLET-0003", "Binh demo wallet", 5_360_000
     ),
     "MAI_WALLET": AccountSpec("MAI", WALLET_BANK, "DEMO-WALLET-0004", "Mai demo wallet", 5_200_000),
-    "CAFE": AccountSpec(None, EXTERNAL_BANK, "DEMO-ACCT-1001", "Corner Cafe (synthetic)"),
+    "CAFE": AccountSpec("SHOP", EXTERNAL_BANK, "DEMO-ACCT-1001", ACTORS["SHOP"].display_name),
     "RISK_RECIPIENT": AccountSpec(
         None, EXTERNAL_BANK, "DEMO-ACCT-6602", "Fast Refund Support (synthetic)"
     ),
@@ -308,7 +310,12 @@ class SeededSandbox:
 
 
 def seed_sandbox(
-    session: Session, scenario: Scenario, *, created_at: datetime, expires_at: datetime
+    session: Session,
+    scenario: Scenario,
+    *,
+    created_at: datetime,
+    expires_at: datetime,
+    include_shop: bool = True,
 ) -> SeededSandbox:
     sandbox = models.Sandbox(
         id=uuid4(), scenario=scenario, created_at=created_at, expires_at=expires_at
@@ -316,7 +323,7 @@ def seed_sandbox(
     session.add(sandbox)
     session.flush()
     seeded = SeededSandbox(sandbox)
-    seed_actors_and_ledger(session, seeded, scenario)
+    seed_actors_and_ledger(session, seeded, scenario, include_shop=include_shop)
     seed_orders(session, seeded, scenario)
     seed_recipient_decisions(session, seeded, scenario)
     seed_trace_records(session, seeded)
@@ -329,9 +336,13 @@ def scenario_accounts(scenario: Scenario) -> dict[str, AccountSpec]:
     return dict(ACCOUNTS)
 
 
-def seed_actors_and_ledger(session: Session, seeded: SeededSandbox, scenario: Scenario) -> None:
+def seed_actors_and_ledger(
+    session: Session, seeded: SeededSandbox, scenario: Scenario, *, include_shop: bool
+) -> None:
     sandbox_id, now = seeded.id, seeded.created_at
     for symbol, spec in ACTORS.items():
+        if symbol == "SHOP" and not include_shop:
+            continue
         seeded.actors[symbol] = models.Actor(
             id=uuid4(), sandbox_id=sandbox_id, role=spec.role, display_name=spec.display_name
         )
@@ -339,6 +350,8 @@ def seed_actors_and_ledger(session: Session, seeded: SeededSandbox, scenario: Sc
     session.flush()
 
     specs = scenario_accounts(scenario)
+    if not include_shop:
+        specs["CAFE"] = replace(specs["CAFE"], owner=None)
     account_ids = {symbol: uuid4() for symbol in specs}
     opened_at = now - OPENING_AGO
     transfers: list[models.Transfer] = []

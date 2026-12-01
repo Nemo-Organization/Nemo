@@ -15,7 +15,9 @@
     "balance": "Ledger balance",
     "held": "On hold",
     "available": "Available",
-    "availableHint": "Available balance excludes funds currently held for review."
+    "availableHint": "Available balance excludes funds currently held for review.",
+    "refreshError": "Your balance could not be refreshed. Showing the last available balance.",
+    "retryRefresh": "Retry balance refresh"
   },
   "form": {
     "title": "New transfer",
@@ -195,7 +197,23 @@
   "history": {
     "title": "Recent transfers",
     "description": "History of draft, held, approved, completed, and cancelled transfers.",
-    "empty": "No transfers yet.",
+    "empty": "No outgoing transfers yet.",
+    "receivedDescription": "Completed transfers received into your accounts.",
+    "receivedEmpty": "No received transfers yet.",
+    "directionLabel": "Transfer direction",
+    "directions": {
+      "OUTGOING": "Sent",
+      "INCOMING": "Received"
+    },
+    "refresh": "Refresh balance and history",
+    "refreshing": "Refreshing…",
+    "fromSender": "From {name}",
+    "unknownSender": "Unknown sender",
+    "completedAt": "Completed {date}",
+    "transferId": "Transfer ID",
+    "copyId": "Copy transfer ID",
+    "copiedId": "Transfer ID copied.",
+    "copyIdError": "Copy failed. Select the transfer ID to copy it manually.",
     "cancel": "Cancel",
     "cancelHold": "Cancel hold",
     "confirmReady": "Confirm transfer",

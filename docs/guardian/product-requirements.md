@@ -22,13 +22,13 @@ The customer starts with available funds and a transfer form. Opening “Review 
 
 | ID | Requirement and acceptance condition |
 | --- | --- |
-| G01 | A new demo creates isolated actors, accounts and fixtures. Two independent browser sessions cannot list or mutate each other's records. Selecting an actor requires the controller credential for that sandbox. |
-| G02 | A customer creates a positive-integer VND transfer to a seeded recipient. The backend supplies the recipient identity. Inaccessible or foreign-sandbox IDs return 404. |
+| G01 | A new demo creates an isolated sandbox with actors, accounts and fixtures. A session can only list or mutate records authorized for its actor in its own sandbox. Selecting a demo actor requires the controller credential for that sandbox. |
+| G02 | A customer creates a positive-integer VND transfer to another customer's account or an ownerless account in the same sandbox. The backend supplies the recipient identity and excludes the customer's own accounts from the picker. Inaccessible or foreign-sandbox IDs return 404. |
 | G03 | Assessment returns independent behavioral and recipient signals. A normal amount to a `HOLD` recipient returns `HOLD`; a large anomaly to a recipient with no restriction returns `WARN`. |
 | G04 | The initial behavioral rule uses the last 30 days of settled outgoing transfers. With at least five observations, flag an amount at least three times the median AND at least VND 2,000,000. Below five observations return `INSUFFICIENT_HISTORY`. Record the rule version and inputs. This threshold is a contest assumption. |
 | G05 | Assessment uses the most severe currently active recipient restriction. A recipient's bank code, account identifier and verified display name are distinct fields. A report count never directly changes the recipient restriction. |
 | G06 | Confirm executes current server-side rules. For a warning, require acknowledgement of an unexpired assessment with matching current facts. A stale acknowledgement returns 409 and fresh assessment details. A hold takes precedence over acknowledgement. |
-| G07 | A successful transfer atomically debits the sender and credits the synthetic recipient once. Repeated confirmation returns the existing result. Insufficient available funds returns 409 without an overdraft or partial ledger write. |
+| G07 | A successful transfer atomically debits the sender and credits the synthetic recipient once. The customer owning the credited account can verify the same transfer ID under Received and the credited balance. Receipts contain only settled transfers and masked sender identity. Repeated confirmation returns the existing result. Insufficient available funds returns 409 without an overdraft or partial ledger write. |
 | G08 | A hold reserves the amount without posting a debit. Show status, reason, expiry, available funds, cancellation and a support/review state. Cancel/reject/expire releases the reservation once. |
 | G09 | Operator clearance changes a held transfer to `READY` and records actor, reason and the exact restriction being overridden. The customer must confirm again. A new or changed recipient restriction invalidates the old clearance. The original hold deadline remains in effect. |
 | G10 | A customer submits an image or text to analyze, optionally linked to one owned draft and one owned order. Amount/order/fee facts come from backend records. A missing fee is unknown. A consistent message never certifies a sender as legitimate. |
@@ -40,6 +40,7 @@ The customer starts with available funds and a transfer form. Opening “Review 
 | G16 | For a batch supported by trace evidence, show notice recipients before publishing. Publication requires operator approval and creates one notice per affected customer. An unrelated customer receives none. Notices describe a precaution and official next steps, without naming a partner as a proven offender. |
 | G17 | A seeded approved refund can settle once through demo controls. Credit proceeds while an outgoing transfer is held. Order fee data and approval fixtures have provenance labels. |
 | G18 | Image files, notes, trace records and provider keys have server-side access controls. Treat all prompt/tool-returned text as untrusted. Tool registry and principal are server-owned; every tool re-checks scope. Customer AI cannot read internal batch/access records. AI has no general SQL, shell, money, cancellation, policy-change or notice-publication tool. |
+| G19 | The contest suite issues ten independent judge bundles, each with a sandbox for all three scenarios. Each sandbox has six private actor credentials and an explicit expiry. Refresh, login and reapplying the original manifest preserve issued state. |
 
 ## Risk presentation
 

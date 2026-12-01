@@ -15,7 +15,9 @@
     "balance": "Số dư ghi sổ",
     "held": "Đang tạm giữ",
     "available": "Khả dụng",
-    "availableHint": "Số dư khả dụng đã trừ phần tiền đang tạm giữ chờ xem xét."
+    "availableHint": "Số dư khả dụng đã trừ phần tiền đang tạm giữ chờ xem xét.",
+    "refreshError": "Không thể làm mới số dư. Đang hiển thị số dư được cập nhật gần nhất.",
+    "retryRefresh": "Thử làm mới số dư"
   },
   "form": {
     "title": "Giao dịch mới",
@@ -195,7 +197,23 @@
   "history": {
     "title": "Giao dịch gần đây",
     "description": "Lịch sử các giao dịch nháp, đang tạm giữ, đã duyệt, hoàn tất hoặc đã hủy.",
-    "empty": "Chưa có giao dịch nào.",
+    "empty": "Chưa có giao dịch chuyển đi nào.",
+    "receivedDescription": "Các giao dịch đã hoàn tất và được ghi có vào tài khoản của bạn.",
+    "receivedEmpty": "Chưa nhận được giao dịch nào.",
+    "directionLabel": "Chiều giao dịch",
+    "directions": {
+      "OUTGOING": "Đã gửi",
+      "INCOMING": "Đã nhận"
+    },
+    "refresh": "Làm mới số dư và lịch sử",
+    "refreshing": "Đang làm mới…",
+    "fromSender": "Từ {name}",
+    "unknownSender": "Người gửi chưa xác định",
+    "completedAt": "Hoàn tất lúc {date}",
+    "transferId": "Mã giao dịch",
+    "copyId": "Sao chép mã giao dịch",
+    "copiedId": "Đã sao chép mã giao dịch.",
+    "copyIdError": "Không thể sao chép. Hãy chọn mã giao dịch để sao chép thủ công.",
     "cancel": "Hủy",
     "cancelHold": "Hủy tạm giữ",
     "confirmReady": "Xác nhận chuyển",

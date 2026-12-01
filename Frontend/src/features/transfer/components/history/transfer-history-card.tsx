@@ -1,7 +1,9 @@
 "use client";
 
 import { useLocale, useTranslations } from "next-intl";
+import { CopySimpleIcon } from "@phosphor-icons/react/ssr";
 import { AnimatePresence, m } from "motion/react";
+import { toast } from "sonner";
 
 import { StatusBadge } from "@/components/shared/display/status-badge";
 import { Button } from "@/components/ui/button";
@@ -13,17 +15,19 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useDateTimeFormatter } from "@/hooks/use-date-formatter";
-import { formatVnd, shortId } from "@/lib/format";
+import { formatVnd } from "@/lib/format";
 import { listItemMotion, TRANSITION_EXIT } from "@/lib/ui/motion";
 import { TRANSFER_STATUS_TONE } from "@/lib/ui/status-tones";
-import type { TransferDto } from "../../types/transfer.types";
+import type { TransferDirectionDto, TransferDto } from "../../types/transfer.types";
 
 export function TransferHistoryCard({
+  direction,
   transfers,
   busyTransferId,
   onCancel,
   onConfirmReady,
 }: {
+  direction: TransferDirectionDto;
   transfers: TransferDto[];
   busyTransferId?: string | null;
   onCancel: (transferId: string) => void;
@@ -32,24 +36,39 @@ export function TransferHistoryCard({
   const t = useTranslations("transfer.history");
   const locale = useLocale();
   const formatDateTime = useDateTimeFormatter();
+  const isIncoming = direction === "INCOMING";
+
+  async function copyTransferId(id: string) {
+    try {
+      await navigator.clipboard.writeText(id);
+      toast.success(t("copiedId"));
+    } catch {
+      toast.error(t("copyIdError"));
+    }
+  }
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base font-semibold">{t("title")}</CardTitle>
-        <CardDescription>{t("description")}</CardDescription>
+        <CardDescription>{t(isIncoming ? "receivedDescription" : "description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {transfers.length === 0 && (
-          <p className="text-sm text-muted-foreground">{t("empty")}</p>
+          <p className="text-sm text-muted-foreground">{t(isIncoming ? "receivedEmpty" : "empty")}</p>
         )}
         <AnimatePresence initial={false}>
           {transfers.map((item) => {
+            const counterparty = isIncoming ? item.sender : item.recipient;
+            const timestamp = isIncoming ? item.completed_at : item.created_at;
             const isRowBusy = busyTransferId === item.id;
+            const isSettled = item.status === "SUCCEEDED";
+            const amount = !isIncoming && isSettled ? -item.amount_vnd : item.amount_vnd;
             const canCancel =
-              item.status === "DRAFT" ||
-              item.status === "RISK_HELD" ||
-              item.status === "READY";
+              !isIncoming &&
+              (item.status === "DRAFT" ||
+                item.status === "RISK_HELD" ||
+                item.status === "READY");
             return (
               <m.div
                 key={item.id}
@@ -57,9 +76,13 @@ export function TransferHistoryCard({
                 {...listItemMotion}
                 className="flex flex-col justify-between gap-3 border p-4 sm:flex-row sm:items-center"
               >
-                <div className="space-y-1">
+                <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-medium">{item.recipient.display_name}</p>
+                    <p className="text-sm font-medium">
+                      {isIncoming
+                        ? t("fromSender", { name: counterparty?.display_name ?? t("unknownSender") })
+                        : counterparty?.display_name}
+                    </p>
                     <AnimatePresence mode="wait" initial={false}>
                       <m.span
                         key={item.status}
@@ -77,16 +100,38 @@ export function TransferHistoryCard({
                       </m.span>
                     </AnimatePresence>
                   </div>
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    {shortId(item.id)} | {item.recipient.bank_code}{" "}
-                    {item.recipient.masked_identifier} | {formatDateTime(item.created_at)}
-                  </p>
+                  <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground tabular-nums">
+                    {counterparty && (
+                      <span>{counterparty.bank_code} {counterparty.masked_identifier}</span>
+                    )}
+                    {timestamp && (
+                      <time dateTime={timestamp}>
+                        {isIncoming
+                          ? t("completedAt", { date: formatDateTime(timestamp) })
+                          : formatDateTime(timestamp)}
+                      </time>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <span className="shrink-0">{t("transferId")}</span>
+                    <code className="min-w-0 select-text [overflow-wrap:anywhere]">{item.id}</code>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={t("copyId")}
+                      title={t("copyId")}
+                      onClick={() => void copyTransferId(item.id)}
+                    >
+                      <CopySimpleIcon />
+                    </Button>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
                   <m.p layout="position" className="text-base font-semibold tabular-nums">
-                    {formatVnd(item.amount_vnd, locale)}
+                    {formatVnd(amount, locale, isIncoming || isSettled ? "always" : "never")}
                   </m.p>
-                  {item.status === "READY" && (
+                  {!isIncoming && item.status === "READY" && (
                     <Button
                       size="sm"
                       disabled={isRowBusy}

@@ -103,8 +103,9 @@ def settle_demo_refund(controller: Controller, refund_id: RefundId, session: DbS
     "/recipients",
     operation_id="listRecipients",
     response_model=RecipientList,
-    description="Seeded recipients in this sandbox, with masked identifiers. CUSTOMER only. "
-    "Ordered by display_name then ID; the caller's own wallet is never listed.",
+    description="Ownerless accounts and other customers' wallets within this sandbox, "
+    "with masked identifiers. CUSTOMER only. "
+    "Ordered by display_name then ID. Excludes every account owned by the caller.",
 )
 def list_recipients(
     principal: CustomerReader, page: Pagination, session: DbSession

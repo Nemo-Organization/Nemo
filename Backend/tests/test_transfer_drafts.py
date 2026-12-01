@@ -46,7 +46,9 @@ DRAFT_LIFETIME = timedelta(minutes=30)
 TRANSFER_FIELDS = {
     "id",
     "sender_account_id",
+    "sender",
     "recipient",
+    "direction",
     "amount_vnd",
     "status",
     "reserved_amount_vnd",
@@ -428,7 +430,7 @@ def test_foreign_sender_or_recipient_is_404(browser, pg_engine: Engine):
         "other sandbox's wallet as sender": (other.wallet["id"], cafe["id"]),
         "unknown sender": (unknown, cafe["id"]),
         "other sandbox's recipient": (linh.wallet["id"], other_cafe["id"]),
-        "customer wallet as recipient": (linh.wallet["id"], str(an_wallet.id)),
+        "other sandbox's customer wallet as recipient": (linh.wallet["id"], other.wallet["id"]),
         "unknown recipient": (linh.wallet["id"], unknown),
         "both foreign": (other.wallet["id"], other_cafe["id"]),
     }

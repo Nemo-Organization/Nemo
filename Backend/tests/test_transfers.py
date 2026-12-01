@@ -23,10 +23,13 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.api.schemas import RiskAssessment, Transfer
+from tests.ai_support import post_analysis
 from tests.conftest import API
 from tests.money_support import (
     ORIGIN,
+    TRANSFERS,
     account_row,
+    actor_in,
     add_restriction,
     as_actor,
     assert_money_invariants,
@@ -41,10 +44,12 @@ from tests.money_support import (
     ledger_of,
     money,
     open_sandbox,
+    operator_in,
     stored_assessment,
     transfer_row,
     writes,
 )
+from tests.report_support import report_body, submit
 
 OPENAPI = yaml.safe_load(
     (Path(__file__).resolve().parents[2] / "docs/guardian/openapi.yaml").read_text(encoding="utf-8")
@@ -73,9 +78,11 @@ def acknowledgement_required(response) -> dict[str, Any]:
 
 def test_normal_transfer_posts_one_debit_credit_pair(browser, pg_engine: Engine):
     linh = open_sandbox(browser())
+    cafe = actor_in(browser(), linh, "Corner Cafe (synthetic)")
     assert money(linh.wallet()) == (10_000_000, 0, 10_000_000)
     cafe_id = linh.recipient_id("CAFE")
-    cafe_before = account_row(pg_engine, cafe_id).balance_vnd
+    cafe_before = cafe.wallet()["balance_vnd"]
+    assert (cafe.wallet_id, cafe_before) == (cafe_id, 1_900_000)
     draft = linh.draft("CAFE", 20_000)
 
     before = db_clock(pg_engine)
@@ -99,6 +106,13 @@ def test_normal_transfer_posts_one_debit_credit_pair(browser, pg_engine: Engine)
         [(linh.wallet_id, "TRANSFER_DEBIT", -20_000), (cafe_id, "TRANSFER_CREDIT", 20_000)]
     )
     assert account_row(pg_engine, cafe_id).balance_vnd == cafe_before + 20_000
+    assert money(cafe.wallet()) == (1_920_000, 0, 1_920_000)
+    incoming = cafe.client.get(TRANSFERS, params={"direction": "INCOMING", "limit": 1})
+    assert incoming.status_code == 200, incoming.text
+    assert incoming.json()["total"] == 8
+    (receipt,) = incoming.json()["items"]
+    assert receipt["id"] == draft["id"]
+    assert receipt["amount_vnd"] == 20_000
     row = transfer_row(pg_engine, draft["id"])
     assert (row.status, row.reserved_amount_vnd, row.held_at) == ("SUCCEEDED", 0, None)
     (event,) = audit_of(pg_engine, draft["id"])
@@ -132,6 +146,123 @@ def test_normal_transfer_posts_one_debit_credit_pair(browser, pg_engine: Engine)
     assert (late_cancel.status_code, error_code(late_cancel)) == (409, "STATE_CONFLICT")
     assert error_of(late_cancel)["current_transfer"] == body
     assert linh.get(draft["id"]) == body
+    assert_money_invariants(pg_engine, linh.sandbox_id)
+
+
+def test_other_customer_wallet_receives_settled_transfer_once(browser, pg_engine: Engine):
+    linh = open_sandbox(browser())
+    an = actor_in(browser(), linh, "An")
+    foreign = actor_in(browser(), open_sandbox(browser()), "An")
+    an_before = an.wallet()["balance_vnd"]
+    linh_before = linh.wallet()["balance_vnd"]
+    recipients = linh.client.get(f"{API}/recipients").json()["items"]
+    an_recipient = next((r for r in recipients if r["id"] == an.wallet_id), None)
+    assert an_recipient is not None, "other customers are eligible recipients"
+    draft = linh.draft("AN_WALLET", 20_000)
+    assert draft["recipient"] == an_recipient
+    assert draft["direction"] == "OUTGOING"
+
+    def incoming(customer):
+        response = customer.client.get(TRANSFERS, params={"direction": "INCOMING"})
+        assert response.status_code == 200, response.text
+        return response.json()
+
+    assert incoming(an)["items"] == []
+    settled = linh.confirm(draft["id"])
+    assert settled.status_code == 200 and settled.json()["status"] == "SUCCEEDED", settled.text
+    assert linh.confirm(draft["id"]).json() == settled.json()
+    assert money(an.wallet()) == (an_before + 20_000, 0, an_before + 20_000)
+    assert money(linh.wallet()) == (linh_before - 20_000, 0, linh_before - 20_000)
+
+    an_receipts = incoming(an)
+    assert an_receipts["total"] == 1
+    (receipt,) = an_receipts["items"]
+    assert (receipt["id"], receipt["direction"], receipt["status"], receipt["amount_vnd"]) == (
+        draft["id"],
+        "INCOMING",
+        "SUCCEEDED",
+        20_000,
+    )
+    assert receipt["recipient"] == an_recipient
+    assert receipt["completed_at"] == settled.json()["completed_at"]
+    assert receipt["sender"] == {
+        "id": linh.wallet_id,
+        "display_name": "Linh demo wallet",
+        "bank_code": linh.wallet()["bank_code"],
+        "masked_identifier": linh.wallet()["masked_identifier"],
+    }
+    assert "DEMO-WALLET-0001" not in str(receipt)
+    assert incoming(foreign)["items"] == []
+    assert incoming(linh)["items"] == []
+    assert draft["id"] not in {item["id"] for item in an.client.get(TRANSFERS).json()["items"]}
+    assert (
+        linh.client.get(TRANSFERS).json()
+        == linh.client.get(TRANSFERS, params={"direction": "OUTGOING"}).json()
+    )
+    assert_money_invariants(pg_engine, linh.sandbox_id)
+
+
+def test_incoming_receipt_hides_review_and_cannot_grant_sender_permissions(
+    browser, pg_engine: Engine
+):
+    linh = open_sandbox(browser())
+    an = actor_in(browser(), linh, "An")
+    ops = operator_in(browser(), linh)
+    an_before = an.wallet()["balance_vnd"]
+
+    def assert_unsettled():
+        receipts = an.client.get(TRANSFERS, params={"direction": "INCOMING"})
+        assert receipts.status_code == 200, receipts.text
+        assert receipts.json() == {"items": [], "total": 0, "limit": 20, "offset": 0}
+        assert an.wallet()["balance_vnd"] == an_before
+
+    assert_unsettled()
+    add_restriction(pg_engine, linh, "AN_WALLET", "HOLD")
+    held = linh.held("AN_WALLET", 20_000)
+    transfer_id = held["id"]
+    canceled = linh.draft("AN_WALLET", 10_000)
+    assert linh.cancel(canceled["id"]).json()["status"] == "CANCELED"
+    assert_unsettled()
+    review = ops.client.post(
+        f"{API}/ops/transfers/{transfer_id}/review",
+        json={"decision": "APPROVE", "reason": "Private operator review text."},
+        headers=writes(ops.csrf),
+    )
+    assert review.status_code == 200 and review.json()["status"] == "READY", review.text
+    assert_unsettled()
+    confirmed = linh.confirm(transfer_id)
+    assert confirmed.status_code == 200 and confirmed.json()["status"] == "SUCCEEDED", (
+        confirmed.text
+    )
+    sender_view = confirmed.json()
+    assert all(
+        sender_view[field] is not None
+        for field in ("assessment", "review_reason", "customer_name", "held_at", "reviewed_by_name")
+    )
+    response = an.client.get(TRANSFERS, params={"direction": "INCOMING", "limit": 1})
+    assert response.status_code == 200, response.text
+    assert response.json()["total"] == 1
+    (receipt,) = response.json()["items"]
+    assert receipt["id"] == transfer_id
+    assert receipt["reserved_amount_vnd"] == 0
+    for field in ("assessment", "review_reason", "customer_name", "held_at", "reviewed_by_name"):
+        assert receipt[field] is None
+    after_page = an.client.get(TRANSFERS, params={"direction": "INCOMING", "offset": 1})
+    assert after_page.json() == {"items": [], "total": 1, "limit": 20, "offset": 1}
+    invalid = an.client.get(TRANSFERS, params={"direction": "ALL"})
+    assert (invalid.status_code, error_code(invalid)) == (422, "VALIDATION_ERROR")
+
+    # A valid unrelated report recipient lets this request reach the linked-transfer check.
+    for denied in (
+        an.client.get(f"{TRANSFERS}/{transfer_id}"),
+        an.assess(transfer_id),
+        an.confirm(transfer_id),
+        an.cancel(transfer_id),
+        post_analysis(an, text="Synthetic receipt evidence.", transfer_id=transfer_id),
+        submit(an, report_body(an, transfer_id=transfer_id)),
+    ):
+        assert (denied.status_code, error_code(denied)) == (404, "NOT_FOUND"), denied.text
+    assert an.wallet()["balance_vnd"] == an_before + 20_000
     assert_money_invariants(pg_engine, linh.sandbox_id)
 
 

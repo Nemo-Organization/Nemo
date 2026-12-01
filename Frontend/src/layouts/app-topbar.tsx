@@ -43,7 +43,7 @@ export function AppTopbar() {
   return (
     <header className="border-b bg-card">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-8">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-6">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-6">
           <Link
             href={ROUTES.home}
             aria-label={t("home")}
@@ -87,19 +87,19 @@ export function AppTopbar() {
           )}
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
           {actor ? (
-            <div className="flex items-center gap-2">
-              <div className="hidden items-center gap-1.5 border border-border bg-secondary/40 px-2.5 py-1 text-xs sm:inline-flex">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="hidden min-w-0 items-center gap-1.5 border border-border bg-secondary/40 px-2.5 py-1 text-xs sm:inline-flex">
                 {actor.role === "OPERATOR" ? (
-                  <ShieldCheckIcon className="size-3.5 text-primary" aria-hidden />
+                  <ShieldCheckIcon className="size-3.5 shrink-0 text-primary" aria-hidden />
                 ) : (
-                  <UserIcon className="size-3.5 text-primary" aria-hidden />
+                  <UserIcon className="size-3.5 shrink-0 text-primary" aria-hidden />
                 )}
-                <span className="font-medium text-foreground">
+                <span className="min-w-0 truncate font-medium text-foreground" title={actor.display_name}>
                   {actor.display_name}
                 </span>
-                <span className="text-muted-foreground">
+                <span className="shrink-0 whitespace-nowrap text-muted-foreground">
                   ({t(`roles.${actor.role}`)})
                 </span>
               </div>
@@ -131,7 +131,7 @@ export function AppTopbar() {
           <ThemeToggle />
 
           <div
-            className="flex items-center border border-border bg-background"
+            className="flex shrink-0 items-center border border-border bg-background"
             role="group"
             aria-label={t("language")}
           >

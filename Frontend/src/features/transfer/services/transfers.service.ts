@@ -7,6 +7,7 @@ import type {
   RiskAssessmentDto,
   TransferDto,
   TransferListDto,
+  TransferListParams,
 } from "../types/transfer.types";
 
 export { getMe };
@@ -19,7 +20,7 @@ export async function listRecipients(
 }
 
 export async function listTransfers(
-  params?: PaginationParams,
+  params?: TransferListParams,
 ): Promise<TransferListDto> {
   const { data } = await apiClient.get<TransferListDto>("/transfers", { params });
   return data;

@@ -74,6 +74,50 @@ OTP_ADVISORY_CHECK = (
     "or verification codes with anyone."
 )
 
+_REFUND_CLAUSE_SPLIT_RE = re.compile(
+    r"\.(?!\d)|[!;\n]+|"
+    r"\b(?:even\s+though|whereas|while|but|however|trong\s+khi|nhưng|tuy\s+nhiên)\b"
+)
+_SETTLED_REFUND_RE = re.compile(
+    r"\b(?:đã (?:được )?hoàn tiền|đã hoàn tất (?:việc )?hoàn tiền|"
+    r"tiền hoàn đã (?:được )?(?:ghi có|chuyển|về)|"
+    r"(?:has (?:already )?(?:been )?|was (?:already )?|already )refunded|"
+    r"refund (?:has (?:already )?been|was(?: already)?|is) "
+    r"(?:credited|settled|completed|posted|paid))\b"
+)
+_FULL_RETURN_RE = re.compile(
+    r"\bđơn(?: hàng)? đã (?:được )?hoàn trả hoàn toàn\b"
+    r"(?! (?:về|cho|tới|đến) (?:kho|cửa hàng|người bán|nhà bán)\b)"
+)
+_REFUND_MONEY_RE = re.compile(r"\b(?:phí|tiền|vnd|vnđ|đồng)\b|\d\s*đ\b")
+_REFUND_QUALIFIER_RE = re.compile(
+    r"\b(?:the (?:message|sender) (?:claims|says|states|alleges)|"
+    r"according to the (?:message|sender)|"
+    r"(?:verify|check|confirm) (?:whether|if)|no (?:evidence|confirmation) (?:that|of)|"
+    r"(?:tin nhắn|người gửi) (?:nói|ghi|cho rằng|khẳng định)|"
+    r"theo (?:tin nhắn|người gửi)|(?:xác minh|kiểm tra|xác nhận) (?:xem|liệu)|"
+    r"(?:chưa|không) có (?:bằng chứng|xác nhận)|chưa rõ)\b"
+)
+_REFUND_QUESTION_RE = re.compile(r"\b(?:chưa|hay không)\s*\??$")
+
+
+def _asserts_refund_settlement(text: str) -> bool:
+    """Detect common affirmative EN/VI settlement wording in customer prose."""
+    normalized = unicodedata.normalize("NFC", text).casefold()
+    has_money_context = bool(_REFUND_MONEY_RE.search(normalized))
+    for segment in _REFUND_CLAUSE_SPLIT_RE.split(normalized):
+        clause = _WS_RE.sub(" ", segment)
+        matches = list(_SETTLED_REFUND_RE.finditer(clause))
+        if has_money_context:
+            matches.extend(_FULL_RETURN_RE.finditer(clause))
+        for match in matches:
+            if _REFUND_QUALIFIER_RE.search(clause[: match.start()]):
+                continue
+            if _REFUND_QUESTION_RE.search(clause[match.end() :].strip()):
+                continue
+            return True
+    return False
+
 
 def needs_otp_review(quotes: list[str], actions: set[str] | list[str]) -> bool:
     """Soft advisory check for OTP disclosure requests missed by SHARE_SECRET classification.
@@ -598,6 +642,7 @@ def validate_customer_output(
 
     retained_findings: list[InvestigationFinding] = []
     validated_supports: list[dict[str, object]] = []
+    refund_approved = official_facts.refund_status == "APPROVED"
     for proposal in output.findings[:8]:
         public_finding, bound, quote_failed = _validate_finding_proposal(
             proposal, context, CUSTOMER_SOURCE_KINDS, warnings
@@ -606,6 +651,9 @@ def validate_customer_output(
             dropped_quotes += 1
             mismatch_details.append(f"finding '{proposal.id}' quote mismatch")
         if public_finding is not None and bound is not None:
+            if refund_approved and _asserts_refund_settlement(public_finding.statement):
+                warnings.append("Dropped a finding that presented an approved refund as settled.")
+                continue
             retained_findings.append(public_finding)
             validated_supports.append(bound)
 
@@ -643,6 +691,11 @@ def validate_customer_output(
                 limitations.append(img_caveat)
 
     recommended = [item.strip()[:500] for item in output.recommended_checks if item.strip()][:5]
+    if refund_approved:
+        safe_checks = [item for item in recommended if not _asserts_refund_settlement(item)]
+        if len(safe_checks) < len(recommended):
+            warnings.append("Dropped a check that presented an approved refund as settled.")
+        recommended = safe_checks
     if needs_otp_review(
         [q.text for q in valid_quotes],
         {primary_action, *additional_actions},

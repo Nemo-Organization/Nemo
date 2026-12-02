@@ -164,6 +164,36 @@ def test_an_has_exactly_two_settled_history_transfers(seeded):
         assert transfer.recipient_account_id == view.cafe().id
 
 
+@pytest.mark.parametrize("scenario", SCENARIOS)
+def test_binh_history_has_reconciled_diverse_baseline(seeded, scenario):
+    view = seeded(scenario)
+    wallet = view.wallet("Binh")
+    now = view.sandbox.created_at
+    history = view.outgoing("Binh")
+    assert len(view.transfers) == 17
+    assert wallet.balance_vnd == 5_000_000
+    assert sorted((t.amount_vnd, (now - t.created_at).days) for t in history) == [
+        (85_000, 2),
+        (135_000, 8),
+        (140_000, 5),
+        (1_000_000, 10),
+        (1_200_000, 12),
+        (1_500_000, 4),
+        (3_800_000, 31),
+        (4_500_000, 1),
+    ]
+    opening = next(e for e in view.ledger if e.account_id == wallet.id and e.kind == "OPENING")
+    assert opening.amount_vnd == 17_360_000
+    assert opening.created_at == wallet.created_at == now - timedelta(days=45)
+    for t in history:
+        recipient = view.db.get(models.Account, t.recipient_account_id)
+        assert recipient.created_at < t.created_at
+        legs = [e for e in view.ledger if e.transfer_id == t.id]
+        assert sorted(e.amount_vnd for e in legs) == [-t.amount_vnd, t.amount_vnd]
+    eligible = sorted(t.amount_vnd for t in history if t.created_at >= now - timedelta(days=30))
+    assert len(eligible) == 7 and eligible[3] == 1_000_000 and eligible[-1] == 4_500_000
+
+
 def test_risk_restriction_cites_two_resolved_reports(seeded):
     view = seeded()
     ops = view.operator()
@@ -300,7 +330,7 @@ def test_expanded_seed_has_distinct_recipients_orders_and_history(seeded, scenar
     assert view.order("SHOP-4601").return_fee_vnd == 15_000
     assert view.order("SHOP-4602").return_fee_vnd == 0
     assert view.order("SHOP-4603").return_fee_vnd == 25_000
-    assert [len(view.outgoing(name)) for name in ("Linh", "An", "Binh", "Mai")] == [5, 2, 3, 2]
+    assert [len(view.outgoing(name)) for name in ("Linh", "An", "Binh", "Mai")] == [5, 2, 8, 2]
     assert view.wallet("Binh").balance_vnd == view.wallet("Mai").balance_vnd == 5_000_000
 
 

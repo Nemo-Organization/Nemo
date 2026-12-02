@@ -1,6 +1,6 @@
 # History-based risk demonstration and seed design
 
-Status: proposed after auditing `dev` at `1ecdacf`. The user requested an investigation and, if needed, a diverse seed/UAT plan. This document does not change the risk policy or issued workspaces.
+Status: accepted for implementation by the user after auditing `dev` at `1ecdacf`; implemented on `feat/guardian-risk-history-seed`. The existing 30-day policy is retained. Issued workspaces are preserved; hosted provisioning remains an operator step.
 
 ## Findings and intended outcome
 
@@ -10,7 +10,7 @@ Judges must be able to compare the same amount across two genuine histories, see
 
 ## Approach and policy boundary
 
-Recommended: retain the documented 30-day median policy, expose a minimized baseline projection, and diversify one existing actor's seed. A second option is the latest five settled transfers within 30 days; that changes behavior and needs an explicit policy revision and re-acceptance. The optional policy question is pending. The implementation plan defaults to the existing 30-day policy and must not silently replace it with a fixed amount or latest-three/latest-five query.
+Accepted approach: retain the documented 30-day median policy, expose a minimized baseline projection, and diversify one existing actor's seed. All eligible settled transfers in that window contribute; the multiplier of three does not mean the last three transactions. A future latest-five policy would require an explicit policy revision and new acceptance.
 
 The current implementation and tests use creation time, not settlement time; G04 itself does not specify that timestamp. Preserve this implementation basis for policy v1 and state it explicitly in G04 during implementation. A separate move to settlement-time recency requires a deliberate policy change. Harden v1 collection against future-created or future-completed rows so bad seed/import timestamps cannot influence today's baseline.
 

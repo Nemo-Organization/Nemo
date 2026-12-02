@@ -14,6 +14,7 @@ export function RiskActionFooter({
   isBusy,
   needsAck,
   acknowledged,
+  onReassess,
   onConfirm,
   onCancel,
   onReset,
@@ -23,6 +24,7 @@ export function RiskActionFooter({
   isBusy: boolean;
   needsAck: boolean;
   acknowledged: boolean;
+  onReassess: () => void;
   onConfirm: (acknowledgedAssessmentId?: string) => void;
   onCancel: () => void;
   onReset: () => void;
@@ -33,7 +35,10 @@ export function RiskActionFooter({
     <AnimatePresence initial={false}>
       {transfer.status === "DRAFT" && (
         <Collapse key="draft-footer">
-          <CardFooter className="gap-2 border-t pt-4">
+          <CardFooter className="flex-wrap gap-2 border-t pt-4">
+            <Button variant="outline" disabled={isBusy} onClick={onReassess}>
+              {t("reassess")}
+            </Button>
             <Button variant="outline" disabled={isBusy} onClick={onCancel}>
               {t("cancel")}
             </Button>
@@ -53,7 +58,10 @@ export function RiskActionFooter({
 
       {transfer.status === "RISK_HELD" && (
         <Collapse key="held-footer">
-          <CardFooter className="gap-2 border-t pt-4">
+          <CardFooter className="flex-wrap gap-2 border-t pt-4">
+            <Button variant="outline" disabled={isBusy} onClick={onReassess}>
+              {t("reassess")}
+            </Button>
             <Button variant="outline" disabled={isBusy} onClick={onCancel}>
               {t("cancelHold")}
             </Button>
@@ -66,11 +74,17 @@ export function RiskActionFooter({
 
       {transfer.status === "READY" && (
         <Collapse key="ready-footer">
-          <CardFooter className="gap-2 border-t pt-4">
+          <CardFooter className="flex-wrap gap-2 border-t pt-4">
+            <Button variant="outline" disabled={isBusy} onClick={onReassess}>
+              {t("reassess")}
+            </Button>
             <Button variant="outline" disabled={isBusy} onClick={onCancel}>
               {t("cancel")}
             </Button>
-            <Button disabled={isBusy} onClick={() => onConfirm(undefined)}>
+            <Button
+              disabled={isBusy || (needsAck && !acknowledged)}
+              onClick={() => onConfirm(needsAck ? assessment.id : undefined)}
+            >
               {isBusy ? t("confirming") : t("continue")}
             </Button>
           </CardFooter>

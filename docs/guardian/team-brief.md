@@ -1,6 +1,6 @@
 # Guardian team brief
 
-Updated 1 December 2026. The v1.6 candidate adds receiver-verifiable actor transfers and ten private three-scenario judge bundles. GCP Cloud Run and Cloud SQL are the judging target; Neon is development-only. See the [UAT guide](uat-guide.md), [live development UAT](results/2026-12-01-live-uat.md) and [validation record](validation.md) for observed checks and hosted requirements.
+Updated 2 December 2026. The v1.7 candidate adds sender-visible, history-based risk baselines and a diverse Bình test profile to the receiver-verifiable transfer and ten-bundle judge suite. GCP Cloud Run and Cloud SQL are the judging target; Neon is development-only. See the [UAT guide](uat-guide.md), [live development UAT](results/2026-12-01-live-uat.md) and [validation record](validation.md) for observed checks and hosted requirements.
 
 ## What we are building
 
@@ -58,7 +58,7 @@ Show AI value using changed-evidence variants and held-out evaluation. A pre-exi
 | Provider | Configurable adapter. Real development UAT uses Bedrock-proxy Nova with private DEV evidence storage. Hosted provider credentials, quotas and acceptance remain deployment checks |
 | FE | Keep existing screens; map wire DTOs, add result/source cards and investigate action. No chat pages or live activity stream |
 
-The current contract is API v1.6.0. It retains v1.5 judge login/logout and server-selected mode, adds masked settled incoming receipts and same-sandbox customer recipients, and keeps sender-only payment/evidence actions. The v1.5.0 contract is preserved in [the archive](archive/openapi-1.5.0.yaml).
+The current contract is API v1.7.0. It retains judge authentication and same-sandbox actor transfers, and adds an optional sender-only snapshot of the behavioral baseline. The v1.5.0 contract is preserved in [the archive](archive/openapi-1.5.0.yaml).
 
 ## Scope boundary
 

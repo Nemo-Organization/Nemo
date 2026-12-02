@@ -495,7 +495,7 @@ def test_assess_only_owned_active_transfers(browser, pg_engine: Engine):
     for transfer, status in ((held, "RISK_HELD"), (ready, "READY")):
         response = linh.assess(transfer["id"])
         assert response.status_code == 200, response.text
-        assert signals(response.json())[0] == "HOLD"
+        assert signals(response.json())[0] == ("HOLD" if status == "RISK_HELD" else "ALLOW")
         fetched = linh.client.get(f"{TRANSFERS}/{transfer['id']}").json()
         assert (fetched["status"], fetched["reserved_amount_vnd"]) == (
             status,
@@ -543,3 +543,101 @@ def test_task6_operation_matches_contract(guardian_app):
     assert "requestBody" not in operation and "requestBody" not in contract
     success = operation["responses"]["200"]["content"]["application/json"]["schema"]
     assert success["$ref"] == "#/components/schemas/RiskAssessment"
+
+
+def test_baseline_projection_matches_persisted_facts_and_legacy_is_null(browser, pg_engine):
+    linh = open_sandbox(browser())
+    draft = linh.draft("NEW_RECIPIENT", 20_000)
+    assessment = linh.assess(draft["id"]).json()
+    facts = stored(pg_engine, assessment["id"]).facts
+    keys = {
+        "history_window_days",
+        "min_observations",
+        "median_multiplier",
+        "min_anomaly_vnd",
+        "sample_count",
+        "median_vnd",
+        "threshold_vnd",
+    }
+    assert assessment["behavior_baseline"] == {key: facts[key] for key in keys}
+    assert (
+        linh.client.get(f"{TRANSFERS}/{draft['id']}").json()["assessment"]["behavior_baseline"]
+        == assessment["behavior_baseline"]
+    )
+    with pg_engine.begin() as connection:
+        connection.execute(
+            update(models.RiskAssessment)
+            .where(models.RiskAssessment.id == uuid.UUID(assessment["id"]))
+            .values(facts={})
+        )
+    assert (
+        linh.client.get(f"{TRANSFERS}/{draft['id']}").json()["assessment"]["behavior_baseline"]
+        is None
+    )
+
+
+def test_future_created_and_future_completed_history_are_excluded(browser, pg_engine):
+    linh = open_sandbox(browser())
+    draft = linh.draft("NEW_RECIPIENT", 20_000)
+    with Session(pg_engine) as db:
+        history = db.scalars(
+            select(models.Transfer)
+            .where(
+                models.Transfer.sender_account_id == uuid.UUID(linh.wallet_id),
+                models.Transfer.status == "SUCCEEDED",
+            )
+            .order_by(models.Transfer.amount_vnd)
+        ).all()
+        ids = [history[0].id, history[1].id]
+    with pg_engine.begin() as connection:
+        connection.execute(
+            update(models.Transfer)
+            .where(models.Transfer.id == ids[0])
+            .values(
+                created_at=func.now() + timedelta(days=1),
+                completed_at=func.now() + timedelta(days=1, seconds=20),
+            )
+        )
+        connection.execute(
+            update(models.Transfer)
+            .where(models.Transfer.id == ids[1])
+            .values(completed_at=func.now() + timedelta(days=1))
+        )
+    assessment = linh.assess(draft["id"]).json()
+    assert stored(pg_engine, assessment["id"]).facts["sample_count"] == 3
+
+
+def test_half_vnd_baseline_is_preserved_on_assessment(browser, pg_engine):
+    linh = open_sandbox(browser())
+    with Session(pg_engine) as db:
+        rows = db.scalars(
+            select(models.Transfer)
+            .where(
+                models.Transfer.sender_account_id == uuid.UUID(linh.wallet_id),
+                models.Transfer.status == "SUCCEEDED",
+            )
+            .order_by(models.Transfer.amount_vnd)
+        ).all()
+        ids = [row.id for row in rows]
+    with pg_engine.begin() as connection:
+        for transfer_id, amount in zip(
+            ids, [1_000_000, 1_000_000, 1_000_001, 1_000_001, 2_000_000], strict=True
+        ):
+            connection.execute(
+                update(models.Transfer)
+                .where(models.Transfer.id == transfer_id)
+                .values(amount_vnd=amount)
+            )
+    payment = linh.draft("CAFE", 20_000)
+    confirmed = linh.client.post(
+        f"{TRANSFERS}/{payment['id']}/confirm", json={}, headers=writes(linh.csrf)
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    baseline = linh.assessed("NEW_RECIPIENT", 3_000_001)["behavior_baseline"]
+    assert (baseline["sample_count"], baseline["median_vnd"], baseline["threshold_vnd"]) == (
+        6,
+        1_000_000.5,
+        3_000_001.5,
+    )
+    assert linh.assessed("NEW_RECIPIENT", 3_000_001)["behavior_signal"] == "NORMAL"
+    assert linh.assessed("NEW_RECIPIENT", 3_000_002)["behavior_signal"] == "ANOMALOUS"

@@ -259,6 +259,8 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 3. Linh còn **9.980.000 VND**. Mở **Sent / Đã gửi** và ghi **Transfer ID / Mã giao dịch**.
 4. An làm mới số dư và lịch sử. Kiểm tra **4.620.000 VND** và biên lai **20.000 VND** từ Linh trong **Received / Đã nhận** với cùng mã giao dịch. Biên lai của An chỉ để xem, không có thao tác xác nhận, hủy hoặc mở bằng chứng của Linh.
 
+Để so sánh rủi ro theo lịch sử và kiểm tra đánh giá lại sau giao dịch, xem [J-12](#j-12--hồ-sơ-rủi-ro-theo-lịch-sử-workspace-thử-nghiệm-mới).
+
 ### J-11 — Kiểm tra phía người nhận khi HOLD và READY
 
 **Vai trò:** Linh, Corner Cafe và Ops. Dùng workspace kiểm thử mới vì ca này thêm hạn chế cho quán.
@@ -268,6 +270,22 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 3. Ops duyệt giao dịch sang **READY**. Linh kiểm tra trạng thái chờ xác nhận lại và tiền vẫn đang giữ. Corner Cafe làm mới và đối chiếu lại số dư **1.900.000 VND**, chưa có biên lai mang mã này.
 4. Linh xác nhận lại trong thời hạn hiển thị. Tiền đang giữ về 0 và khả dụng vẫn là **9.980.000 VND**. Corner Cafe làm mới, thấy **1.920.000 VND** và đúng mã giao dịch dưới **Received / Đã nhận**.
 5. Với một giao dịch giữ khác, thử hủy, Ops từ chối hoặc chờ quá thời hạn đang hiển thị. Sau khi làm mới, tiền đang giữ của Linh trở về 0, số dư quán giữ nguyên và mã giao dịch đó vắng mặt bên **Received / Đã nhận**.
+
+### J-12 — Hồ sơ rủi ro theo lịch sử (workspace thử nghiệm mới)
+
+Dùng workspace MAIN_REFUND mới và người nhận không bị hạn chế **New Contact (synthetic)**; không dùng 30 workspace dành cho giám khảo để thử giao dịch. Ghi thời điểm tạo workspace và thời điểm đánh giá. Các mốc dưới đây áp dụng trước khi lịch sử 12 ngày tuổi của Bình vượt cửa sổ 30 ngày, tức dưới 18 ngày sau khi tạo; tạo batch mới cho lần thử muộn hơn. Quy tắc dùng thời gian tạo của giao dịch đã hoàn tất, tối thiểu 5 mẫu và ngưỡng lớn hơn giữa 2.000.000 VND và 3 lần trung vị.
+
+| Vai trò / trạng thái | Số tiền | Mẫu / trung vị / ngưỡng (VND) | Kết quả | Số dư trước → sau đánh giá |
+| --- | ---: | --- | --- | --- |
+| Linh, mới | 2.500.000 | 5 / 300.000 / 2.000.000 | WARN | 10.000.000 → 10.000.000 |
+| Bình, mới | 2.500.000 | 7 / 1.000.000 / 3.000.000 | ALLOW | 5.000.000 → 5.000.000 |
+| Bình, mới | 2.999.999 / 3.000.000 | 7 / 1.000.000 / 3.000.000 | ALLOW / WARN | 5.000.000 → 5.000.000 |
+| An, mới | 2.500.000 | 2 / 200.000 / chưa đủ mẫu | ALLOW, thiếu lịch sử | 4.600.000 → 4.600.000 |
+| Corner Cafe, mới | 2.500.000 | 0 / không có / chưa đủ mẫu | ALLOW, thiếu lịch sử | 1.900.000 → 1.900.000 |
+
+Để kiểm tra thay đổi trên cùng giao dịch, đăng nhập Bình một lần rồi mở hai tab trong cùng phiên trình duyệt và workspace thử nghiệm. Ở tab một tạo bản nháp 3.200.000 VND tới New Contact và đánh giá WARN (7 / 1.000.000 / 3.000.000). Ở tab hai chuyển thực sự 1.500.000 VND tới Home Parcel Service; số dư Bình 5.000.000 → 3.500.000. Trở lại tab một, chọn **Reassess / Đánh giá lại**: cùng mã giao dịch, kết quả ALLOW với 8 mẫu / trung vị 1.100.000 / ngưỡng 3.300.000; đánh giá không ghi tiền. Xác nhận bản nháp thì số dư 3.500.000 → 300.000.
+
+Dùng workspace thử nghiệm mới khác để kiểm tra ALLOW cũ: chuyển 1.500.000 VND tới Home Parcel Service, tạo và đánh giá bản nháp 3.200.000 VND tới New Contact (ALLOW, 8 / 1.100.000 / 3.300.000). Chuyển tiếp 20.000 VND tới Home Parcel Service: số dư 3.500.000 → 3.480.000. Khi xác nhận bản nháp theo đánh giá cũ, API trả 409 `ACKNOWLEDGEMENT_REQUIRED` và WARN mới (9 / 1.000.000 / 3.000.000); bản nháp vẫn DRAFT, không giữ hoặc chuyển tiền, số dư vẫn 3.480.000. Ghi mã bản nháp, đánh giá và số bút toán trước/sau để đối chiếu.
 
 ## 4. Ghi kết quả UAT
 
@@ -285,6 +303,7 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 | J-09 | | | | | |
 | J-10 | | | | | |
 | J-11 | | | | | |
+| J-12 | | | | | |
 
 - **PASS:** hoàn thành đúng các bước và kết quả FE/BE mong đợi.
 - **FAIL:** thao tác được nhưng kết quả khác mong đợi; ghi bước cuối cùng, trạng thái nhìn thấy và ảnh đã ẩn thông tin.
@@ -295,8 +314,8 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 - Cấp đúng 10 handout riêng, `judge-01.json` đến `judge-10.json`. Mỗi bộ có sáu tài khoản trong từng kịch bản. Dùng `suite.json` và bảng bên dưới để đối chiếu chỉ số. Chỉ gửi handout tương ứng và URL UAT qua kênh riêng được phê duyệt. Xem [hướng dẫn cấp tài khoản](../../Backend/README.md#judge-provisioning).
 - Chọn thời điểm hết hạn bao phủ buổi chấm và khoảng đệm, rồi thông báo thời điểm đó cho giám khảo. Workspace hết hạn sẽ ngừng truy cập. Dữ liệu đủ điều kiện được dọn sau 24 giờ kể từ khi hết hạn.
 - Để chạy lại từ dữ liệu gốc, tạo suite với tên batch mới và thư mục riêng mới. Khi retry thao tác cấp lại cùng batch, dùng chính thư mục manifest cũ. Tải lại trang và đăng nhập lại không đặt lại dữ liệu.
-- Trước khi mở UAT, xác nhận FE và BE thuộc cùng bản v1.6, database disposable/staging đã được phê duyệt, migration đã chạy và trang đăng nhập hoạt động qua HTTPS.
-- Đối chiếu [kết quả kiểm chứng](validation.md) trước khi cấp link. Nếu trang đăng nhập không có form, kiểm tra FE đang kết nối BE v1.6 và endpoint `GET /api/v1/auth/mode` trả `judge`. Với local dev, dùng cùng hostname `localhost` trong URL FE và cấu hình origin của BE.
+- Trước khi mở UAT, xác nhận FE và BE thuộc cùng bản v1.7, database disposable/staging đã được phê duyệt, migration đã chạy và trang đăng nhập hoạt động qua HTTPS.
+- Đối chiếu [kết quả kiểm chứng](validation.md) trước khi cấp link. Nếu trang đăng nhập không có form, kiểm tra FE đang kết nối BE v1.7 và endpoint `GET /api/v1/auth/mode` trả `judge`. Với local dev, dùng cùng hostname `localhost` trong URL FE và cấu hình origin của BE.
 - Đội triển khai kiểm tra nghiệp vụ tất toán hoàn tiền của Ops qua API. Giao diện UAT hỗ trợ khách theo dõi hoàn tiền.
 - Dùng bộ **Giữ nhầm giao dịch** riêng cho J-05 và bộ **Chưa đủ bằng chứng** riêng cho J-07. Dùng workspace mới để chạy lại các ca đã thay đổi dữ liệu.
 

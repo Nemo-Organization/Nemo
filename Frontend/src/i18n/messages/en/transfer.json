@@ -72,12 +72,12 @@
     "behaviorSignal": {
       "NORMAL": "Normal",
       "ANOMALOUS": "Anomalous",
-      "INSUFFICIENT_HISTORY": "Limited history"
+      "INSUFFICIENT_HISTORY": "Insufficient history"
     },
     "reason": {
       "RECIPIENT_HOLD": "This recipient requires additional review based on verified reports.",
       "RECIPIENT_WARNING": "Reviewed reports about this recipient call for extra care before you send money.",
-      "AMOUNT_ABOVE_BASELINE": "This amount is at least three times your usual transfer amount over the last 30 days."
+      "AMOUNT_ABOVE_BASELINE": "This amount meets the behavioral anomaly threshold."
     },
     "none": "No warnings in this group.",
     "deadline": "Review deadline: {date}. You can cancel the hold at any time before then.",
@@ -94,7 +94,16 @@
       "REJECTED": "Transfer was rejected by an operator. Reserved funds were released.",
       "EXPIRED": "Transfer review expired. Reserved funds were released."
     },
-    "recheckToast": "Risk assessment changed. Please review and acknowledge the updated warnings."
+    "recheckToast": "Risk assessment changed. Please review and acknowledge the updated warnings.",
+    "reassess": "Reassess",
+    "baseline": {
+      "title": "Transfer history baseline",
+      "history": "{count} transfers in the last {days} days",
+      "insufficient": "Insufficient history: {count} observed; at least {minimum} required.",
+      "median": "Median: {amount}",
+      "threshold": "Anomaly threshold: {amount}",
+      "policy": "Threshold uses a {multiplier}× median multiplier and a minimum of {minimum}."
+    }
   },
   "screenshot": {
     "title": "Check suspicious message",

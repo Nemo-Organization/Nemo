@@ -37,6 +37,10 @@ export function getCsrfToken() {
   return csrfToken;
 }
 
+export function getSessionIdentityEpoch() {
+  return sessionIdentityEpoch;
+}
+
 export function advanceSessionIdentity() {
   sessionIdentityEpoch += 1;
 }

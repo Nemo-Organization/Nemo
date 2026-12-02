@@ -31,6 +31,8 @@ npm run build
 
 ## Provision the judge suite
 
+For the planned history-diversity release, follow [the bulk seed preparation notes](seed-deployment-notes.md) and its release-pinning and smoke-workspace checks. This v1.6 handoff describes the earlier fixture recipe; do not assume an already issued suite has the new Bình history.
+
 The prepared private suite contains `suite.json`, `refund.json`, `correction.json`, `evidence.json` and ten `judge-01.json` through `judge-10.json` handouts. Keep the original directory intact. With the target provisioning database credential configured, run from `Backend/`:
 
 ```text

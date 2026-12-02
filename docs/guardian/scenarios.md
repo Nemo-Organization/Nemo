@@ -2,7 +2,7 @@
 
 ## Fixture rules
 
-Generate fresh UUIDs for every sandbox. Refer to symbolic names below only in fixture construction and tests. A scenario must be created from server-held fixtures; browser data cannot mark a report reviewed or set an active restriction. Dates are relative to sandbox creation so history remains in the last 30 days. All source messages, images and organizations are synthetic and visibly labeled.
+Generate fresh UUIDs for every sandbox. Refer to symbolic names below only in fixture construction and tests. A scenario must be created from server-held fixtures; browser data cannot mark a report reviewed or set an active restriction. Dates are relative to sandbox creation; one payment starts outside the 30-day risk window. All source messages, images and organizations are synthetic and visibly labeled.
 
 | Symbol | Fixture |
 | --- | --- |
@@ -20,12 +20,12 @@ Linh's five historical outgoing settled transfers are VND 100,000, 200,000, 300,
 
 ## Additional seeded data
 
-Each newly created sandbox has 12 completed historical transfers, 7 orders, 5 ownerless recipients and 5 customer-owned accounts. `FALSE_POSITIVE` adds the ownerless shop with a mistaken restriction. The sender sees other customers' accounts and ownerless accounts in the recipient picker.
+Each newly created sandbox has 17 completed historical transfers, 7 orders, 5 ownerless recipients and 5 customer-owned accounts. `FALSE_POSITIVE` adds the ownerless shop with a mistaken restriction. The sender sees other customers' accounts and ownerless accounts in the recipient picker.
 
 | Fixture | Data and what to try |
 | --- | --- |
 | More recipients | Neighborhood Bookshop, City Transit Pass and Home Parcel Service. They are visible in the recipient picker alongside CAFE, Fast Refund Support and New Contact. |
-| More history | Bình has 3 purchases across the new recipients and Mai has 2. Both still start with VND 5,000,000 after their historical debits. An keeps 2 historical payments for the sparse-history case. |
+| More history | Bình has 8 settled payments across Bookshop, Transit and Parcel, including one 31 days old; 7 are initially in the risk window. Mai has 2. Both start with VND 5,000,000 after historical debits. An keeps 2 payments for the sparse-history case. |
 | `SHOP-4601` | Linh's VND 280,000 bookshop order with a verified VND 15,000 return fee. Try a message asking to pay that fee and compare the result with `SHOP-4502`, where the verified fee is zero in the main scenario. A matching fee alone does not establish the sender's legitimacy. |
 | `SHOP-4602`, `SHOP-4603` | Bình's VND 135,000 bookshop order with zero return fee and Mai's VND 350,000 parcel order with a verified VND 25,000 fee. |
 | Ops in `FALSE_POSITIVE` | A new complaint about a forwarded screenshot naming the shop and a parcel surcharge report already under review. Open the latter to continue review or dismiss it with a reason. |
@@ -100,3 +100,5 @@ The live guide repeats the three variants on a VND 20,000 draft from Linh to NEW
 The Ops investigate action returns a completed source-linked dossier. Show a quoted claim, a corroborating or countervailing fact, the exact reference lookup if supported, and limitations. Demonstrate NO_REFERENCE/NO_MATCH as valid outcomes. A-017 maps to the stored BATCH_A and READ event; this narrows investigation scope without proving partner culpability.
 
 The submitted recording remains at most three minutes. Use existing navigation and preloaded synthetic input to avoid typing, but run actual APIs/model; do not fake progress or hard-code verdicts. The broader live guide/evaluation covers variants that cannot fit in the recording. No chatbot or streaming is required. Candidate numbers/results are not measured findings until saved in the evaluation results.
+
+Fresh fixtures contain 17 settled transfers and paired ledger legs. Bình opens at VND 17,360,000, has eight debits totaling VND 12,360,000 and retains VND 5,000,000. Seven are initially within 30 days, with a VND 1,000,000 median and VND 3,000,000 threshold; the VND 3,800,000 payment is 31 days old. Opening and account timestamps are 45 days before sandbox creation. Corner Cafe remains VND 1,900,000.

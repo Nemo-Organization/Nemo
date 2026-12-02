@@ -77,7 +77,7 @@
     "reason": {
       "RECIPIENT_HOLD": "Người nhận này cần được xem xét thêm dựa trên các báo cáo đã xác minh.",
       "RECIPIENT_WARNING": "Các báo cáo đã xem xét cho thấy bạn nên thận trọng khi chuyển tiền đến người nhận này.",
-      "AMOUNT_ABOVE_BASELINE": "Số tiền này ít nhất gấp ba mức chuyển tiền thường lệ của bạn trong 30 ngày qua."
+      "AMOUNT_ABOVE_BASELINE": "Số tiền này đạt ngưỡng bất thường về hành vi."
     },
     "none": "Không có cảnh báo trong nhóm này.",
     "deadline": "Hạn xem xét: {date}. Bạn có thể hủy lệnh bất cứ lúc nào trước thời hạn này.",
@@ -94,7 +94,16 @@
       "REJECTED": "Giao dịch đã bị đội vận hành từ chối. Số tiền tạm giữ đã được giải tỏa.",
       "EXPIRED": "Giao dịch đã hết hạn xem xét. Số tiền tạm giữ đã được giải tỏa."
     },
-    "recheckToast": "Mức rủi ro đã thay đổi. Vui lòng xem lại và xác nhận cảnh báo mới."
+    "recheckToast": "Mức rủi ro đã thay đổi. Vui lòng xem lại và xác nhận cảnh báo mới.",
+    "reassess": "Đánh giá lại",
+    "baseline": {
+      "title": "Mức cơ sở lịch sử chuyển tiền",
+      "history": "{count} giao dịch trong {days} ngày qua",
+      "insufficient": "Chưa đủ lịch sử: đã có {count} giao dịch; cần ít nhất {minimum} giao dịch.",
+      "median": "Trung vị: {amount}",
+      "threshold": "Ngưỡng bất thường: {amount}",
+      "policy": "Ngưỡng dùng hệ số {multiplier} lần trung vị và mức tối thiểu {minimum}."
+    }
   },
   "screenshot": {
     "title": "Kiểm tra tin nhắn đáng ngờ",

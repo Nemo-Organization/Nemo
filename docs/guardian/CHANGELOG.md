@@ -1,5 +1,13 @@
 # Guardian specification changes
 
+## 2 December 2026 — API contract 1.7, visible history baseline and diverse seeds
+
+- Added optional nullable `RiskAssessment.behavior_baseline` with seven persisted policy/history values. Only sender-owned customer responses expose it; Ops and incoming views retain their existing privacy boundaries. No database migration or new endpoint is required.
+- Preserved `guardian-rules-v1`: at least five settled outgoing observations created within 30 days, with amount >= max(2,000,000 VND, three times the median). Excluded future-created and future-completed history from today's baseline.
+- Added baseline details for ALLOW/WARN, explicit insufficient-history text and reassessment of the same active instruction using existing styling and VI/EN translations. READY warnings can be acknowledged; READY reassessment honors the exact approved restriction. Late reassessment responses cannot replace a newer active transfer or session.
+- Expanded each fresh scenario to seventeen historical transfers. Binh now has seven eligible samples, a 1,000,000 VND median and a 3,000,000 VND threshold, while retaining his 5,000,000 VND balance. Existing issued workspaces are preserved.
+- Added real-payment, stale-assessment, half-VND, privacy, concurrency and thirty-workspace seed checks. See [validation](results/2026-12-02-risk-history-validation.md), [UAT J-12](uat-guide.md#j-12--hồ-sơ-rủi-ro-theo-lịch-sử-workspace-thử-nghiệm-mới) and [bulk seed deployment notes](seed-deployment-notes.md).
+
 ## 1 December 2026 — API contract 1.6, transfer receipts and judge suites
 
 - Added `direction=INCOMING` to `GET /transfers` for settled receipts into the caller's accounts. Receipts include the existing transfer ID and masked sender identity. Detail, commands, linked reports and AI access remain sender-owned.

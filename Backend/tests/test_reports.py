@@ -179,6 +179,9 @@ def test_get_report_detail_resolves_indirect_analysis_transfer_and_batches_list(
     customer = open_sandbox(browser())
     ops = operator_in(browser(), customer)
     draft = customer.draft("NEW_RECIPIENT", 20_000)
+    assessment = customer.assess(draft["id"])
+    assert assessment.status_code == 200, assessment.text
+    assert assessment.json()["behavior_baseline"] is not None
     analysis = post_analysis(customer, text="A-017", transfer_id=draft["id"])
     assert analysis.status_code == 201, analysis.text
     # Omit transfer_id on report, linking transfer only through analysis_id.
@@ -194,6 +197,7 @@ def test_get_report_detail_resolves_indirect_analysis_transfer_and_batches_list(
     data = detail.json()
     assert data["linked_transfer"] is not None
     assert data["linked_transfer"]["id"] == draft["id"]
+    assert data["linked_transfer"]["assessment"]["behavior_baseline"] is None
 
     # Batched list_reports avoids N+1 per-row Actor/Account queries across 8+ reports.
     for i in range(6):

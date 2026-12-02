@@ -2,7 +2,7 @@
 
 Guardian protects a customer before a transfer and helps an operator investigate the evidence behind recipient warnings. Refund impersonation is the primary contest scenario. This pack describes the implemented application and its acceptance requirements.
 
-Status — API contract v1.6 adds settled incoming receipts and same-sandbox transfers between customers. The judge suite CLI prepares ten private three-scenario bundles. Hosted HTTPS, staging provisioning and provider billing remain release checks.
+Status — API contract v1.7 adds sender-only behavioral baseline details to risk assessments; v1.6 added settled incoming receipts and same-sandbox transfers between customers. The judge suite CLI prepares ten private three-scenario bundles. Hosted HTTPS, staging provisioning and provider billing remain release checks.
 
 ## Reading order
 
@@ -21,6 +21,7 @@ Status — API contract v1.6 adds settled incoming receipts and same-sandbox tra
 | [Scenarios and demo](scenarios.md) | Fixture blueprint, three-minute video, judge walkthrough |
 | [User guide and UAT](uat-guide.md) | Role-based usage instructions, prerequisites and step-by-step acceptance cases |
 | [v1.6 deployment handoff](release-1.6.md) | Build configuration, thirty-workspace provisioning and hosted smoke checks |
+| [Bulk seed deployment notes](seed-deployment-notes.md) | Current v1.7 fixture recipe, source pinning, fresh judge batches and smoke isolation |
 | [AI evaluation](evaluation.md) | Model output, baselines, held-out cases and failure handling |
 | [Delivery plan](../superpowers/plans/2026-11-23-guardian.md) | Tasks, owners, exact files, interfaces, schedule and checks |
 | [Backend API implementation plan](../superpowers/plans/2026-11-24-guardian-backend-api.md) | Detailed backend tasks, all 32 operations, transaction rules, tests and FE handoff gates |
@@ -32,7 +33,7 @@ Status — API contract v1.6 adds settled incoming receipts and same-sandbox tra
 
 ## Implementation baseline
 
-- Current source contract — OpenAPI v1.6.0, 39 operations across 34 paths. See [Backend README](../../Backend/README.md) for provisioning, judge authentication and transfer receipts.
+- Current source contract — OpenAPI v1.7.0, 39 operations across 34 paths. See [Backend README](../../Backend/README.md) for provisioning, judge authentication and transfer receipts.
 - Current frontend — Next.js App Router, React, TypeScript, Tailwind and next-intl; sign-in, role-based navigation and customer/operator workflows are integrated with the API in source.
 - Runtime/deployment — The v1.6 web/API passed local receiver browser checks and real development-provider/storage UAT. The [live report](results/2026-12-01-live-uat.md) distinguishes functional passes, the initial AI narrative defect and its retest. Hosted Cloud SQL/GCS, HTTPS and production credentials remain separate release gates. See the [validation record](validation.md).
 - Hosting design — GCP Cloud Run and Cloud SQL PostgreSQL are the judging target; Neon is development only. Next.js and FastAPI retain a same-origin browser path. The [cloud plan](cloud-deployment.md) records container, connectivity and private Cloud Storage preparation; no GCP resources have been provisioned by this change.
@@ -61,3 +62,5 @@ Product requirements define behavior. `openapi.yaml` defines the external payloa
 ## Submission
 
 Target submission is 3 December 2026 at 23:59:59 Asia/Bangkok. Deliver a live URL with isolated demo sessions, a one-page A4 PDF guide, a source ZIP with a reproducible README and asset disclosures, a description PDF of at most ten slides, and an MP4 of at most three minutes. Prepare and verify the actual deployed version before recording.
+
+Fresh risk fixtures and their live-payment acceptance procedure are described in [scenarios](scenarios.md) and the [UAT guide](uat-guide.md). Provision from one recorded release and keep judge workspaces untouched by smoke tests.

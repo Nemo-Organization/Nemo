@@ -19,3 +19,12 @@ export function shortId(id: string) {
 export function formatTransferRef(transferId: string) {
   return `TRF ${transferId.slice(0, 4)}...${transferId.slice(-4)}`;
 }
+
+// Assessment snapshots can contain exact half-VND values.
+export function formatBaselineVnd(value: number, locale: string) {
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency: "VND",
+    maximumFractionDigits: 1,
+  }).format(value);
+}

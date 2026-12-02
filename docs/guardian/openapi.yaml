@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Guardian API
-  version: 1.6.0
+  version: 1.7.0
   description: 'Nemo contest contract. Synthetic finance; server-authenticated customer/operator roles. Datetimes
     are UTC and money is integer VND. Lists order newest first by timestamp then ID, except recipients by display_name
     then ID. Unknown /api paths return JSON errors. All responses with identity, money or evidence use Cache-Control:
@@ -13,6 +13,7 @@ info:
     matching the Guardian schema. Revision 1.5 adds judge login/logout, deployment auth mode, isolated
     credential-bound sandboxes and Ops refund settlement without relaxing existing authorization or ledger guards.
     Revision 1.6 adds same-sandbox customer transfer recipients and settled incoming receipts.
+    Revision 1.7 adds sender-only assessment baseline snapshots.
     No chat, streaming or
     public tool-execution endpoint is introduced. AI tools cannot mutate money, restrictions or notices.'
 servers:
@@ -2933,6 +2934,20 @@ components:
       - code
       - message
       - restriction_id
+    BehaviorBaseline:
+      type: object
+      additionalProperties: false
+      properties:
+        history_window_days: {type: integer}
+        min_observations: {type: integer}
+        median_multiplier: {type: integer}
+        min_anomaly_vnd: {type: integer}
+        sample_count: {type: integer}
+        median_vnd:
+          anyOf: [{type: number}, {type: "null"}]
+        threshold_vnd:
+          anyOf: [{type: number}, {type: "null"}]
+      required: [history_window_days, min_observations, median_multiplier, min_anomaly_vnd, sample_count, median_vnd, threshold_vnd]
     RiskAssessment:
       type: object
       additionalProperties: false
@@ -2965,6 +2980,11 @@ components:
           type: string
         assessed_at: *id005
         expires_at: *id005
+        behavior_baseline:
+          anyOf:
+          - $ref: '#/components/schemas/BehaviorBaseline'
+          - type: 'null'
+          default: null
       required:
       - id
       - transfer_id

@@ -37,6 +37,7 @@ from app.risk.facts import (
     collect_facts,
     facts_document,
     fingerprint_facts,
+    with_clearance,
 )
 from app.transfers import serialization
 from app.transfers.expiry import reconcile_actor_accounts
@@ -129,12 +130,20 @@ def record_assessment(
     return row
 
 
-def state_conflict(session: Session, transfer: models.Transfer, message: str) -> ApplicationError:
+def state_conflict(
+    session: Session,
+    transfer: models.Transfer,
+    message: str,
+    *,
+    include_behavior_baseline: bool = False,
+) -> ApplicationError:
     return ApplicationError(
         409,
         "STATE_CONFLICT",
         message,
-        current_transfer=serialization.load_transfer_view(session, transfer),
+        current_transfer=serialization.load_transfer_view(
+            session, transfer, include_behavior_baseline=include_behavior_baseline
+        ),
     )
 
 
@@ -155,11 +164,23 @@ def assess_transfer(
     ):
         session.commit()
     if transfer.status not in ASSESSABLE_STATUSES:
-        raise state_conflict(session, transfer, "This transfer can no longer be assessed.")
+        raise state_conflict(
+            session,
+            transfer,
+            "This transfer can no longer be assessed.",
+            include_behavior_baseline=True,
+        )
     if transfer.expires_at <= database_now(session):
-        raise state_conflict(session, transfer, "This transfer has passed its deadline.")
+        raise state_conflict(
+            session,
+            transfer,
+            "This transfer has passed its deadline.",
+            include_behavior_baseline=True,
+        )
     facts = collect_facts(session, transfer)
+    if transfer.status == "READY":
+        facts = with_clearance(facts, transfer.cleared_restriction_id)
     row = record_assessment(session, transfer, facts, evaluate_risk(facts), lifetime=lifetime)
-    assessment = serialization.assessment_view(row)
+    assessment = serialization.assessment_view(row, include_behavior_baseline=True)
     session.commit()
     return assessment

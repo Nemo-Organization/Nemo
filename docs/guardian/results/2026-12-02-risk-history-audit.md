@@ -47,4 +47,4 @@ A row created 30 days and 10 minutes ago but completed 29 days, 23 hours and 50 
 
 ## Proposed next work
 
-Use the [design](../../superpowers/specs/2026-12-02-risk-history-seed-design.md) and [implementation plan](../../superpowers/plans/2026-12-02-risk-history-seed-review.md): preserve the current policy by default, add a high-baseline Binh profile and genuine post-payment transitions, and expose minimized persisted baseline values in the existing UI. The proposal is not yet implemented; existing judge sandboxes were not reset.
+Use the [design](../../superpowers/specs/2026-12-02-risk-history-seed-design.md) and [implementation plan](../../superpowers/plans/2026-12-02-risk-history-seed-review.md): preserve the current policy by default, add a high-baseline Binh profile and genuine post-payment transitions, and expose minimized persisted baseline values in the existing UI. The proposal was not yet implemented at this audit baseline; existing judge sandboxes were not reset. Subsequent work is recorded in [the implementation validation](2026-12-02-risk-history-validation.md).

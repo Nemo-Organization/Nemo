@@ -73,6 +73,7 @@ def acknowledgement_required(response) -> dict[str, Any]:
     assert set(error) == {"code", "message", "request_id", "assessment"}
     assert error["request_id"] == response.headers["x-request-id"]
     RiskAssessment.model_validate(error["assessment"])
+    assert error["assessment"]["behavior_baseline"] is not None
     return error["assessment"]
 
 
@@ -235,6 +236,7 @@ def test_incoming_receipt_hides_review_and_cannot_grant_sender_permissions(
         confirmed.text
     )
     sender_view = confirmed.json()
+    assert sender_view["assessment"]["behavior_baseline"] is not None
     assert all(
         sender_view[field] is not None
         for field in ("assessment", "review_reason", "customer_name", "held_at", "reviewed_by_name")
@@ -393,7 +395,11 @@ def test_insufficient_funds_never_overdraws(browser, pg_engine: Engine):
 
     for symbol in ("CAFE", "RISK_RECIPIENT"):
         draft = binh.draft(symbol, 5_000_001)
-        refused = binh.confirm(draft["id"])
+        ack = None
+        if symbol == "CAFE":
+            ack = binh.assess(draft["id"]).json()["id"]
+            assessments += 1
+        refused = binh.confirm(draft["id"], ack)
         assert (refused.status_code, error_code(refused)) == (409, "INSUFFICIENT_FUNDS"), symbol
         assert set(error_of(refused)) == {"code", "message", "request_id"}
         assert (binh.get(draft["id"])["status"], binh.get(draft["id"])["reserved_amount_vnd"]) == (

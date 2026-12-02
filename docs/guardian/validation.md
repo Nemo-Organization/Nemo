@@ -1,5 +1,9 @@
 # Specification validation record
 
+## 2 December 2026 — v1.7 history-based risk and diverse seed
+
+See the [implementation validation record](results/2026-12-02-risk-history-validation.md) for this feature branch's PostgreSQL, frontend, browser and release handoff evidence. This local change preserves the 30-day median policy and issued workspaces; [bulk seed deployment](seed-deployment-notes.md) remains an operator step after review.
+
 ## 1 December 2026 — v1.6 actor transfers and judge suites
 
 ### PostgreSQL and backend checks

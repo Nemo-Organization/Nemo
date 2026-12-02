@@ -2,7 +2,8 @@
 
 Every sandbox is seeded inside the caller's single transaction with fresh UUIDs; there is no
 public fixture-write route. Times are offsets from the sandbox's database creation time, so the
-history stays within the last 30 days. Helpers flush only; the top-level service commits.
+history includes one payment outside the last 30 days. Helpers flush only; the top-level
+service commits.
 
 Symbols are construction and test labels only. They never appear in API responses.
 
@@ -38,7 +39,7 @@ from app import models
 from app.api.schemas import Scenario
 
 DAY = timedelta(days=1)
-OPENING_AGO = 14 * DAY
+OPENING_AGO = 45 * DAY
 HISTORY_DRAFT_LIFETIME = timedelta(minutes=30)
 HISTORY_SETTLE_DELAY = timedelta(seconds=20)
 
@@ -125,7 +126,7 @@ ACCOUNTS: dict[str, AccountSpec] = {
     ),
     "AN_WALLET": AccountSpec("AN", WALLET_BANK, "DEMO-WALLET-0002", "An demo wallet", 5_000_000),
     "BINH_WALLET": AccountSpec(
-        "BINH", WALLET_BANK, "DEMO-WALLET-0003", "Binh demo wallet", 5_360_000
+        "BINH", WALLET_BANK, "DEMO-WALLET-0003", "Binh demo wallet", 17_360_000
     ),
     "MAI_WALLET": AccountSpec("MAI", WALLET_BANK, "DEMO-WALLET-0004", "Mai demo wallet", 5_200_000),
     "CAFE": AccountSpec("SHOP", EXTERNAL_BANK, "DEMO-ACCT-1001", ACTORS["SHOP"].display_name),
@@ -155,6 +156,11 @@ HISTORY: tuple[HistorySpec, ...] = (
     HistorySpec("BINH_WALLET", "BOOKSHOP", 135_000, 8 * DAY),
     HistorySpec("BINH_WALLET", "TRANSIT", 140_000, 5 * DAY),
     HistorySpec("BINH_WALLET", "PARCEL", 85_000, 2 * DAY),
+    HistorySpec("BINH_WALLET", "BOOKSHOP", 1_000_000, 10 * DAY),
+    HistorySpec("BINH_WALLET", "TRANSIT", 1_200_000, 12 * DAY),
+    HistorySpec("BINH_WALLET", "PARCEL", 1_500_000, 4 * DAY),
+    HistorySpec("BINH_WALLET", "BOOKSHOP", 4_500_000, 1 * DAY),
+    HistorySpec("BINH_WALLET", "TRANSIT", 3_800_000, 31 * DAY),
     HistorySpec("MAI_WALLET", "BOOKSHOP", 120_000, 7 * DAY),
     HistorySpec("MAI_WALLET", "TRANSIT", 80_000, 3 * DAY),
 )

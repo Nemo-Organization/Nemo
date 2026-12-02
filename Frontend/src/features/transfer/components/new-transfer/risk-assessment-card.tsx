@@ -14,7 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useDateTimeFormatter } from "@/hooks/use-date-formatter";
-import { formatVnd } from "@/lib/format";
+import { formatBaselineVnd, formatVnd } from "@/lib/format";
 import { cardMotion, itemVariants } from "@/lib/ui/motion";
 import {
   DECISION_TONE,
@@ -23,6 +23,7 @@ import {
 } from "@/lib/ui/status-tones";
 import { cn } from "@/lib/utils";
 import type { RiskAssessmentDto, TransferDto } from "../../types/transfer.types";
+import { requiresAcknowledgement } from "./assessment-state";
 import { RiskActionFooter } from "./risk-action-footer";
 import { RiskSignalGroup } from "./risk-signal-group";
 
@@ -110,7 +111,6 @@ function AssessedTransferCard({
     assessment.behavior_signal === "ANOMALOUS" ? "warn" : "muted";
 
   const isDraft = transfer.status === "DRAFT";
-  const isReady = transfer.status === "READY";
   const isHeld = transfer.status === "RISK_HELD";
   const isTerminal =
     transfer.status === "SUCCEEDED" ||
@@ -118,7 +118,7 @@ function AssessedTransferCard({
     transfer.status === "REJECTED" ||
     transfer.status === "EXPIRED";
 
-  const needsAck = (isDraft || isReady) && assessment.decision === "WARN";
+  const needsAck = requiresAcknowledgement(transfer);
   const decisionTone = DECISION_TONE[assessment.decision];
 
   const headerKey =
@@ -134,6 +134,7 @@ function AssessedTransferCard({
 
   const showSignals =
     assessment.decision !== "ALLOW" ||
+    assessment.behavior_signal === "INSUFFICIENT_HISTORY" ||
     recipientReasons.length > 0 ||
     behavioralReasons.length > 0;
 
@@ -173,6 +174,32 @@ function AssessedTransferCard({
                 tone={behaviorTone}
                 messages={behavioralReasons}
               />
+            </m.div>
+          )}
+
+          {assessment.behavior_baseline && (
+            <m.div variants={itemVariants} className="space-y-2 border bg-secondary/40 p-3.5 text-sm">
+              <p className="font-medium">{t("baseline.title")}</p>
+              <p>{t("baseline.history", {
+                count: assessment.behavior_baseline.sample_count,
+                days: assessment.behavior_baseline.history_window_days,
+              })}</p>
+              {assessment.behavior_signal === "INSUFFICIENT_HISTORY" && (
+                <p>{t("baseline.insufficient", {
+                  count: assessment.behavior_baseline.sample_count,
+                  minimum: assessment.behavior_baseline.min_observations,
+                })}</p>
+              )}
+              {assessment.behavior_baseline.median_vnd !== null && (
+                <p>{t("baseline.median", { amount: formatBaselineVnd(assessment.behavior_baseline.median_vnd, locale) })}</p>
+              )}
+              {assessment.behavior_baseline.threshold_vnd !== null && (
+                <p>{t("baseline.threshold", { amount: formatBaselineVnd(assessment.behavior_baseline.threshold_vnd, locale) })}</p>
+              )}
+              <p className="text-xs text-muted-foreground">{t("baseline.policy", {
+                multiplier: assessment.behavior_baseline.median_multiplier,
+                minimum: formatBaselineVnd(assessment.behavior_baseline.min_anomaly_vnd, locale),
+              })}</p>
             </m.div>
           )}
 

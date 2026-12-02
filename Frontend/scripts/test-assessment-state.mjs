@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+const source = fs.readFileSync('src/features/transfer/components/new-transfer/assessment-state.ts', 'utf8');
+const subject = {};
+vm.runInNewContext(ts.transpile(source, { module: ts.ModuleKind.CommonJS }), { exports: subject });
+const original = { id: 'a', status: 'READY', assessment: { id: 'old', decision: 'WARN' } };
+assert.equal(subject.requiresAcknowledgement(original), true);
+assert.equal(subject.requiresAcknowledgement({ ...original, status: 'DRAFT' }), true);
+assert.equal(subject.requiresAcknowledgement({ ...original, status: 'RISK_HELD' }), false);
+console.log('Assessment state regressions passed');

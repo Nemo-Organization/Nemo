@@ -15,7 +15,7 @@ excludes timestamps, so unchanged facts keep their fingerprint across assessment
 import hashlib
 import json
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any, Literal
@@ -61,6 +61,17 @@ class RiskFacts:
         if not self.has_baseline or self.median_vnd is None:
             return None
         return max(MEDIAN_MULTIPLIER * self.median_vnd, Decimal(MIN_ANOMALY_VND))
+
+
+def with_clearance(facts: RiskFacts, cleared_restriction_id: UUID | None) -> RiskFacts:
+    """Override only the exact HOLD approved for a READY transfer."""
+    if (
+        cleared_restriction_id is not None
+        and facts.restriction_action == "HOLD"
+        and facts.restriction_id == cleared_restriction_id
+    ):
+        return replace(facts, restriction_id=None, restriction_action=None)
+    return facts
 
 
 def median_of(amounts: Sequence[int]) -> Decimal | None:
@@ -125,6 +136,8 @@ def collect_facts(
             history.c.sender_account_id == transfer.sender_account_id,
             history.c.status == "SUCCEEDED",
             history.c.created_at >= current - timedelta(days=HISTORY_WINDOW_DAYS),
+            history.c.created_at <= current,
+            history.c.completed_at <= current,
             history.c.id != transfer.id,
         )
         .scalar_subquery()

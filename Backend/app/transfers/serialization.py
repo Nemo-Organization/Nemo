@@ -23,7 +23,22 @@ def _utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
-def assessment_view(row: models.RiskAssessment) -> schemas.RiskAssessment:
+def assessment_view(
+    row: models.RiskAssessment, *, include_behavior_baseline: bool = False
+) -> schemas.RiskAssessment:
+    baseline = None
+    fields = schemas.BehaviorBaseline.model_fields
+    if (
+        include_behavior_baseline
+        and isinstance(row.facts, dict)
+        and all(k in row.facts for k in fields)
+    ):
+        from pydantic import ValidationError
+
+        try:
+            baseline = schemas.BehaviorBaseline.model_validate({k: row.facts[k] for k in fields})
+        except ValidationError:
+            pass  # Historical facts may predate the baseline metadata.
     return schemas.RiskAssessment(
         id=row.id,
         transfer_id=row.transfer_id,
@@ -34,6 +49,7 @@ def assessment_view(row: models.RiskAssessment) -> schemas.RiskAssessment:
         policy_version=row.policy_version,
         assessed_at=_utc(row.assessed_at),
         expires_at=_utc(row.expires_at),
+        behavior_baseline=baseline,
     )
 
 
@@ -44,6 +60,7 @@ def transfer_view(
     assessment: models.RiskAssessment | None = None,
     *,
     direction: schemas.TransferDirection = "OUTGOING",
+    include_behavior_baseline: bool = False,
     customer_name: str | None = None,
     reviewed_by_name: str | None = None,
 ) -> schemas.Transfer:
@@ -60,7 +77,9 @@ def transfer_view(
         expires_at=_utc(transfer.expires_at),
         created_at=_utc(transfer.created_at),
         completed_at=None if transfer.completed_at is None else _utc(transfer.completed_at),
-        assessment=None if incoming or assessment is None else assessment_view(assessment),
+        assessment=None
+        if incoming or assessment is None
+        else assessment_view(assessment, include_behavior_baseline=include_behavior_baseline),
         review_reason=None if incoming else transfer.review_reason,
         replayed=False,
         customer_name=None if incoming else customer_name,
@@ -97,6 +116,7 @@ def transfer_views(
     transfers: Sequence[models.Transfer],
     *,
     direction: schemas.TransferDirection = "OUTGOING",
+    include_behavior_baseline: bool = False,
 ) -> list[schemas.Transfer]:
     """Project authorized transfers, loading private context only for outgoing views."""
     if not transfers:
@@ -151,6 +171,7 @@ def transfer_views(
             accounts[t.sender_account_id],
             accounts[t.recipient_account_id],
             assessments.get(t.id),
+            include_behavior_baseline=include_behavior_baseline,
             customer_name=(
                 None
                 if (owner := accounts[t.sender_account_id].owner_actor_id) is None
@@ -163,7 +184,16 @@ def transfer_views(
 
 
 def load_transfer_view(
-    session: Session, transfer: models.Transfer, *, replayed: bool = False
+    session: Session,
+    transfer: models.Transfer,
+    *,
+    replayed: bool = False,
+    include_behavior_baseline: bool = False,
 ) -> schemas.Transfer:
-    (view,) = transfer_views(session, transfer.sandbox_id, [transfer])
+    (view,) = transfer_views(
+        session,
+        transfer.sandbox_id,
+        [transfer],
+        include_behavior_baseline=include_behavior_baseline,
+    )
     return view.model_copy(update={"replayed": replayed}) if replayed else view

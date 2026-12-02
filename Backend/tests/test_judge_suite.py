@@ -7,11 +7,13 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models
-from tests.conftest import BACKEND_ROOT
+from app.main import create_app
+from tests.conftest import API, BACKEND_ROOT, TEST_ORIGIN, guardian_test_settings
 
 SCENARIO_COUNTS = {
     "MAIN_REFUND": (2, 1, 0),
@@ -243,8 +245,11 @@ def test_suite_apply_isolates_thirty_workspaces_and_preserves_issued_state(tmp_p
                 assert expected == normalized
                 balances, fees, transfers, reports, restrictions, references = normalized
                 assert balances["DEMO-WALLET-0001"] == 10_000_000
+                assert balances["DEMO-WALLET-0003"] == 5_000_000
                 assert balances["DEMO-ACCT-1001"] == 1_900_000
-                assert len(transfers) == 12 and len(fees) == 7
+                assert len(transfers) == 17 and len(fees) == 7
+                assert ("DEMO-ACCT-5101", 4_500_000, "SUCCEEDED") in transfers
+                assert ("DEMO-ACCT-5201", 3_800_000, "SUCCEEDED") in transfers
                 assert (len(reports), len(restrictions), fees["SHOP-4502"]) == SCENARIO_COUNTS[
                     scenario
                 ]
@@ -260,9 +265,71 @@ def test_suite_apply_isolates_thirty_workspaces_and_preserves_issued_state(tmp_p
             .limit(1)
         )
         changed_id = changed.id
-        changed.balance_vnd -= 20_000
-        session.commit()
+        changed_sandbox = changed.sandbox_id
+
+    # Settle an actual payment in a disposable issued workspace before the retry.
+    username = session_username(pg_engine, changed_sandbox)
+    account = next(
+        account
+        for bundle in index["bundles"]
+        for scenario, workspace_index in bundle["workspaces"].items()
+        for workspace in read_json(directory / index["scenarios"][scenario]["manifest"])[
+            "workspaces"
+        ]
+        if workspace["workspace_index"] == workspace_index
+        for account in workspace["accounts"]
+        if account["actor"] == "LINH" and account["username"] == username
+    )
+    app = create_app(guardian_test_settings(GUARDIAN_AUTH_MODE="judge"))
+    with TestClient(app) as client:
+        login = client.post(
+            f"{API}/auth/login",
+            json={"username": account["username"], "password": account["password"]},
+            headers={"Origin": TEST_ORIGIN},
+        )
+        assert login.status_code == 200, login.text
+        me = login.json()
+        headers = {"Origin": TEST_ORIGIN, "X-CSRF-Token": me["actor_csrf_token"]}
+        recipients = client.get(f"{API}/recipients", params={"limit": 100}).json()["items"]
+        cafe = next(
+            item for item in recipients if item["display_name"] == "Corner Cafe (synthetic)"
+        )
+        draft = client.post(
+            f"{API}/transfers",
+            headers=headers,
+            json={
+                "client_request_id": str(uuid4()),
+                "sender_account_id": str(changed_id),
+                "recipient_account_id": cafe["id"],
+                "amount_vnd": 20_000,
+            },
+        )
+        assert draft.status_code == 201, draft.text
+        settled = client.post(
+            f"{API}/transfers/{draft.json()['id']}/confirm", headers=headers, json={}
+        )
+        assert settled.status_code == 200 and settled.json()["status"] == "SUCCEEDED", settled.text
 
     assert apply_suite(pg_engine, directory) == (0, 30)
     with Session(pg_engine) as session:
         assert session.get(models.Account, changed_id).balance_vnd == 9_980_000
+        assert (
+            len(
+                session.scalars(
+                    select(models.LedgerEntry).where(
+                        models.LedgerEntry.transfer_id == draft.json()["id"]
+                    )
+                ).all()
+            )
+            == 2
+        )
+
+
+def session_username(engine, sandbox_id):
+    with Session(engine) as session:
+        return session.scalar(
+            select(models.JudgeAccount.username).where(
+                models.JudgeAccount.sandbox_id == sandbox_id,
+                models.JudgeAccount.username.endswith("-linh"),
+            )
+        )

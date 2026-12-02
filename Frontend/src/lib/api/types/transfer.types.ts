@@ -39,7 +39,18 @@ export type RiskDecisionDto = "ALLOW" | "WARN" | "HOLD";
 export type BehaviorSignalDto = "NORMAL" | "ANOMALOUS" | "INSUFFICIENT_HISTORY";
 export type RecipientSignalDto = "NONE" | "WARN" | "HOLD";
 
+export type BehaviorBaselineDto = {
+  history_window_days: number;
+  min_observations: number;
+  median_multiplier: number;
+  min_anomaly_vnd: number;
+  sample_count: number;
+  median_vnd: number | null;
+  threshold_vnd: number | null;
+};
+
 export type RiskAssessmentDto = {
+  behavior_baseline?: BehaviorBaselineDto | null;
   id: string;
   transfer_id: string;
   decision: RiskDecisionDto;

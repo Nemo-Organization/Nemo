@@ -22,7 +22,7 @@ FastAPI foundation for Nemo's Guardian anti-fraud application. Python 3.12, Pyda
 - Notices and audit (Task 13): previewNotice, publishNotices, listNotifications, markNoticeRead and listAudit. Publication requires a resolved report and a trace-matched batch; identical retries create no duplicates and changed copy returns 409.
 - Maintenance (Task 14): `python -m app.maintenance` performs transfer expiry, abandoned-run recovery and retryable private-object/sandbox cleanup.
 
-All **39 OpenAPI v1.6.0 operations across 34 paths** are implemented, including judge login/logout, Ops refund settlement and incoming transfer receipts. The database has 21 tables / 174 columns with migration head `0002_judge_auth`. Product requirements, schema and API contract live in [the delivery pack](../docs/guardian/README.md).
+All **39 OpenAPI v1.7.0 operations across 34 paths** are implemented, including judge login/logout, Ops refund settlement and incoming transfer receipts. The database has 21 tables / 174 columns with migration head `0002_judge_auth`. Product requirements, schema and API contract live in [the delivery pack](../docs/guardian/README.md).
 
 Whole-contract acceptance validates the live OpenAPI document and actual HTTP response bodies against the shared schemas. It exercises the primary journey, failed/timed-out AI variants, false-positive correction and independent concurrent sandboxes on disposable PostgreSQL. Deterministic injected AI/storage adapters prove backend behavior; frontend proxy/browser integration, hosted deployment and live provider/storage verification are separate gates.
 
@@ -395,7 +395,7 @@ Inside the backend container, `guardian-postgres:5432` reaches the database cont
 
 ## AI and evidence status
 
-The approved [AI investigation design](../docs/guardian/ai-investigation.md) defines bounded read-only function calling and optional dossier responses for the Analysis/Investigation APIs. [Guardian API contract v1.6 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) defines all 39 operations across 34 paths; earlier versions are in [the archive](../docs/guardian/archive/README.md).
+The approved [AI investigation design](../docs/guardian/ai-investigation.md) defines bounded read-only function calling and optional dossier responses for the Analysis/Investigation APIs. [Guardian API contract v1.7 (OpenAPI 3.1)](../docs/guardian/openapi.yaml) defines all 39 operations across 34 paths; earlier versions are in [the archive](../docs/guardian/archive/README.md).
 
 Task 9 implements:
 - Private evidence upload/decoding validation (PNG/JPEG/WebP, 5 MiB cap, decompression-bomb guard), unguessable scoped object keys, an explicit SigV4 path-style S3 adapter (`S3EvidenceStore`) targeting Neon Object Storage, and authenticated owner/same-sandbox-operator bytes delivery (`GET /api/v1/analyses/{id}/evidence`).
@@ -403,3 +403,7 @@ Task 9 implements:
 - When `AI_PROVIDER` or `EVIDENCE_BUCKET` is not configured, runtime endpoints fail explicitly (`MODEL_UNAVAILABLE` / `STORAGE_UNAVAILABLE`) without fabricating AI verdicts or claiming `evidence_available=true`.
 
 Automated tests verify these behaviors against real PostgreSQL using injected adapters (`InMemoryEvidenceStore`, `ScriptedModel`). The [1 December live UAT](../docs/guardian/results/2026-12-01-live-uat.md) separately records actual Bedrock-proxy Nova analysis, byte-identical DEV S3 image retrieval and permission checks, plus the initial refund-wording defect and distinct retest. These development integrations do not establish hosted Cloud SQL/GCS or HTTPS acceptance. Do not add secrets to shared docs or commit `.env`.
+
+### Risk fixture release preparation
+
+The manifests do not pin source or image. Privately record the verified release SHA or image digest, fixture recipe, batch, creation and expiry times; generate and apply from that same verified release, including retries. Each new workspace has 17 historical transfers and Bình starts with VND 5,000,000. Verify all 30 fresh workspaces against the recipe, using separate smoke workspaces for real payments and original journeys. An already applied batch is verified and preserved on retry; a generated but unapplied manifest uses the fixture code of the executing release. A partially applied old suite can mix recipes when resumed with new code, so verify every workspace and do not assume a manifest pins the seed. Do not reset issued workspaces. The fixed baseline checkpoints expire when the initially 12-day-old observation leaves the 30-day window, just after 18 days; create a fresh batch for later judging.

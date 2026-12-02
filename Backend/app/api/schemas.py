@@ -193,6 +193,16 @@ class RiskReason(ContractModel):
     restriction_id: UUID | None
 
 
+class BehaviorBaseline(ContractModel):
+    history_window_days: int
+    min_observations: int
+    median_multiplier: int
+    min_anomaly_vnd: int
+    sample_count: int
+    median_vnd: float | None
+    threshold_vnd: float | None
+
+
 class RiskAssessment(ContractModel):
     id: UUID
     transfer_id: UUID
@@ -203,6 +213,7 @@ class RiskAssessment(ContractModel):
     policy_version: str
     assessed_at: AwareDatetime
     expires_at: AwareDatetime
+    behavior_baseline: BehaviorBaseline | None = None
 
 
 class Transfer(ContractModel):
@@ -604,6 +615,7 @@ _MODELS: tuple[type[BaseModel], ...] = (
     Refund,
     Order,
     RiskReason,
+    BehaviorBaseline,
     RiskAssessment,
     Transfer,
     Quote,

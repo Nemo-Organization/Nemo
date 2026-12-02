@@ -147,6 +147,17 @@ def event_types(pg_engine: Engine, transfer_id: str) -> list[str]:
     return [event.event_type for event in audit_of(pg_engine, transfer_id)]
 
 
+def ops_projection(transfer):
+    """Compare all shared fields while proving the operator sees no baseline."""
+    from copy import deepcopy
+
+    result = deepcopy(transfer)
+    if result["assessment"] is not None:
+        assert result["assessment"]["behavior_baseline"] is not None
+        result["assessment"]["behavior_baseline"] = None
+    return result
+
+
 def test_approve_is_ready_without_debit(browser, pg_engine: Engine):
     linh = open_sandbox(browser())
     assert linh.confirm(linh.draft("CAFE", 20_000)["id"]).json()["status"] == "SUCCEEDED"
@@ -171,7 +182,9 @@ def test_approve_is_ready_without_debit(browser, pg_engine: Engine):
     )
     assert body["review_reason"] == APPROVAL
     assert body["expires_at"] == held["expires_at"], "the original deadline is kept"
-    assert body["assessment"] == held["assessment"], "approval is not a risk assessment"
+    assert body["assessment"] == ops_projection(held)["assessment"], (
+        "approval is not a risk assessment"
+    )
     row = transfer_row(pg_engine, held["id"])
     assert (str(row.reviewed_by), row.review_reason, str(row.cleared_restriction_id)) == (
         linh.actor_id("Ops"),
@@ -214,7 +227,7 @@ def test_approve_is_ready_without_debit(browser, pg_engine: Engine):
         assert again.json() == body
     assert event_types(pg_engine, held["id"]) == ["TRANSFER_HELD", "TRANSFER_APPROVED"]
     assert transfer_row(pg_engine, held["id"]).review_reason == APPROVAL
-    assert linh.get(held["id"]) == body
+    assert ops_projection(linh.get(held["id"])) == body
     assert listed_holds(ops)["items"] == [body]
     assert money(linh.wallet()) == (9_980_000, 20_000, 9_960_000)
     assert_money_invariants(pg_engine, linh.sandbox_id)
@@ -231,7 +244,7 @@ def test_ready_requires_customer_reconfirm(browser, pg_engine: Engine):
     ready = approved(ops, held["id"])
 
     # READY never executes by itself: reads, the hold list and the operator cannot send it.
-    assert linh.get(held["id"]) == ready
+    assert ops_projection(linh.get(held["id"])) == ready
     assert money(linh.wallet()) == (10_000_000, 50_000, 9_950_000)
     assert {item["id"] for item in listed_holds(ops)["items"]} == {held["id"], other["id"]}
     refused = ops.confirm(held["id"])
@@ -280,7 +293,7 @@ def test_ready_requires_customer_reconfirm(browser, pg_engine: Engine):
     again = linh.confirm(held["id"])
     assert again.status_code == 200 and again.json() == body, again.text
     assert state_conflict(linh.cancel(held["id"])) == body
-    assert state_conflict(review(ops, held["id"], "APPROVE")) == body
+    assert state_conflict(review(ops, held["id"], "APPROVE")) == ops_projection(body)
     assert ledger_count(pg_engine, linh.sandbox_id) == legs
     assert event_types(pg_engine, held["id"]).count("TRANSFER_SUCCEEDED") == 1
 
@@ -564,8 +577,8 @@ def test_reject_releases_once(browser, pg_engine: Engine):
 
     # A different decision or a customer command after rejection is a conflict.
     assert state_conflict(review(ops, held["id"], "APPROVE")) == body
-    assert state_conflict(linh.confirm(held["id"])) == body
-    assert state_conflict(linh.cancel(held["id"])) == body
+    assert ops_projection(state_conflict(linh.confirm(held["id"]))) == body
+    assert ops_projection(state_conflict(linh.cancel(held["id"]))) == body
     assert ledger_of(pg_engine, held["id"]) == []
     assert [item["id"] for item in listed_holds(ops)["items"]] == [bystander["id"]]
     assert_money_invariants(pg_engine, linh.sandbox_id)
@@ -583,10 +596,10 @@ def test_review_outside_held_state_conflicts(browser, pg_engine: Engine):
     for transfer_id in (draft["id"], paid["id"], canceled["id"]):
         expected = linh.get(transfer_id)
         for decision in ("APPROVE", "REJECT"):
-            assert state_conflict(review(ops, transfer_id, decision)) == expected
+            assert state_conflict(review(ops, transfer_id, decision)) == ops_projection(expected)
     # REJECT after APPROVE is a different decision: the READY transfer and its money stay.
     assert state_conflict(review(ops, ready["id"], "REJECT")) == ready
-    assert linh.get(ready["id"]) == ready
+    assert ops_projection(linh.get(ready["id"])) == ready
     assert money(linh.wallet()) == (9_990_000, 30_000, 9_960_000)
     assert linh.get(draft["id"])["status"] == "DRAFT"
     for transfer_id in (draft["id"], paid["id"], canceled["id"], ready["id"]):
@@ -623,7 +636,7 @@ def test_list_holds_is_scoped_paginated_and_deterministic(browser, pg_engine: En
     assert by_id[second["id"]]["status"] == "READY"
     assert by_id[second["id"]]["review_reason"] == APPROVAL
     assert by_id[an_hold["id"]]["sender_account_id"] == an.wallet_id
-    assert by_id[first["id"]] == linh.get(first["id"])
+    assert by_id[first["id"]] == ops_projection(linh.get(first["id"]))
 
     pages = [listed_holds(ops, limit=2, offset=offset) for offset in (0, 2, 4)]
     assert [[item["id"] for item in page["items"]] for page in pages] == [
@@ -867,7 +880,7 @@ def test_get_hold_detail_returns_transfer_customer_and_restrictions(browser, pg_
     assert response.status_code == 200, response.text
     body = response.json()
     OpsHoldDetail.model_validate(body)
-    assert body["transfer"] == held
+    assert body["transfer"] == ops_projection(held)
     assert body["transfer"]["customer_name"] == "Linh"
     assert body["transfer"]["held_at"] is not None
     assert body["transfer"]["reviewed_by_name"] is None
@@ -952,3 +965,35 @@ def test_task8_hold_operations_match_contract(guardian_app):
     assert body["content"]["application/json"]["schema"]["$ref"] == (
         "#/components/schemas/ReviewHold"
     )
+
+
+def test_reassess_ready_respects_exact_clearance_and_new_hold(browser, pg_engine):
+    linh = open_sandbox(browser())
+    ops = operator_in(browser(), linh)
+    held = linh.held("RISK_RECIPIENT", 2_000_000)
+    original = restriction_of(held)
+    approved(ops, held["id"])
+    before_money = money(linh.wallet())
+    before_ledger = ledger_count(pg_engine, linh.sandbox_id)
+
+    response = linh.assess(held["id"])
+    assert response.status_code == 200, response.text
+    assert signals(response.json()) == ("WARN", "ANOMALOUS", "NONE", ["AMOUNT_ABOVE_BASELINE"])
+    assert money(linh.wallet()) == before_money
+    assert ledger_count(pg_engine, linh.sandbox_id) == before_ledger
+    assert transfer_row(pg_engine, held["id"]).status == "READY"
+
+    revoke_restriction(pg_engine, linh, original)
+    replacement = add_restriction(pg_engine, linh, "RISK_RECIPIENT", "HOLD")
+    response = linh.assess(held["id"])
+    assert response.status_code == 200, response.text
+    assert signals(response.json()) == (
+        "HOLD",
+        "ANOMALOUS",
+        "HOLD",
+        ["RECIPIENT_HOLD", "AMOUNT_ABOVE_BASELINE"],
+    )
+    assert restriction_of({"assessment": response.json()}) == replacement
+    assert money(linh.wallet()) == before_money
+    assert ledger_count(pg_engine, linh.sandbox_id) == before_ledger
+    assert transfer_row(pg_engine, held["id"]).status == "READY"

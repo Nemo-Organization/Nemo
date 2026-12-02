@@ -72,7 +72,7 @@
     "reason": {
       "RECIPIENT_HOLD": "Người nhận này cần được kiểm tra thêm do có các báo cáo đã được xác minh.",
       "RECIPIENT_WARNING": "Có báo cáo đã được xem xét về người nhận này — bạn nên cẩn trọng trước khi chuyển tiền.",
-      "AMOUNT_ABOVE_BASELINE": "Số tiền này cao gấp ít nhất 3 lần mức chuyển tiền thông thường của bạn trong 30 ngày qua."
+      "AMOUNT_ABOVE_BASELINE": "Số tiền này đạt ngưỡng bất thường về hành vi."
     },
     "none": "Không có cảnh báo nào trong nhóm này.",
     "deadline": "Hạn kiểm tra: {date}. Bạn có thể hủy lệnh tạm giữ bất cứ lúc nào trước thời điểm này.",
@@ -93,7 +93,15 @@
     "holdApprovedToast": "Giao dịch {amount} tới {recipient} đã được phê duyệt. Hãy xác nhận lại để chuyển tiền.",
     "holdApprovedAction": "Xem ngay",
     "holdRejectedToast": "Giao dịch {amount} tới {recipient} đã bị từ chối. Tiền tạm giữ đã được hoàn lại.",
-    "holdExpiredToast": "Giao dịch {amount} tới {recipient} đã hết hạn kiểm tra. Tiền tạm giữ đã được hoàn lại."
+    "holdExpiredToast": "Giao dịch {amount} tới {recipient} đã hết hạn kiểm tra. Tiền tạm giữ đã được hoàn lại.",
+    "baseline": {
+      "title": "Mức cơ sở lịch sử chuyển tiền",
+      "history": "{count} giao dịch trong {days} ngày qua",
+      "insufficient": "Chưa đủ lịch sử: đã có {count} giao dịch; cần ít nhất {minimum} giao dịch.",
+      "median": "Trung vị: {amount}",
+      "threshold": "Ngưỡng bất thường: {amount}",
+      "policy": "Ngưỡng dùng hệ số {multiplier} lần trung vị và mức tối thiểu {minimum}."
+    }
   },
   "screenshot": {
     "title": "Kiểm tra tin nhắn đáng ngờ",

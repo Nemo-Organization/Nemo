@@ -104,7 +104,7 @@ def test_provisioned_workspaces_are_complete_isolated_and_idempotent(pg_engine):
                     .select_from(models.Transfer)
                     .where(models.Transfer.sandbox_id == sandbox_id)
                 )
-                == 12
+                == 17
             )
             assert (
                 session.scalar(

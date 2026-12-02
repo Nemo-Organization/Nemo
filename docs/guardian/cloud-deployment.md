@@ -1,6 +1,6 @@
 # Guardian GCP deployment runbook
 
-This plan is for team review and operator execution of the v1.6 judging release. Hosted resources and acceptance are pending. Neon is development-only. Start hosted judging with a fresh Cloud SQL database and separately provisioned judge accounts.
+This plan is for team review and operator execution of the judging release, now API v1.7. Hosted resources and acceptance are pending. Neon is development-only. Start hosted judging with a fresh Cloud SQL database and separately provisioned judge accounts. Follow the current [bulk seed deployment notes](seed-deployment-notes.md) for source pinning and the diverse fixture recipe; the [v1.6 handoff](release-1.6.md) is historical context.
 
 ## 1. Target topology
 
@@ -21,7 +21,7 @@ See the [design](../superpowers/specs/2026-12-01-gcp-cloudsql-design.md) for the
 
 - Use `Frontend/Dockerfile` and its build-context allowlist. The Docker build defaults to `BACKEND_ORIGIN=http://127.0.0.1:8081` and `NEXT_PUBLIC_API_BASE_URL=/api/v1`. If public absolute links are configured, set `NEXT_PUBLIC_APP_URL` to the final browser origin before building. Accept no secrets through frontend build arguments.
 - The current Next rewrite uses a fixed build-time upstream. Verify same-origin cookie issuance, reload, logout, CSRF and Origin checks, multipart upload, error status forwarding, and suitable cache headers on authenticated data and evidence. Check the web image listens on Cloud Run's `PORT`.
-- The backend image already packages Alembic, the suite CLI, maintenance and Vietnamese OCR. Test the locked backend suite with PostgreSQL 16 and check head `0002_judge_auth`. The v1.6 application release adds no physical migration. Use [Backend README](../../Backend/README.md) for local validation and [v1.6 handoff](release-1.6.md) for the suite.
+- The backend image already packages Alembic, the suite CLI, maintenance and Vietnamese OCR. Test the locked backend suite with PostgreSQL 16 and check head `0002_judge_auth`. The v1.7 application release adds no physical migration. Use [Backend README](../../Backend/README.md) for local validation and [bulk seed deployment notes](seed-deployment-notes.md) for the current suite recipe.
 - The current storage adapter supports S3. Validate Cloud Storage XML interoperability against the actual private bucket before accepting it for judging. Test a 5 MiB object with the pinned boto3/botocore stack, including the region used for SigV4, checksum behavior, exact MIME and idempotent delete. If HMAC policy or interop blocks this path, a native GCS `EvidenceStore` using Cloud Run ADC needs implementation and validation. [Next.js rewrites](https://nextjs.org/docs/app/api-reference/config/next-config-js/rewrites) · [Cloud Storage interoperability](https://docs.cloud.google.com/storage/docs/interoperability)
 
 ## 3. Runtime settings and secrets

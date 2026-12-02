@@ -72,7 +72,7 @@
     "reason": {
       "RECIPIENT_HOLD": "This recipient requires extra review due to verified reports.",
       "RECIPIENT_WARNING": "Reviewed reports about this recipient suggest taking extra care before sending money.",
-      "AMOUNT_ABOVE_BASELINE": "This amount is at least three times your usual transfer amount over the past 30 days."
+      "AMOUNT_ABOVE_BASELINE": "This amount meets the behavioral anomaly threshold."
     },
     "none": "No warnings in this group.",
     "deadline": "Review deadline: {date}. You can cancel this hold anytime before then.",
@@ -93,7 +93,15 @@
     "holdApprovedToast": "Your {amount} transfer to {recipient} was approved. Please confirm again to send.",
     "holdApprovedAction": "View now",
     "holdRejectedToast": "Your {amount} transfer to {recipient} was rejected. Held funds have been returned.",
-    "holdExpiredToast": "Your {amount} transfer to {recipient} expired. Held funds have been returned."
+    "holdExpiredToast": "Your {amount} transfer to {recipient} expired. Held funds have been returned.",
+    "baseline": {
+      "title": "Transfer history baseline",
+      "history": "{count} transfers in the last {days} days",
+      "insufficient": "Insufficient history: {count} observed; at least {minimum} required.",
+      "median": "Median: {amount}",
+      "threshold": "Anomaly threshold: {amount}",
+      "policy": "Threshold uses a {multiplier}× median multiplier and a minimum of {minimum}."
+    }
   },
   "screenshot": {
     "title": "Check a suspicious message",

@@ -44,7 +44,6 @@ Rulings where the docs are silent:
   target_type TRANSFER, with the request ID. Each carries from_status.
 """
 
-from dataclasses import replace
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -59,7 +58,7 @@ from app.auth.principal import Principal
 from app.demo.queries import recipient_scope
 from app.errors import ApplicationError
 from app.operations.audit import append_audit
-from app.risk.facts import RiskFacts, collect_facts, fingerprint_facts
+from app.risk.facts import RiskFacts, collect_facts, fingerprint_facts, with_clearance
 from app.risk.service import (
     DEFAULT_ASSESSMENT_LIFETIME,
     RiskDecision,
@@ -160,7 +159,9 @@ def create_transfer(
         )
     if replayed:
         reconcile_caller(session, principal)
-    view = serialization.load_transfer_view(session, transfer, replayed=replayed)
+    view = serialization.load_transfer_view(
+        session, transfer, replayed=replayed, include_behavior_baseline=True
+    )
     session.commit()
     return view
 
@@ -168,7 +169,7 @@ def create_transfer(
 def get_transfer(session: Session, principal: Principal, transfer_id: UUID) -> Transfer:
     transfer = owned_transfer(session, principal, transfer_id)
     reconcile_caller(session, principal)
-    return serialization.load_transfer_view(session, transfer)
+    return serialization.load_transfer_view(session, transfer, include_behavior_baseline=True)
 
 
 def list_transfers(
@@ -195,7 +196,11 @@ def list_transfers(
     ).all()
     return TransferList(
         items=serialization.transfer_views(
-            session, principal.sandbox_id, transfers, direction=direction
+            session,
+            principal.sandbox_id,
+            transfers,
+            direction=direction,
+            include_behavior_baseline=direction == "OUTGOING",
         ),
         total=total,
         limit=page.limit,
@@ -208,7 +213,7 @@ def list_transfers(
 
 def _completed(session: Session, transfer: models.Transfer) -> Transfer:
     """Project the locked transfer, then commit everything decided under the locks."""
-    view = serialization.load_transfer_view(session, transfer)
+    view = serialization.load_transfer_view(session, transfer, include_behavior_baseline=True)
     session.commit()
     return view
 
@@ -356,20 +361,6 @@ def _post(
     session.flush()
 
 
-def _with_clearance(facts: RiskFacts, cleared_restriction_id: UUID | None) -> RiskFacts:
-    """The facts a READY transfer is judged on: only the exact cleared HOLD is overridden.
-
-    Any other restriction (a replacement HOLD, or any WARN) and the behavioral facts stay.
-    """
-    if (
-        cleared_restriction_id is not None
-        and facts.restriction_action == "HOLD"
-        and facts.restriction_id == cleared_restriction_id
-    ):
-        return replace(facts, restriction_id=None, restriction_action=None)
-    return facts
-
-
 def _rehold(
     session: Session,
     principal: Principal,
@@ -442,14 +433,19 @@ def confirm_transfer(
     if transfer.status not in ("DRAFT", "READY"):
         raise _committed(
             session,
-            state_conflict(session, transfer, f"This transfer is {transfer.status}."),
+            state_conflict(
+                session,
+                transfer,
+                f"This transfer is {transfer.status}.",
+                include_behavior_baseline=True,
+            ),
         )
     # A READY transfer's amount is already reserved for it; a DRAFT needs available funds.
     spends_available = transfer.status == "DRAFT"
 
     facts = collect_facts(session, transfer, now=now)
     if transfer.status == "READY":
-        facts = _with_clearance(facts, transfer.cleared_restriction_id)
+        facts = with_clearance(facts, transfer.cleared_restriction_id)
     decision = evaluate_risk(facts)
     if decision.decision == "HOLD":
         if spends_available and _available(sender) < transfer.amount_vnd:
@@ -475,7 +471,7 @@ def confirm_transfer(
                 409,
                 "ACKNOWLEDGEMENT_REQUIRED",
                 "Review the current assessment before continuing.",
-                assessment=serialization.assessment_view(fresh),
+                assessment=serialization.assessment_view(fresh, include_behavior_baseline=True),
             ),
         )
     if spends_available and _available(sender) < transfer.amount_vnd:
@@ -514,7 +510,12 @@ def cancel_transfer(session: Session, principal: Principal, transfer_id: UUID) -
     if transfer.status not in ACTIVE_STATUSES:
         raise _committed(
             session,
-            state_conflict(session, transfer, f"This transfer is already {transfer.status}."),
+            state_conflict(
+                session,
+                transfer,
+                f"This transfer is already {transfer.status}.",
+                include_behavior_baseline=True,
+            ),
         )
     released, from_status = transfer.reserved_amount_vnd, transfer.status
     sender.reserved_vnd -= released

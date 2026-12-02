@@ -110,8 +110,8 @@ def test_competing_spends_cannot_overspend(
 ):
     binh = as_actor(open_sandbox(TestClient(bounded_app)), "Binh")
     assert money(binh.wallet()) == (5_000_000, 0, 5_000_000)
-    # Binh has fewer than five historical payments; 3,000,000 + 3,000,000 exceeds 5,000,000.
-    drafts = [binh.draft("CAFE", 3_000_000), binh.draft(second_symbol, 3_000_000)]
+    # Each amount is below Binh's warning threshold, but together they exceed his balance.
+    drafts = [binh.draft("CAFE", 2_999_999), binh.draft(second_symbol, 2_999_999)]
     browsers = [same_actor(bounded_app, binh) for _ in drafts]
 
     # Different recipients take different recipient locks; both wait on the sender account.
@@ -130,10 +130,10 @@ def test_competing_spends_cannot_overspend(
     assert transfer_row(pg_engine, loser_id).status == "DRAFT", "no partial write"
     assert ledger_of(pg_engine, loser_id) == []
     if winner["status"] == "SUCCEEDED":
-        assert money(binh.wallet()) == (2_000_000, 0, 2_000_000)
+        assert money(binh.wallet()) == (2_000_001, 0, 2_000_001)
     else:
         assert winner["status"] == "RISK_HELD"
-        assert money(binh.wallet()) == (5_000_000, 3_000_000, 2_000_000)
+        assert money(binh.wallet()) == (5_000_000, 2_999_999, 2_000_001)
     assert_money_invariants(pg_engine, binh.sandbox_id)
     for b in browsers:
         b.client.close()

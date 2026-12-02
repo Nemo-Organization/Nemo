@@ -1,7 +1,7 @@
 {
-  "view": "Hiển thị",
-  "toggleColumns": "Bật/tắt cột",
-  "noResults": "Không có kết quả.",
+  "view": "Cột hiển thị",
+  "toggleColumns": "Ẩn hoặc hiện cột",
+  "noResults": "Không có dữ liệu phù hợp.",
   "clearFilters": "Xóa bộ lọc",
   "page": "Trang {page} / {total}",
   "previous": "Trước",

@@ -68,7 +68,7 @@ export function RestrictionCreateForm({
         />
       </FormField>
 
-      <Button type="submit" disabled={isMutating}>
+      <Button type="submit" disabled={isMutating} className="w-full sm:w-auto">
         {isMutating ? t("creating") : t("create")}
       </Button>
     </form>

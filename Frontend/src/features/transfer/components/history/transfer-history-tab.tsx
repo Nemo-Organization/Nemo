@@ -16,10 +16,15 @@ import {
   useConfirmTransferMutation,
 } from "../../hooks/use-transfer-mutations";
 import { useTransfersQuery } from "../../hooks/use-transfer-queries";
-import type { RiskAssessmentDto, TransferDto } from "../../types/transfer.types";
+import type {
+  RiskAssessmentDto,
+  TransferDto,
+  TransferListParams,
+} from "../../types/transfer.types";
 import { TransferHistoryCard } from "./transfer-history-card";
 
 const DIRECTIONS = ["OUTGOING", "INCOMING"] as const;
+const HISTORY_PAGE_SIZE = 5;
 
 export function TransferHistoryTab({
   refreshBalance,
@@ -39,7 +44,29 @@ export function TransferHistoryTab({
     param: "direction",
     fallback: "OUTGOING",
   });
-  const transfersQuery = useTransfersQuery({ limit: 50, direction });
+  const [pageByDirection, setPageByDirection] = useState<
+    Record<(typeof DIRECTIONS)[number], number>
+  >({
+    OUTGOING: 1,
+    INCOMING: 1,
+  });
+  const page = pageByDirection[direction];
+  const transfersQuery = useTransfersQuery(
+    {
+      limit: HISTORY_PAGE_SIZE,
+      offset: (page - 1) * HISTORY_PAGE_SIZE,
+      direction,
+    },
+    true,
+    {
+      placeholderData: (previousData, previousQuery) => {
+        const prevParams = previousQuery?.queryKey[2] as
+          | TransferListParams
+          | undefined;
+        return prevParams?.direction === direction ? previousData : undefined;
+      },
+    },
+  );
   const confirmMutation = useConfirmTransferMutation();
   const cancelMutation = useCancelTransferMutation();
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -49,6 +76,11 @@ export function TransferHistoryTab({
       ? item.direction === "INCOMING" && item.status === "SUCCEEDED"
       : item.direction !== "INCOMING",
   );
+  const totalPages = Math.max(
+    1,
+    Math.ceil((transfersQuery.data?.total ?? 0) / HISTORY_PAGE_SIZE),
+  );
+  const currentPage = Math.min(page, totalPages);
   const isRefreshing = transfersQuery.isFetching || isRefreshingBalance;
 
   function refreshHistoryAndBalance() {
@@ -93,15 +125,19 @@ export function TransferHistoryTab({
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="group" aria-label={t("directionLabel")} className="flex gap-1">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div role="group" aria-label={t("directionLabel")} className="grid grid-cols-2 gap-1 sm:flex">
           {DIRECTIONS.map((value) => (
             <Button
               key={value}
               type="button"
               variant={value === direction ? "default" : "outline"}
               aria-pressed={value === direction}
-              onClick={() => setDirection(value)}
+              onClick={() => {
+                setPageByDirection((prev) => ({ ...prev, [value]: 1 }));
+                setDirection(value);
+              }}
+              className="h-9 sm:h-8"
             >
               {t(`directions.${value}`)}
             </Button>
@@ -112,6 +148,7 @@ export function TransferHistoryTab({
           variant="outline"
           disabled={isRefreshing}
           onClick={refreshHistoryAndBalance}
+          className="h-9 w-full sm:h-8 sm:w-auto"
         >
           <ArrowClockwiseIcon data-icon="inline-start" />
           {isRefreshing ? t("refreshing") : t("refresh")}
@@ -126,7 +163,16 @@ export function TransferHistoryTab({
           key={direction}
           direction={direction}
           transfers={transfers}
+          page={currentPage}
+          totalPages={totalPages}
+          isFetching={transfersQuery.isFetching}
           busyTransferId={busyId}
+          onPageChange={(nextPage) =>
+            setPageByDirection((prev) => ({
+              ...prev,
+              [direction]: Math.min(Math.max(1, nextPage), totalPages),
+            }))
+          }
           onCancel={(id) => void handleCancel(id)}
           onConfirmReady={(id) => void handleConfirmReady(id)}
         />

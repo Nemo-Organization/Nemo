@@ -30,20 +30,20 @@ export function TraceResultSection({ trace }: { trace: TraceDto }) {
 
       {trace.references.map((ref) => (
         <div key={`${ref.code}-${ref.batch_id}`} className="space-y-3 border p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="font-mono text-sm font-semibold">{ref.code}</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-mono text-sm font-semibold break-all">{ref.code}</p>
             <StatusBadge tone="primary">{t("exact")}</StatusBadge>
           </div>
           <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">{t("batch")}</dt>
-              <dd className="font-mono">{ref.batch_label}</dd>
+              <dd className="font-mono [overflow-wrap:anywhere]">{ref.batch_label}</dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">{t("partner")}</dt>
-              <dd className="font-mono">{ref.partner_name}</dd>
+              <dd className="font-mono [overflow-wrap:anywhere]">{ref.partner_name}</dd>
             </div>
-            <div>
+            <div className="min-w-0">
               <dt className="text-xs text-muted-foreground">{t("issuedAt")}</dt>
               <dd>{formatDateTime(ref.issued_at)}</dd>
             </div>

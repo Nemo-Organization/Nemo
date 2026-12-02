@@ -15,12 +15,14 @@ export function QueueToolbar<TData extends RowData>({
   statusTitle,
   statusOptions,
   resetLabel,
+  columnLabels,
 }: {
   table: ReactTable<DataTableFeatures, TData>;
   filterPlaceholder: string;
   statusTitle: string;
   statusOptions: FacetedFilterOption[];
   resetLabel: string;
+  columnLabels?: Readonly<Record<string, string>>;
 }) {
   const idColumn = table.getColumn("id");
   const isFiltered = table.state.columnFilters.length > 0;
@@ -46,7 +48,7 @@ export function QueueToolbar<TData extends RowData>({
           </Button>
         )}
       </div>
-      <DataTableViewOptions table={table} />
+      <DataTableViewOptions table={table} columnLabels={columnLabels} />
     </div>
   );
 }

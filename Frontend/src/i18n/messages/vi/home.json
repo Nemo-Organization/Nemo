@@ -1,31 +1,31 @@
 {
   "name": "Trang chủ",
   "hero": {
-    "eyebrow": "Giao dịch minh bạch hơn",
-    "title": "Chuyển tiền với tín hiệu rủi ro rõ ràng",
-    "description": "Xem số dư, chuyển VND tới người nhận đã lưu và hiểu vì sao một giao dịch cần được xem lại. Theo dõi hoàn tiền, báo cáo và cảnh báo ở cùng một nơi.",
+    "eyebrow": "Giao dịch minh bạch và an toàn hơn",
+    "title": "Chuyển tiền với cảnh báo rủi ro rõ ràng",
+    "description": "Theo dõi số dư, chuyển tiền VND tới người nhận đã lưu và biết rõ vì sao giao dịch cần được kiểm tra thêm. Quản lý hoàn tiền, báo cáo và cảnh báo ngay tại một nơi.",
     "signInCta": "Đăng nhập để bắt đầu",
     "cta": "Bắt đầu chuyển tiền",
-    "operatorCta": "Mở bảng vận hành"
+    "operatorCta": "Mở trang Vận hành"
   },
   "features": {
-    "title": "Bạn có thể làm gì",
+    "title": "Các tính năng chính",
     "items": {
       "transfer": {
         "title": "Chuyển tiền VND",
-        "description": "Gửi tiền tới người nhận mẫu và xem số dư ghi sổ, đang tạm giữ, khả dụng thay đổi ra sao."
+        "description": "Chuyển tiền nhanh tới người nhận đã lưu và theo dõi tổng số dư, tiền tạm giữ và số dư khả dụng."
       },
       "risk": {
         "title": "Kiểm tra rủi ro",
-        "description": "Lý do cụ thể khi giao dịch cần chú ý — cảnh báo người nhận và cảnh báo hành vi hiển thị tách biệt."
+        "description": "Giải thích cụ thể khi giao dịch cần lưu ý, tách biệt rõ giữa cảnh báo về người nhận và cảnh báo hành vi."
       },
       "check": {
         "title": "Kiểm tra tin nhắn đáng ngờ",
-        "description": "Tải ảnh chụp hoặc dán tin nhắn; AI đối chiếu với dữ liệu chính thức và nêu rõ điểm chưa chắc chắn."
+        "description": "Tải ảnh chụp màn hình hoặc dán tin nhắn để AI đối chiếu với dữ liệu chính thức và chỉ rõ thông tin chưa xác thực."
       },
       "refund": {
         "title": "Hoàn tiền & cảnh báo",
-        "description": "Theo dõi trạng thái hoàn tiền của đơn hàng và đọc các cảnh báo phòng ngừa từ Nemo."
+        "description": "Theo dõi tiến độ hoàn tiền của đơn hàng và nhận các cảnh báo phòng ngừa rủi ro từ Nemo."
       }
     }
   }

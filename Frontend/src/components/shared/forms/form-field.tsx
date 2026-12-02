@@ -19,8 +19,8 @@ export function FormField({
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn("space-y-1.5", className)}>
-      <label htmlFor={htmlFor} className="text-sm font-medium">
+    <div className={cn("min-w-0 space-y-1.5", className)}>
+      <label htmlFor={htmlFor} className="block text-sm font-medium">
         {label}
       </label>
       {children}

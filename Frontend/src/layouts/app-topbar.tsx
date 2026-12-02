@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import {
-  ArrowsLeftRightIcon,
   ShieldCheckIcon,
   SignInIcon,
   SignOutIcon,
@@ -13,17 +12,12 @@ import {
 import { ThemeToggle } from "@/components/shared/theme/theme-toggle";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ROUTES } from "@/config/routes";
-import { useCurrentSession, useSignOut } from "@/hooks/use-session";
 import { useApiErrorToast } from "@/hooks/use-api-error-toast";
+import { useCurrentSession, useSignOut } from "@/hooks/use-session";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
-import type { SessionRole } from "@/lib/api/session";
 import { cn } from "@/lib/utils";
-
-const ROLE_NAV: Record<SessionRole, { key: "transfer" | "operator"; href: string }> = {
-  CUSTOMER: { key: "transfer", href: ROUTES.transfer },
-  OPERATOR: { key: "operator", href: ROUTES.operator },
-};
+import { AppTopbarNav } from "./app-topbar-nav";
 
 export function AppTopbar() {
   const t = useTranslations("common.navigation");
@@ -35,15 +29,12 @@ export function AppTopbar() {
   const notifyError = useApiErrorToast();
 
   const actor = session.data?.actor ?? null;
-  const navItem = actor ? ROLE_NAV[actor.role] : null;
-  const isActive = (href: string) =>
-    pathname === href || pathname.startsWith(`${href}/`);
   const onSignInPage = pathname === ROUTES.signIn;
 
   return (
-    <header className="border-b bg-card">
-      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-8">
-        <div className="flex shrink-0 items-center gap-2 sm:gap-6">
+    <header className="sticky top-0 z-40 border-b bg-card/95 shadow-2xs backdrop-blur-xs supports-backdrop-filter:bg-card/85">
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-4 sm:gap-4 sm:px-8">
+        <div className="flex min-w-0 items-center gap-3 xl:gap-5">
           <Link
             href={ROUTES.home}
             aria-label={t("home")}
@@ -61,45 +52,25 @@ export function AppTopbar() {
             </span>
           </Link>
 
-          {navItem && (
-            <nav
-              aria-label={t("main")}
-              className="flex shrink-0 items-center"
-            >
-              <Link
-                href={navItem.href}
-                aria-current={isActive(navItem.href) ? "page" : undefined}
-                className={cn(
-                  "inline-flex min-h-8 items-center whitespace-nowrap px-2 py-1.5 text-xs font-medium transition-colors sm:px-3",
-                  isActive(navItem.href)
-                    ? "bg-secondary text-primary"
-                    : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
-                )}
-              >
-                {navItem.key === "operator" ? (
-                  <ShieldCheckIcon className="size-4 sm:hidden" aria-hidden />
-                ) : (
-                  <ArrowsLeftRightIcon className="size-4 sm:hidden" aria-hidden />
-                )}
-                <span className="sr-only sm:not-sr-only">{t(navItem.key)}</span>
-              </Link>
-            </nav>
-          )}
+          {actor && <AppTopbarNav role={actor.role} variant="inline" />}
         </div>
 
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {actor ? (
             <div className="flex min-w-0 items-center gap-2">
-              <div className="hidden min-w-0 items-center gap-1.5 border border-border bg-secondary/40 px-2.5 py-1 text-xs sm:inline-flex">
+              <div className="hidden max-w-52 items-center gap-1.5 border border-brand-sky/40 bg-secondary/60 px-2.5 py-1 text-xs sm:inline-flex">
                 {actor.role === "OPERATOR" ? (
-                  <ShieldCheckIcon className="size-3.5 shrink-0 text-primary" aria-hidden />
+                  <ShieldCheckIcon className="size-3.5 shrink-0 text-brand-sky" aria-hidden />
                 ) : (
-                  <UserIcon className="size-3.5 shrink-0 text-primary" aria-hidden />
+                  <UserIcon className="size-3.5 shrink-0 text-brand-sky" aria-hidden />
                 )}
-                <span className="min-w-0 truncate font-medium text-foreground" title={actor.display_name}>
+                <span
+                  className="min-w-0 truncate font-medium text-foreground"
+                  title={actor.display_name}
+                >
                   {actor.display_name}
                 </span>
-                <span className="shrink-0 whitespace-nowrap text-muted-foreground">
+                <span className="hidden shrink-0 whitespace-nowrap text-muted-foreground lg:inline">
                   ({t(`roles.${actor.role}`)})
                 </span>
               </div>
@@ -109,7 +80,7 @@ export function AppTopbar() {
                 size="sm"
                 onClick={() => void signOut.mutateAsync().catch(notifyError)}
                 disabled={signOut.isPending}
-                className="h-8 gap-1.5 px-2.5 text-xs"
+                className="h-9 gap-1.5 px-2.5 text-xs sm:h-8"
               >
                 <SignOutIcon className="size-3.5" aria-hidden />
                 <span className="sr-only min-[375px]:not-sr-only">{t("signOut")}</span>
@@ -120,7 +91,10 @@ export function AppTopbar() {
             !onSignInPage && (
               <Link
                 href={ROUTES.signIn}
-                className={cn(buttonVariants({ size: "sm" }), "h-8 gap-1.5 px-3 text-xs")}
+                className={cn(
+                  buttonVariants({ variant: "brand", size: "sm" }),
+                  "h-9 gap-1.5 px-3 text-xs sm:h-8",
+                )}
               >
                 <SignInIcon className="size-3.5" aria-hidden />
                 <span>{t("signIn")}</span>
@@ -148,9 +122,9 @@ export function AppTopbar() {
                     router.replace({ pathname, query }, { locale: targetLocale });
                   }}
                   className={cn(
-                    "px-2 py-1 text-xs font-medium uppercase transition-colors",
+                    "min-h-8 px-2 py-1 text-xs font-medium uppercase transition-colors",
                     selected
-                      ? "bg-primary text-primary-foreground"
+                      ? "bg-brand-yellow font-semibold text-brand-navy"
                       : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -161,6 +135,31 @@ export function AppTopbar() {
           </div>
         </div>
       </div>
+
+      {actor && (
+        <div className="border-t border-border/70 bg-secondary/35 sm:hidden">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-1.5 text-xs">
+            <div className="flex min-w-0 items-center gap-1.5">
+              {actor.role === "OPERATOR" ? (
+                <ShieldCheckIcon className="size-3.5 shrink-0 text-brand-sky" aria-hidden />
+              ) : (
+                <UserIcon className="size-3.5 shrink-0 text-brand-sky" aria-hidden />
+              )}
+              <span
+                className="min-w-0 truncate font-medium text-foreground"
+                title={actor.display_name}
+              >
+                {actor.display_name}
+              </span>
+            </div>
+            <span className="shrink-0 whitespace-nowrap text-muted-foreground">
+              {t(`roles.${actor.role}`)}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {actor && <AppTopbarNav role={actor.role} variant="subbar" />}
     </header>
   );
 }

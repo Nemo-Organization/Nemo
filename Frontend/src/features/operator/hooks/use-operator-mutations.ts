@@ -34,6 +34,7 @@ export function useReviewOpsReportMutation() {
     onSuccess: (_data, { reportId }) => {
       void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.reports() });
       void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.report(reportId) });
+      void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.auditEvents() });
     },
   });
 }
@@ -51,7 +52,7 @@ export function useInvestigateOpsReportMutation() {
     }) => investigateOpsReport(reportId, payload, locale),
     onSuccess: (_data, { reportId }) => {
       void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.report(reportId) });
-      void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.trace(reportId) });
+      void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.auditEvents() });
     },
   });
 }
@@ -69,6 +70,7 @@ export function useReviewOpsHoldMutation() {
     onSuccess: (_data, { transferId }) => {
       void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.holds() });
       void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.hold(transferId) });
+      void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.auditEvents() });
     },
   });
 }
@@ -114,6 +116,7 @@ export function usePublishOpsNoticesMutation() {
       void queryClient.invalidateQueries({
         queryKey: operatorQueryKeys.noticePreview(reportId, payload.batch_id),
       });
+      void queryClient.invalidateQueries({ queryKey: operatorQueryKeys.auditEvents() });
     },
   });
 }

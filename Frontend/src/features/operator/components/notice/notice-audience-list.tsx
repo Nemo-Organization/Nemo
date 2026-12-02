@@ -30,7 +30,7 @@ export function NoticeAudienceList({ preview }: { preview: NoticePreviewDto }) {
               key={actor.id}
               className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 text-sm"
             >
-              <span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">
                 {actor.display_name}
                 <span className="ml-2 font-mono text-xs text-muted-foreground">
                   {shortId(actor.id)}

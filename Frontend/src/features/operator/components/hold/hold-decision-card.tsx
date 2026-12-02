@@ -91,9 +91,9 @@ export function HoldDecisionCard({
                 />
               </FormField>
 
-              <div className="space-y-1 border border-sky-500/30 bg-sky-500/5 p-3">
-                <p className="flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-400">
-                  <InfoIcon className="size-4" aria-hidden />
+              <div className="space-y-1 border border-brand-sky/45 bg-brand-sky/10 p-3">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-primary dark:text-brand-sky">
+                  <InfoIcon className="size-4 shrink-0 text-brand-sky" aria-hidden />
                   {t("infoTitle")}
                 </p>
                 <p className="text-xs">
@@ -127,17 +127,17 @@ export function HoldDecisionCard({
               className={cn(
                 "space-y-1.5 border p-4 text-sm",
                 isApproved
-                  ? "border-primary/25 bg-primary/5"
+                  ? "border-emerald-600/35 bg-emerald-500/10 dark:border-emerald-400/35 dark:bg-emerald-500/12"
                   : isRejected
-                    ? "border-destructive/30 bg-destructive/5"
-                    : "border-border bg-secondary/40",
+                    ? "border-destructive/35 bg-destructive/8 dark:border-destructive/40 dark:bg-destructive/10"
+                    : "border-border bg-secondary/50",
               )}
             >
               <p
                 className={cn(
                   "flex items-center gap-2 font-medium",
                   isApproved
-                    ? "text-primary"
+                    ? "text-emerald-700 dark:text-emerald-300"
                     : isRejected
                       ? "text-destructive"
                       : "text-foreground",
@@ -174,7 +174,7 @@ export function HoldDecisionCard({
                 </p>
               )}
               {transfer.review_reason && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                   {t("reasonLine", { reason: transfer.review_reason })}
                 </p>
               )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { CircleNotchIcon } from "@phosphor-icons/react/ssr";
+import { CircleNotchIcon, SparkleIcon } from "@phosphor-icons/react/ssr";
 import { AnimatePresence, m } from "motion/react";
 
 import { Button } from "@/components/ui/button";
@@ -70,7 +70,9 @@ export function InvestigationCard({
             >
               <p>
                 {t("allowedTools")}{" "}
-                <span className="font-mono">{OPS_INVESTIGATION_TOOLS.join(", ")}</span>
+                <span className="font-medium text-foreground">
+                  {OPS_INVESTIGATION_TOOLS.map((tool) => t(`tool.${tool}`)).join(", ")}
+                </span>
               </p>
               <p>
                 {t("limits", {
@@ -84,9 +86,16 @@ export function InvestigationCard({
         </AnimatePresence>
 
         <div className="flex flex-wrap items-center gap-3 border-t pt-4">
-          <Button variant={run ? "outline" : "default"} disabled={running} onClick={onRun}>
-            {running && (
+          <Button
+            variant={run ? "outline" : "brand"}
+            disabled={running}
+            onClick={onRun}
+            className="w-full sm:w-auto"
+          >
+            {running ? (
               <CircleNotchIcon data-icon="inline-start" className="animate-spin" aria-hidden />
+            ) : (
+              !run && <SparkleIcon data-icon="inline-start" weight="fill" aria-hidden />
             )}
             {running ? t("running") : run ? t("rerun") : t("run")}
           </Button>

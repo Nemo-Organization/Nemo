@@ -22,7 +22,7 @@ export type ApiErrorBody = {
   };
 };
 
-export const API_BASE_URL =
+const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api/v1";
 
 let csrfToken: string | null = null;
@@ -31,10 +31,6 @@ const requestIdentityEpoch = new WeakMap<object, number>();
 
 export function setCsrfToken(token: string | null) {
   csrfToken = token;
-}
-
-export function getCsrfToken() {
-  return csrfToken;
 }
 
 export function advanceSessionIdentity() {

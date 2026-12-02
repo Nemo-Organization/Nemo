@@ -24,9 +24,9 @@ export function OfficialFactsBox({ facts }: { facts: OfficialFactsDto }) {
   return (
     <m.div
       variants={itemVariants}
-      className="space-y-1 border border-primary/25 bg-primary/5 p-3"
+      className="space-y-1 border border-brand-sky/55 bg-brand-sky/12 p-3"
     >
-      <p className="text-xs font-semibold text-primary">
+      <p className="text-xs font-semibold text-primary dark:text-brand-sky">
         {t("officialFacts")}
         {facts.order_reference ? ` - ${facts.order_reference}` : ""}
       </p>

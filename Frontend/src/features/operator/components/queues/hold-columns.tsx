@@ -27,13 +27,16 @@ function ColumnLabel({ labelKey }: { labelKey: ColumnLabelKey }) {
 
 function AmountCell({ amount }: { amount: number }) {
   const locale = useLocale();
-  return <span className="tabular-nums">{formatVnd(amount, locale)}</span>;
+  return <span className="whitespace-nowrap tabular-nums">{formatVnd(amount, locale)}</span>;
 }
 
 function StatusCell({ status }: { status: OpsTransferStatusDto }) {
   const t = useTranslations("operator.holds.status");
   return (
-    <StatusBadge tone={TRANSFER_STATUS_TONE[status]} className="max-w-full max-lg:whitespace-normal">
+    <StatusBadge
+      tone={TRANSFER_STATUS_TONE[status]}
+      className="h-auto min-h-5 max-w-full max-lg:whitespace-normal"
+    >
       {t(status)}
     </StatusBadge>
   );

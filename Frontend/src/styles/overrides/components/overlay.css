@@ -6,7 +6,7 @@
 [data-slot="alert-dialog-content"] {
   --tw-ring-color: var(--border);
   box-shadow:
-    0 10px 25px -5px oklch(0.2 0.02 200 / 10%),
-    0 4px 10px -4px oklch(0.2 0.02 200 / 6%),
+    0 10px 25px -5px rgb(12 24 72 / 14%),
+    0 4px 10px -4px rgb(12 24 72 / 8%),
     0 0 0 1px var(--border);
 }

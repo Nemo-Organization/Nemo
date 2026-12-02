@@ -1,54 +1,63 @@
 {
   "name": "Operator",
-  "title": "Reports, evidence and reviews",
-  "description": "Work through customer reports and review held transfers",
+  "title": "Risk operations & audit",
+  "description": "Review reports, held transfers, recipient restrictions, and audit events",
   "back": "Back to queues",
-  "queues": {
-    "label": "Queues",
-    "reports": "Report queue",
-    "holds": "Hold queue"
-  },
   "reports": {
     "columns": {
-      "id": "Report",
-      "type": "Type",
+      "id": "Report ID",
+      "recipient": "Recipient",
       "status": "Status",
-      "priority": "Priority",
+      "narrative": "Summary",
       "createdAt": "Created",
       "actions": "Actions"
     },
     "toolbar": {
-      "filterPlaceholder": "Filter reports by ID...",
+      "filterPlaceholder": "Search by report ID...",
       "status": "Status",
       "reset": "Reset"
     },
-    "type": {
-      "scamRecipient": "Suspicious recipient",
-      "phishingMessage": "Phishing message",
-      "fraudOrder": "Fraudulent order"
-    },
     "status": {
-      "new": "New",
-      "inReview": "In review",
-      "resolved": "Resolved",
-      "dismissed": "Dismissed"
+      "RECEIVED": "Received",
+      "IN_REVIEW": "In review",
+      "RESOLVED": "Resolved",
+      "DISMISSED": "Dismissed"
     },
-    "priority": { "low": "Low", "medium": "Medium", "high": "High" },
     "open": "Open",
     "detailTitle": "Report {id}",
     "actions": {
-      "inReview": "Start review",
-      "resolved": "Resolve",
-      "dismissed": "Dismiss",
-      "inReviewDone": "Report moved to review (mock).",
-      "resolvedDone": "Report resolved (mock).",
-      "dismissedDone": "Report dismissed (mock)."
+      "IN_REVIEW": "Start review",
+      "RESOLVED": "Mark as resolved",
+      "DISMISSED": "Dismiss",
+      "IN_REVIEWDone": "Report moved to In review.",
+      "RESOLVEDDone": "Report marked as resolved.",
+      "DISMISSEDDone": "Report dismissed."
     },
-    "closedNote": "This report is closed."
+    "fields": {
+      "recipient": "Reported recipient",
+      "reporter": "Reported by",
+      "status": "Status",
+      "createdAt": "Created at"
+    },
+    "review": {
+      "description": "Enter your review note. Keep confirmed facts about the recipient separate from unverified assumptions about the data source.",
+      "reason": "Reason",
+      "reasonPlaceholder": "E.g., This recipient already has a hold from 2 independent reports; the source of the data disclosure is still unverified...",
+      "reasonRequired": "Please enter a reason.",
+      "flow": "Marking a report as resolved or dismissed closes it permanently.",
+      "cancel": "Cancel",
+      "submitting": "Saving..."
+    },
+    "tabs": {
+      "label": "Report sections",
+      "investigate": "Investigation",
+      "decision": "Restriction",
+      "notice": "Notice"
+    }
   },
   "holds": {
     "columns": {
-      "id": "Hold",
+      "id": "Transfer ID",
       "customer": "Customer",
       "amount": "Amount",
       "status": "Status",
@@ -56,77 +65,360 @@
       "actions": "Actions"
     },
     "toolbar": {
-      "filterPlaceholder": "Filter holds by ID...",
+      "filterPlaceholder": "Search by transfer ID...",
       "status": "Status",
       "reset": "Reset"
     },
     "status": {
-      "pending": "Pending",
-      "approved": "Approved",
-      "rejected": "Rejected"
+      "DRAFT": "Draft",
+      "RISK_HELD": "Awaiting review",
+      "READY": "Awaiting customer confirmation",
+      "SUCCEEDED": "Completed",
+      "CANCELED": "Canceled by customer",
+      "REJECTED": "Rejected",
+      "EXPIRED": "Expired"
     },
     "open": "Open",
-    "detailTitle": "Held transfer {id}",
-    "detailDescription": "Transfer {transferId} is waiting for review.",
-    "recipientSignals": "Recipient warnings",
-    "behavioralSignals": "Behavioral warnings",
-    "noSignals": "No warnings in this group.",
-    "actions": {
-      "approved": "Approve transfer",
-      "rejected": "Reject transfer",
-      "approvedDone": "Transfer approved (mock).",
-      "rejectedDone": "Transfer rejected (mock)."
+    "detailTitle": "Held transfer",
+    "description": {
+      "DRAFT": "{transferId} is currently a draft.",
+      "RISK_HELD": "{transferId} is awaiting review. Funds are held and have not been debited.",
+      "READY": "{transferId} has been approved. Funds remain on hold until the customer confirms again.",
+      "SUCCEEDED": "{transferId} was completed after the customer confirmed again.",
+      "CANCELED": "{transferId} was canceled by the customer. Held funds have been released.",
+      "REJECTED": "{transferId} was rejected. Held funds have been released.",
+      "EXPIRED": "{transferId} expired before review was completed. Held funds have been released."
     },
-    "decidedNote": "A decision has already been made for this transfer."
+    "fields": {
+      "customer": "Customer",
+      "recipient": "Recipient",
+      "amount": "Amount",
+      "status": "Status",
+      "deadline": "Review deadline"
+    },
+    "signals": {
+      "recipient": "Recipient signal",
+      "behavior": "Behavioral signal",
+      "noReasons": "No risk signals triggered in this group.",
+      "recipientSource": "Restriction based on {reports} (created {date})"
+    },
+    "decision": {
+      "title": "Decision for this transfer",
+      "description": "Approve or reject this specific transfer. This does not change the recipient's overall restriction.",
+      "reason": "Reason",
+      "reasonPlaceholder": "E.g., Customer verified through an official channel that this payment is legitimate...",
+      "reasonRequired": "Please enter a reason.",
+      "infoTitle": "Approving does not immediately send money",
+      "infoBody": "When approved, funds stay on hold until the customer confirms again before {deadline}. When rejected, the held funds return to the customer's available balance.",
+      "approve": "Approve transfer",
+      "reject": "Reject transfer",
+      "submitting": "Submitting...",
+      "approvedTitle": "Approved by {by}",
+      "approvedBody": "{customer} must confirm again before {deadline} to complete the transfer. A new hold restriction on the recipient may pause the transfer again.",
+      "completedBody": "{customer} confirmed again and the transfer is complete.",
+      "rejectedTitle": "Rejected by {by}",
+      "rejectedBody": "Returned {amount} to {customer}'s available balance.",
+      "closedTitle": "Transfer is already {status}",
+      "reasonLine": "Reason: {reason}",
+      "approvedDone": "Transfer approved. Waiting for the customer to confirm again.",
+      "rejectedDone": "Transfer rejected and held funds returned."
+    }
   },
   "evidence": {
-    "title": "Source evidence",
-    "description": "What the customer originally submitted.",
-    "empty": "No evidence was attached.",
-    "screenshotMock": "Screenshot attached: {name} (preview not available in mock).",
-    "submittedAt": "Submitted",
-    "linkedDraft": "Linked draft",
-    "linkedOrder": "Linked order"
+    "title": "Original evidence",
+    "description": {
+      "report": "Material submitted by the customer. Always inspect the original source rather than relying solely on AI summaries.",
+      "hold": "Material submitted by the customer for this transfer."
+    },
+    "empty": {
+      "report": "No evidence was attached to this report.",
+      "hold": "No evidence was submitted for this transfer."
+    },
+    "emptyHint": "Attaching evidence is optional for standard transfers.",
+    "openOriginal": "View original image",
+    "imageAlt": "Attached evidence screenshot",
+    "textSource": {
+      "transcription": "Text extracted from the image by AI (may contain errors)",
+      "customerText": "Message text provided by the customer"
+    },
+    "submittedAt": "Submitted at",
+    "linkedTransfer": "Linked transfer",
+    "linkedOrder": "Linked order",
+    "customerAnalysis": "Customer-side analysis"
   },
-  "trace": {
-    "title": "Trace matches",
-    "description": "References from the evidence matched against issuance and access records.",
-    "empty": "No matching records found.",
-    "recordType": { "issuance": "Issuance record", "access": "Access record" },
-    "match": { "exact": "Exact match", "partial": "Partial match" }
+  "investigation": {
+    "runStatus": {
+      "PENDING": "In progress",
+      "SUCCEEDED": "Completed",
+      "FAILED": "Failed",
+      "TIMED_OUT": "Timed out"
+    },
+    "activityStatus": {
+      "SUCCEEDED": "Completed",
+      "NOT_FOUND": "No records",
+      "DENIED": "Not permitted",
+      "UNAVAILABLE": "Unavailable"
+    },
+    "sourceKind": {
+      "CUSTOMER_TEXT": "Customer text",
+      "IMAGE_TRANSCRIPTION": "Image text",
+      "TRANSFER": "Transfer",
+      "ORDER": "Order",
+      "REFUND": "Refund",
+      "REPORT": "Report",
+      "TRACE_REFERENCE": "Reference trace",
+      "ACCESS_EVENT": "Access log"
+    },
+    "tool": {
+      "get_customer_context": "Check customer context",
+      "read_case": "Review report details",
+      "search_related_reports": "Find related reports",
+      "lookup_reference": "Look up reference code",
+      "get_batch_access_events": "Check batch access logs"
+    },
+    "title": "AI-assisted investigation",
+    "description": "Runs a read-only check within permitted records. Results are suggestions for review, not final decisions.",
+    "allowedTools": "Checks included:",
+    "limits": "Limits: {seconds}s timeout, up to {models} AI passes and {tools} data lookups. AI cannot move money, cancel transfers, add restrictions, or send notices.",
+    "run": "Investigate with AI",
+    "running": "Investigating...",
+    "runningHint": "AI is reviewing permitted records. Results will appear once the check finishes.",
+    "rerun": "Run again",
+    "rerunHint": "Running again starts a fresh check and counts toward your usage limit.",
+    "activityCount": "{count}/{maxTools} lookup steps",
+    "findings": {
+      "title": "Source-backed findings",
+      "empty": "No verified findings were recorded.",
+      "sources": "Sources:"
+    },
+    "relation": {
+      "SUPPORTS_CONCERN": "Supports concern",
+      "COUNTERS_CONCERN": "Counters concern",
+      "UNRESOLVED": "Unresolved"
+    },
+    "signal": {
+      "CLAIMS_OFFICIAL_ROLE": "Claims an official role",
+      "URGENCY_PRESSURE": "Creates urgency",
+      "OFF_PLATFORM_CHANNEL": "Moves off-platform",
+      "PAYEE_DIFFERS_FROM_SENDER": "Payee differs from sender",
+      "USES_ORDER_DETAILS": "Uses order details",
+      "DISCOURAGES_VERIFICATION": "Discourages verification",
+      "OTHER": "Other sign"
+    },
+    "related": {
+      "title": "Related reports ({count})",
+      "empty": "No related reports found.",
+      "note": "Similarity is only a lead for review and does not prove the same actor is involved."
+    },
+    "trace": {
+      "badge": {
+        "MATCHED_SCOPE": "Scope matched",
+        "NO_MATCH": "No match",
+        "NO_REFERENCE": "No reference"
+      },
+      "accessAction": {
+        "READ": "Viewed",
+        "EXPORT": "Exported"
+      },
+      "title": "Reference code trace",
+      "status": {
+        "MATCHED_SCOPE": "{count, plural, one {# code matched} other {# codes matched}} — narrows the investigation scope",
+        "NO_MATCH": "No code matched any issuance record",
+        "NO_REFERENCE": "No reference code was found in the evidence to trace"
+      },
+      "exact": "Exact match",
+      "batch": "Data batch",
+      "partner": "Issuing partner",
+      "issuedAt": "Issued at",
+      "access": "Access logs for batch {batch}",
+      "noAccess": "No access events were recorded.",
+      "beforeReport": "before the report",
+      "candidates": "{count, plural, one {# potentially affected customer has} other {# potentially affected customers have}} orders in {batch}"
+    },
+    "checks": "Recommended checks",
+    "missing": "Missing information",
+    "limitations": "Limitations",
+    "activity": "Completed lookup steps ({count})",
+    "citationWarnings": "{count, plural, one {# unverified citation was} other {# unverified citations were}} removed from the summary."
   },
   "decision": {
-    "title": "Recipient decision",
-    "description": "Create or revoke a restriction on this recipient.",
+    "actionLabel": {
+      "WARN": "Warning",
+      "HOLD": "Hold"
+    },
+    "title": "Recipient restriction",
+    "description": "Add or revoke a restriction for this recipient. Final decisions are always made by an operator, separate from AI suggestions.",
     "recipient": "Recipient",
-    "current": "Current restriction",
-    "none": "This recipient has no restriction.",
+    "active": "Active restriction",
+    "metaCreated": "Created {createdAt} by {by}",
+    "metaEvidence": "Evidence: {evidence}",
+    "metaExpires": "Expires {expiresAt}",
+    "reasonLine": "Reason: {reason}",
+    "none": "This recipient currently has no active restriction.",
     "level": "Restriction level",
-    "warn": "WARN – warn customers before they transfer",
-    "hold": "HOLD – hold transfers for review",
+    "warn": "Warning — alert customers before they transfer",
+    "hold": "Hold — pause transfers for operator review",
     "reason": "Reason",
-    "reasonPlaceholder": "Why is this restriction needed?",
+    "reasonPlaceholder": "Explain why this restriction is needed...",
     "reasonRequired": "Please enter a reason.",
-    "create": "Create restriction",
+    "revokeReason": "Reason for revoking",
+    "revokeReasonPlaceholder": "Explain why the current restriction should be removed...",
+    "confirmRevoke": "Confirm revocation",
+    "cancel": "Cancel",
+    "create": "Apply restriction",
+    "creating": "Applying...",
     "revoke": "Revoke restriction",
-    "created": "Restriction created (mock).",
-    "revoked": "Restriction revoked (mock)."
+    "revoking": "Revoking...",
+    "created": "Recipient restriction applied.",
+    "revoked": "Recipient restriction revoked.",
+    "lockedNeedResolved": "Mark this report as resolved before adding a restriction on the recipient.",
+    "lockedFromHold": "To add a restriction for this recipient, first resolve a related report in the Reports tab.",
+    "history": "View history ({count})",
+    "hideHistory": "Hide history",
+    "historyStatus": {
+      "ACTIVE": "Active",
+      "REVOKED": "Revoked",
+      "EXPIRED": "Expired"
+    },
+    "revokedLine": "Revoked by {by}: {reason}",
+    "footnote": "Each recipient can have at most one active restriction. Creating or revoking a restriction is logged in the audit history without overwriting past records."
   },
   "notice": {
-    "title": "Notice preview",
-    "description": "Check who will receive the notice before publishing.",
-    "template": "Message",
-    "templateBody": "A recipient you transferred to or drafted a transfer for has been restricted. Please review before sending money.",
-    "audience": "{count, plural, one {# customer will be notified} other {# customers will be notified}}",
-    "empty": "No customers to notify.",
-    "reason": {
-      "transferredRecently": "Transferred recently",
-      "hasDraft": "Has an open draft"
+    "defaultTitle": "Safety precaution",
+    "defaultBody": "Please verify any refund request through official support channels. Never share passwords, PINs, or verification codes. This precaution does not establish who sent or disclosed any message.",
+    "title": "Safety notice preview",
+    "description": "Review the message and recipient list before sending.",
+    "notInvestigated": {
+      "title": "Affected group not identified yet",
+      "hint": "Run AI-assisted investigation in the Investigation tab to trace the related data batch."
     },
-    "publish": "Publish notice",
-    "confirm": "Publish this notice to {count, plural, one {# customer} other {# customers}} as one batch?",
-    "confirmPublish": "Confirm and publish",
+    "noScope": {
+      "title": "No data batch found to notify",
+      "hint": "No reference code in this report matched a tracked data batch."
+    },
+    "template": "Notice content",
+    "titleLabel": "Title",
+    "bodyLabel": "Message",
+    "fieldsRequired": "Please enter both a title and a message.",
+    "audience": "{count, plural, one {# customer} other {# customers}} with orders in {batch} will receive this notice",
+    "derivedFrom": "Recipients are automatically selected from the traced data batch ({batch}).",
+    "locked": {
+      "title": "Resolve the report before sending",
+      "hint": "Use the \"Mark as resolved\" button at the top of this page."
+    },
+    "dismissed": {
+      "title": "Report dismissed",
+      "hint": "Notices cannot be sent for dismissed reports."
+    },
+    "publish": "Send notice",
+    "publishing": "Sending...",
+    "confirm": "Send this notice to {count, plural, one {# customer} other {# customers}} now?",
+    "confirmPublish": "Confirm & send",
     "back": "Back",
-    "published": "Notice published to {count, plural, one {# customer} other {# customers}} (mock)."
+    "published": "Notice sent to {count, plural, one {# customer} other {# customers}}."
+  },
+  "restrictionsQueue": {
+    "title": "Recipient restrictions",
+    "description": "Active and historical warnings or holds applied to recipient accounts.",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing...",
+    "empty": "No recipient restrictions have been recorded yet.",
+    "recipient": "Recipient: {id}",
+    "evidenceReports": "Evidence reports:",
+    "operatorFallback": "Operator",
+    "revokeDialogDescription": "Remove the active restriction on recipient {id}. This action is recorded in the audit log."
+  },
+  "auditLog": {
+    "title": "Audit log",
+    "description": "Append-only record of key customer, operator, and system actions.",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing...",
+    "empty": "No audit events recorded yet.",
+    "target": "Target ({type}):",
+    "actorKind": {
+      "CUSTOMER": "Customer",
+      "OPERATOR": "Operator",
+      "SYSTEM": "System",
+      "DEMO_CONTROL": "Demo control"
+    },
+    "targetType": {
+      "REPORT": "Report",
+      "TRANSFER": "Transfer",
+      "RESTRICTION": "Restriction",
+      "NOTICE": "Notice",
+      "REFUND": "Refund",
+      "AI_RUN": "AI run",
+      "SANDBOX": "Workspace"
+    },
+    "events": {
+      "REPORT_CREATED": {
+        "label": "Report submitted",
+        "summary": "A customer submitted a report for review."
+      },
+      "REPORT_REVIEWED": {
+        "label": "Report reviewed",
+        "summary": "An operator recorded a report review decision."
+      },
+      "RESTRICTION_CREATED": {
+        "label": "Restriction applied",
+        "summary": "An operator applied a recipient restriction."
+      },
+      "RESTRICTION_REVOKED": {
+        "label": "Restriction revoked",
+        "summary": "An operator revoked a recipient restriction."
+      },
+      "NOTICES_PUBLISHED": {
+        "label": "Notices sent",
+        "summary": "An operator sent precautionary safety notices to affected customers."
+      },
+      "NOTICE_READ": {
+        "label": "Notice read",
+        "summary": "A customer marked a safety notice as read."
+      },
+      "TRANSFER_SUCCEEDED": {
+        "label": "Transfer completed",
+        "summary": "A transfer was completed and posted to the ledger."
+      },
+      "TRANSFER_HELD": {
+        "label": "Transfer held",
+        "summary": "A transfer was placed on hold for operator review."
+      },
+      "TRANSFER_CANCELED": {
+        "label": "Transfer canceled",
+        "summary": "A customer canceled a transfer."
+      },
+      "TRANSFER_APPROVED": {
+        "label": "Hold approved",
+        "summary": "An operator approved a held transfer for customer reconfirmation."
+      },
+      "TRANSFER_REJECTED": {
+        "label": "Hold rejected",
+        "summary": "An operator rejected a held transfer and released the funds."
+      },
+      "TRANSFER_EXPIRED": {
+        "label": "Transfer expired",
+        "summary": "A transfer expired and its held funds were released."
+      },
+      "REFUND_SETTLED": {
+        "label": "Refund settled",
+        "summary": "An approved refund was settled to the customer account."
+      },
+      "JUDGE_REFUND_SETTLED": {
+        "label": "Refund settled by operator",
+        "summary": "An operator settled an approved refund."
+      },
+      "AI_MODEL_REQUEST_RESERVED": {
+        "label": "AI request reserved",
+        "summary": "A bounded AI analysis or investigation request was reserved."
+      },
+      "AI_RUNS_TIMED_OUT": {
+        "label": "AI run timed out",
+        "summary": "Maintenance timed out an unfinished AI run."
+      },
+      "SANDBOX_CLEANUP_FAILED": {
+        "label": "Cleanup failed",
+        "summary": "Maintenance retained an expired workspace after a storage cleanup error."
+      }
+    }
   }
 }

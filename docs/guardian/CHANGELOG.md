@@ -1,5 +1,55 @@
 # Guardian specification changes
 
+## 2 December 2026 — API contract 1.7, visible history baseline and diverse seeds
+
+- Added optional nullable `RiskAssessment.behavior_baseline` with seven persisted policy/history values. Only sender-owned customer responses expose it; Ops and incoming views retain their existing privacy boundaries. No database migration or new endpoint is required.
+- Preserved `guardian-rules-v1`: at least five settled outgoing observations created within 30 days, with amount >= max(2,000,000 VND, three times the median). Excluded future-created and future-completed history from today's baseline.
+- Added baseline details for ALLOW/WARN and explicit insufficient-history text using existing styling and VI/EN translations. READY warnings can be acknowledged; the assessment API honors the exact approved restriction. Per user request, the manual reassessment button and its frontend handler were removed; confirmation still checks current facts automatically.
+- Expanded each fresh scenario to seventeen historical transfers. Binh now has seven eligible samples, a 1,000,000 VND median and a 3,000,000 VND threshold, while retaining his 5,000,000 VND balance. Existing issued workspaces are preserved.
+- Added real-payment, stale-assessment, half-VND, privacy, concurrency and thirty-workspace seed checks. See [validation](results/2026-12-02-risk-history-validation.md), [UAT J-12](uat-guide.md#j-12--hồ-sơ-rủi-ro-theo-lịch-sử-workspace-thử-nghiệm-mới) and [bulk seed deployment notes](seed-deployment-notes.md).
+
+## 1 December 2026 — API contract 1.6, transfer receipts and judge suites
+
+- Added `direction=INCOMING` to `GET /transfers` for settled receipts into the caller's accounts. Receipts include the existing transfer ID and masked sender identity. Detail, commands, linked reports and AI access remain sender-owned.
+- Added other customers' accounts to the same-sandbox recipient picker. Corner Cafe logs in as a CUSTOMER and owns the seeded cafe account with VND 1,900,000 in existing historical credits.
+- Added `app.provision_judge_suite` for ten judge bundles, 30 isolated workspaces and individual private handouts. Reapply preserves issued data. Legacy five-actor manifests remain valid.
+- Preserved the previous [OpenAPI v1.5.0 contract](archive/openapi-1.5.0.yaml) byte-for-byte in the archive.
+
+## 30 November 2026 — API contract 1.5, judge authentication
+
+Scope: additive judge-mode access on top of the existing demo flow. No deployment, private credential delivery or live provider changes are included.
+
+- Added `GET /auth/mode`, `POST /auth/login` and `POST /auth/logout`. Login uses pre-issued, salted scrypt credentials, an HttpOnly actor cookie, database-backed attempt limits and generic invalid-credential errors. Logout revokes the presented server session.
+- Added `POST /ops/refunds/{id}/settle`, restricted to the same-sandbox OPERATOR in judge mode and guarded by the existing account/refund locks, ledger constraints and audit trail.
+- Demo creation, actor switching and controller-based refund settlement are disabled by the server in judge mode, including requests carrying valid legacy demo-controller cookies. Demo mode remains the default and retains all three scenario options.
+- Added judge-account/sandbox bindings and bounded login-rate state in additive migration `0002_judge_auth`. Existing sessions migrate with no judge binding and remain demo-only. The schema now has 21 tables and 174 columns.
+- Added `app.provision_judges` to generate private credential manifests and atomically seed isolated workspaces using `seed_sandbox`. A repeated manifest verifies credentials and leaves issued fixture data unchanged.
+- Updated the sign-in card with localized username/password form in judge mode, preserving the demo scenario picker, current components and page layout. `/me` remains the source of truth on reload/focus, and judge logout performs server revocation.
+- The UI UX Pro Max skill was requested but unavailable in the loaded skill catalog and workspace. The current sign-in screen and shared components remain the visual reference.
+- Archived the previous OpenAPI v1.4.0 contract byte-for-byte in [archive/openapi-1.4.0.yaml](archive/openapi-1.4.0.yaml). This revision introduced the v1.5.0 contract.
+
+## 28 November 2026 — API contract 1.4, Frontend integration alignment
+
+Scope: additive API contract update aligned with `docs/guardian/frontend-api-gaps.md`, without modifying the original 19-table / 161-column PostgreSQL schema or relaxing any authorization, money, or AI safety invariant. This historical contract is preserved as [OpenAPI v1.4.0](archive/openapi-1.4.0.yaml).
+
+- Added three additive operations (35 operations across 30 paths):
+  - `GET /api/v1/ops/holds/{id}` (`getOpsHold`, returns `OpsHoldDetail`) so operators can load hold detail, sender identity, linked analysis and recipient restriction history directly.
+  - `GET /api/v1/analyses` (`listAnalyses`, returns `AnalysisList`) so customers can restore analysis history across page reloads without re-invoking the AI provider.
+  - `POST /api/v1/notifications/{id}/read` (`markNoticeRead`, returns `Notice`) backed by the existing `notifications.read_at` column.
+- Added optional `?recipient_account_id={uuid}` query filter to `GET /api/v1/ops/recipient-restrictions`.
+- Added optional additive response projections backed by existing database tables/columns:
+  - `Transfer`: `customer_name`, `held_at`, `reviewed_by_name`.
+  - `OfficialFacts`: `order_reference`, `order_amount_vnd`.
+  - `Analysis`: `created_at`.
+  - `Report`: `recipient`, `reporter`.
+  - `RelatedReport`: `summary`, `status`.
+  - `Investigation`: `ran_at` (raw `model_calls`/`tool_calls` execution metadata remains excluded per `ai-investigation.md`).
+  - `AccessEvent`: `partner_name`, `before_report`.
+  - `ReportDetail`: `reporter`, `recipient`, `linked_transfer`, `linked_order_reference`, `active_restriction`, `restriction_history`, `latest_investigation`.
+  - `Restriction`: `created_by_name`, `revoked_at`, `revoked_by`, `revoked_by_name`.
+  - `NoticePreview`: `batch_label`, `suggested_title`, `suggested_body`, `already_published`, `recipient_orders` (`NoticeRecipientOrder`).
+- Archived OpenAPI 1.3.0 byte-for-byte in [archive/openapi-1.3.0.yaml](archive/openapi-1.3.0.yaml); it was superseded by v1.4.0.
+
 ## 26 November 2026 — API contract 1.3, claimed transfer direction
 
 Scope: documentation and executable API specification only.

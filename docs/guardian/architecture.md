@@ -1,5 +1,7 @@
 # Guardian system architecture
 
+> Historical snapshot: this document describes repository commit `6f96e51`, inspected 24 November 2026, before Guardian domain APIs and frontend integration were completed. Statements below that domain APIs are not implemented apply only to that snapshot. See the [current delivery pack](README.md), [Backend README](../../Backend/README.md) and [validation record](validation.md).
+
 ## Repository facts and proposed shape
 
 Nemo has `Frontend/` with Next.js 16.4.6, React 19.3.0, TypeScript, Tailwind 4, next-intl, Redux UI state and shared components. At inspected dev commit 6f96e51, transfer/operator screens use local mock data and decisions. The backend implements health/errors/settings, lazy DB sessions, migration scaffolding, Docker and launchers; domain APIs are not implemented. Preserve the installed package/lockfile pairing unless a verified failure justifies a targeted change.
@@ -16,11 +18,11 @@ flowchart LR
     Cleanup[Scheduled expiry command] --> DB
 ```
 
-Deploy the Next.js server and FastAPI as two Cloud Run services. The frontend is public and the API requires the frontend service identity. Browser requests use the frontend origin and `/api` is forwarded by a Next route handler to the configured API origin. Forward actor cookies, CSRF and Origin, preserve multiple Set-Cookie headers and error responses, and disable caching for session/financial/evidence routes. Attach a Google ID token server-side with the API URL as audience. Do not forward browser-controlled identity headers or upstream Authorization values.
+The 1 December GCP deployment proposal uses a Cloud Run service containing Next.js ingress and a FastAPI sidecar. Browser requests keep the public frontend origin; Next's existing `/api` rewrites reach the sidecar over loopback. Separate Cloud Run services remain an alternative requiring an authenticated server proxy, which is not implemented by the current rewrites. See the [current GCP plan](cloud-deployment.md) for the recommendation and release preparation tasks.
 
-FastAPI independently authenticates every application call after Cloud Run verifies service identity. The local-development route can skip Google ID-token authentication when using a loopback backend; application authorization remains mandatory. Configure Origin checks against the exact public frontend origin. [cloud-deployment.md](cloud-deployment.md) specifies provisioning, IAM, secret versions, image release, migration/maintenance jobs, smoke checks and rollback.
+FastAPI authenticates each actor and enforces authorization, CSRF and the exact public frontend Origin. Only the frontend ingress should be publicly reachable in the sidecar proposal. Migration, maintenance and judge provisioning remain explicit operations rather than service startup hooks. Hosted connectivity, Secure cookies and role isolation require acceptance on the deployed revision.
 
-Use one managed PostgreSQL with TLS and a bounded pool. The cloud plan proposes Neon PostgreSQL as the default and Supabase direct/session PostgreSQL as the alternative. Separate development/demo data and verify transaction/advisory-lock compatibility and plan quotas. Store uploaded evidence in private Neon Object Storage through an S3 adapter (boto3); configure its branch endpoint/region and scoped credentials separately from the database URL. Only the backend serves evidence after ownership checks. The app's API key/DB credentials live in deployment secrets. Verify a billed provider call and cloud credit eligibility early.
+The user selected Cloud SQL PostgreSQL for judging on GCP; Neon is development only. Keep bounded connection pools and separate runtime/migration/maintenance database users. The implemented S3 evidence adapter currently supports the configured development object store. The GCP plan tracks private Cloud Storage compatibility or a native adapter before release. Only the backend serves evidence after ownership checks. Keep provider/storage/database credentials in deployment secrets and verify the real provider and evidence round-trip separately from injected-adapter tests.
 
 ## Source map
 
@@ -77,6 +79,12 @@ HTTP handlers validate input and resolve identity. Services own transaction boun
 The actor cookie maps to a server-side CUSTOMER or OPERATOR. Controller credentials only grant access to synthetic demo controls and actor selection within their sandbox. Passing another sandbox ID or a chosen `X-Actor-Role` grants nothing. Cookie lifetimes and sandbox lifetimes are 24 hours by default. Production employee/customer authentication is a later integration behind the same resolved-principal interface.
 
 All mutating actor endpoints verify actor CSRF and Origin. Demo controls verify controller CSRF and Origin. Same-origin mode avoids third-party cookie dependence. Selecting a new actor updates the frontend query state and clears previous actor data from memory. Multiple tabs in one browser share cookies; display the current actor and invalidate stale cached identity before actions. Independent sandbox tests use separate browser contexts.
+
+### Judge suites and settled receipts (1 December 2026)
+
+In judge mode, each sign-in binds the existing actor principal to a pre-issued scenario sandbox. `app.provision_judge_suite` applies three fixture batches with ten workspaces apiece. Judge bundle *n* receives workspace *n* from each batch. Sign-in and reload continue using the issued state until expiry. The seed reuses the customer principal for Corner Cafe, and the original CAFE account keeps its ledger history.
+
+Customers can list settled incoming receipts for their owned accounts. The transfer service scopes receipts to the authenticated sandbox and recipient owner, and the projection masks sender identity. Commands, transfer details and linked evidence still require sender ownership. See the [UAT guide](uat-guide.md) for receiver-side checks and [provisioning instructions](../../Backend/README.md#judge-provisioning) for the expiry and retry workflow.
 
 ## AI boundary
 

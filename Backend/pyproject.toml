@@ -11,12 +11,19 @@ dependencies = [
     "sqlalchemy>=2.0,<3",
     "psycopg[binary]>=3.2,<4",
     "alembic>=1.14,<2",
+    "python-multipart>=0.0.12,<1",
+    "pillow>=10,<12",
+    "boto3>=1.35,<2",
+    "httpx>=0.27,<1",
 ]
 
 [dependency-groups]
 dev = [
     "httpx2>=2.16.2",
+    "jsonschema>=4,<5",
+    "openapi-spec-validator>=0.9,<1",
     "pytest>=8,<10",
+    "pyyaml>=6,<7",
     "ruff>=0.11,<1",
 ]
 
@@ -37,3 +44,7 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# Frozen migration DDL is copied verbatim from docs/guardian/schema.sql.
+"migrations/versions/*.py" = ["E501"]

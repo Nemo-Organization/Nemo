@@ -1,12 +1,12 @@
 # Guardian frontend integration notes
 
-Prepared on 24 November 2026 against `dev` commit `6f96e51`. This note records differences between the current UI mocks and the agreed API. It does not change the API contract or claim that business endpoints are implemented.
+Historical integration note prepared on 24 November 2026 against `dev` commit `6f96e51`. It records differences between the UI mocks and the then-agreed API; statements that endpoints or panels are planned/not implemented describe that snapshot only. The source checkout now contains the v1.5 integration. Use [openapi.yaml](openapi.yaml), [Backend README](../../Backend/README.md) and [the UAT guide](uat-guide.md) for current contract and usage.
 
 ## Contract and ownership
 
 Use [openapi.yaml](openapi.yaml) for wire fields, request bodies, response schemas, cookies, CSRF and status codes. Use [product-requirements.md](product-requirements.md) for business behavior. The detailed [backend implementation plan](../superpowers/plans/2026-11-24-guardian-backend-api.md) defines delivery dependencies.
 
-Frontend components may keep camelCase view models. Translate snake_case DTOs once in feature services/adapters. Do not invent missing backend fields or infer money outcomes from a local animation. Until a route is ready, use a fixture satisfying its exact response schema. The current runtime implements only `GET /api/v1/health`.
+Frontend components may keep camelCase view models. Translate snake_case DTOs once in feature services/adapters. Do not invent missing backend fields or infer money outcomes from a local animation. Until a route is ready, use a fixture satisfying its exact response schema. Check the current backend routes and their acceptance evidence before replacing fixtures.
 
 ## Required mock corrections
 
@@ -16,9 +16,9 @@ Frontend components may keep camelCase view models. Translate snake_case DTOs on
 | Recipient risk | Flags mapped into a local decision | Use `recipient_signal` NONE/WARN/HOLD and `reasons` from the assessment. A currently active, Ops-verified HOLD can hold even 20,000. A new community report alone never creates a restriction. |
 | Combined risk | Amount threshold decides HOLD | Display `decision` from BE. Keep `behavior_signal` and `recipient_signal` independent. Anomaly alone does not produce HOLD. |
 | Transfer status | awaiting_decision / held / completed / cancelled | Wire enum: DRAFT / RISK_HELD / READY / SUCCEEDED / CANCELED / REJECTED / EXPIRED. Awaiting warning acknowledgement is a UI state while the transfer remains DRAFT or READY. |
-| Deadline | Mock hold deadline is 24 hours | Draft TTL is 30 minutes; first hold TTL is 15 minutes. Render server `expires_at`; refresh canonical state after expiry/actions. A READY clearance retains the original hold deadline. |
+| Deadline | Mock computes a client-side deadline | Draft TTL is 30 minutes; first hold TTL is 15 minutes. Render server `expires_at`; refresh canonical state after expiry/actions. A READY clearance retains the original hold deadline. |
 | Hold approval | pending / approved / rejected can imply payment completion | APPROVE returns READY and preserves the reservation; only a fresh customer confirmation can produce SUCCEEDED. REJECT returns REJECTED and releases reserved funds. |
-| Balance | balance and available only | Map `balance_vnd`, `reserved_vnd`, `available_vnd` from `/me`. Re-fetch after confirm/cancel/review/refund. Holding changes reserved/available, not posted balance. |
+| Balance | balance and available only | Map `balance_vnd`, `reserved_vnd`, `available_vnd` from `/me`. Re-fetch after confirm/cancel/review/refund. Emphasize available funds. Place all figures in balance details. When reserved_vnd > 0, expose the wallet-wide reservation and posted amount on the wallet as well. Read the current transfer for its own state and reservation. |
 | IDs | TRF-Date.now and symbolic fixture IDs | UUIDs come from bootstrap/list/create responses. Do not submit display labels or compiled mock IDs as resource IDs. |
 | Recipient | name / accountNumber / flags | DTO has id / display_name / bank_code / masked_identifier. Obtain risk from assessment; never send a client risk verdict. |
 | Reports | new / inReview / resolved / dismissed | Map RECEIVED / IN_REVIEW / RESOLVED / DISMISSED. Final states are terminal; a conflicting repeat returns 409. |
@@ -30,6 +30,13 @@ Frontend components may keep camelCase view models. Translate snake_case DTOs on
 | Notice copy | Local i18n key only | Display server-provided title/body safely as plain text; do not treat generated strings as translation keys or HTML. |
 
 Observed source files: `Frontend/src/features/transfer/types/transfer.types.ts`, `lib/evaluate-risk.ts`, `services/transfer.service.ts`, `Frontend/src/features/operator/types/operator.types.ts` and operator mock consumers. This is an integration review, not a frontend build verification.
+
+## Customer flow for UI integration
+
+- Submit the form to create and assess a draft. Only a confirmation response can establish a new reservation or completed payment. Map the assessment to reasons and actions, then map the returned transfer status to the transaction screen.
+- Offer message checking from every assessment outcome and from the active transfer. Preserve the originating transfer on return and refresh its state. A single held transfer leaves other transfers available within the wallet’s available balance.
+- READY is “Chờ bạn xác nhận”. Its reservation and original deadline remain. Offer approve/reject controls to Ops for RISK_HELD; show the existing decision for READY.
+- Put the quoted claim beside the official facts. Keep uncertainty that affects the conclusion visible. Completed activity and longer transcription can be expanded. Show only returned receipts. Put customer reports and received notices on distinct paths. Keep actor switching, scenario presets and refund settlement in clearly labeled demo controls.
 
 ## API client behavior
 

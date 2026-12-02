@@ -1,24 +1,66 @@
 {
+  "evidenceText": {
+    "systemNotesTitle": "Lưu ý từ hệ thống",
+    "accessCaveat": "Nhật ký truy cập chỉ ghi nhận có lượt xem dữ liệu; lượt xem có thể hoàn toàn hợp lệ và không đủ để quy trách nhiệm.",
+    "forwardedCaveat": "Ảnh chụp bị sao chép hoặc chuyển tiếp vẫn có thể chứa mã đã phát hành, nên không thể xác định ai là người tiết lộ.",
+    "linkedTranscription": "Hãy đối chiếu ảnh gốc với nội dung trích xuất từ ảnh liên kết do AI tạo.",
+    "modelTranscription": "Hãy đối chiếu ảnh gốc với nội dung trích xuất do AI tạo.",
+    "ocrTranscription": "Hãy đối chiếu nội dung quét chữ (OCR) với ảnh gốc.",
+    "analysisTimeout": "Quá trình phân tích bị quá thời gian. Các thông tin chính thức từ hệ thống vẫn giữ nguyên giá trị.",
+    "analysisFailed": "Không thể hoàn tất phân tích. Các thông tin chính thức từ hệ thống vẫn giữ nguyên giá trị.",
+    "investigationTimeout": "Quá trình điều tra bị quá thời gian. Hãy xem bằng chứng gốc và kết quả truy vết mã.",
+    "investigationFailed": "Không thể hoàn tất điều tra. Hãy xem bằng chứng gốc và kết quả truy vết mã.",
+    "relatedCaveat": "Báo cáo này được gợi ý xem thêm dựa trên đoạn trích tương đồng. Mối liên hệ và nguồn tiết lộ vẫn chưa được xác minh.",
+    "traceFinding": "Dữ liệu ghi nhận chỉ giúp thu hẹp phạm vi kiểm tra. Lượt truy cập có thể hợp lệ, và mã bị sao chép hay chuyển tiếp không đủ để xác định người tiết lộ hoặc quy trách nhiệm.",
+    "otpCheck": "Đoạn tin nhắn có thể đang yêu cầu mã OTP hoặc thông tin bảo mật. Tuyệt đối không chia sẻ OTP, mã PIN hay mã xác thực cho bất kỳ ai.",
+    "toolDenied": "Yêu cầu tra cứu nằm ngoài phạm vi dữ liệu được phép.",
+    "toolUnavailable": "Không thể hoàn tất bước tra cứu này trong giới hạn thời gian.",
+    "toolNotFound": "Không tìm thấy dữ liệu phù hợp trong phạm vi được phép.",
+    "toolSucceeded": "Đã lấy được bằng chứng trong phạm vi quyền vận hành."
+  },
   "app": {
-    "name": "Ứng dụng của tôi",
-    "description": "Mô tả ứng dụng của tôi"
+    "name": "Nemo Guardian",
+    "description": "Chuyển tiền an toàn với cảnh báo rủi ro rõ ràng và AI hỗ trợ xác minh bằng chứng"
   },
   "navigation": {
     "home": "Trang chủ",
     "main": "Điều hướng chính",
     "language": "Ngôn ngữ",
-    "theme": "Đổi giao diện sáng/tối",
-    "transfer": "Chuyển tiền",
-    "operator": "Vận hành"
+    "theme": "Chuyển giao diện sáng/tối",
+    "customerTabs": {
+      "transfer": "Chuyển tiền",
+      "check": "Kiểm tra",
+      "refund": "Hoàn tiền",
+      "alerts": "Thông báo",
+      "history": "Lịch sử",
+      "reports": "Báo cáo"
+    },
+    "operatorQueues": {
+      "reports": "Báo cáo",
+      "holds": "Giao dịch tạm giữ",
+      "restrictions": "Hạn chế",
+      "audit": "Nhật ký kiểm toán"
+    },
+    "signIn": "Đăng nhập",
+    "signOut": "Đăng xuất",
+    "roles": {
+      "CUSTOMER": "Khách hàng",
+      "OPERATOR": "Vận hành"
+    }
+  },
+  "states": {
+    "errorTitle": "Không thể tải dữ liệu",
+    "errorDescription": "Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối và thử lại.",
+    "retry": "Thử lại"
   },
   "errors": {
     "title": "Đã xảy ra lỗi",
-    "description": "Có lỗi không mong muốn xảy ra. Vui lòng thử lại.",
+    "description": "Đã có sự cố không mong muốn. Vui lòng thử lại.",
     "retry": "Thử lại"
   },
   "notFound": {
     "title": "Không tìm thấy trang",
-    "description": "Trang bạn đang tìm không tồn tại.",
+    "description": "Trang bạn đang tìm không tồn tại hoặc đã bị di chuyển.",
     "backHome": "Về trang chủ"
   }
 }

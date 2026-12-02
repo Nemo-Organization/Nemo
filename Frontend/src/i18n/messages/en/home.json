@@ -1,29 +1,31 @@
 {
   "name": "Home",
   "hero": {
-    "eyebrow": "Clearer transfers",
-    "title": "Transfer money with clearer risk signals",
-    "description": "Check your balance, send VND to saved recipients and see why a transfer may need a second look. Keep track of refunds and notices in one place.",
-    "cta": "Start a transfer"
+    "eyebrow": "Safer, more transparent transfers",
+    "title": "Transfer with clear risk signals",
+    "description": "Check your balance, transfer VND to saved recipients, and see clearly why a transaction needs extra review. Track refunds, reports, and alerts in one place.",
+    "signInCta": "Sign in to get started",
+    "cta": "Start a transfer",
+    "operatorCta": "Open Operator console"
   },
   "features": {
     "title": "What you can do",
     "items": {
       "transfer": {
-        "title": "Transfer in VND",
-        "description": "Send money to saved recipients and see your available balance update."
+        "title": "VND transfers",
+        "description": "Send money to saved recipients and see your total, held, and available balances update in real time."
       },
       "risk": {
-        "title": "Risk check",
-        "description": "Get specific reasons when a transfer needs attention, with recipient and behavior warnings shown separately."
+        "title": "Risk checks",
+        "description": "Get clear explanations when a transfer needs attention, with recipient and behavioral warnings shown separately."
+      },
+      "check": {
+        "title": "Check suspicious messages",
+        "description": "Upload a screenshot or paste a message so AI can cross-check official records and highlight what is still unverified."
       },
       "refund": {
-        "title": "Refund context",
-        "description": "Follow the status of refunds linked to your orders."
-      },
-      "notices": {
-        "title": "Notices",
-        "description": "Read the messages we send you about your transfers and refunds."
+        "title": "Refunds & alerts",
+        "description": "Follow order refund progress and read safety alerts sent by Nemo."
       }
     }
   }

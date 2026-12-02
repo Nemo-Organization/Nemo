@@ -1,2 +1,10 @@
 export { TransferView } from "./components/transfer-view";
-export type { RiskLevel, RiskResult } from "./types/transfer.types";
+export type {
+  AnalysisDto,
+  AnalysisFindingDto,
+  CustomerReportDto,
+  RiskAssessmentDto,
+  RiskDecisionDto,
+  TransferDto,
+  TransferStatusDto,
+} from "./types/transfer.types";

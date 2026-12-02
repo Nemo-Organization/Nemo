@@ -1,8 +1,8 @@
 # Guardian delivery pack
 
-Guardian protects a customer before a transfer and helps an operator investigate the evidence behind recipient warnings. Refund impersonation is the primary contest scenario. This pack specifies the application to build in Nemo.
+Guardian protects a customer before a transfer and helps an operator investigate the evidence behind recipient warnings. Refund impersonation is the primary contest scenario. This pack describes the implemented application and its acceptance requirements.
 
-Status — approved direction updated on 25 November 2026; specifications, not completed product APIs. Current backend implements health and technical scaffolding; frontend business screens still use mocks. This revision adds bounded AI tools/source-linked dossiers and retains exact tracing. No implementation, provider billing or cloud provisioning is performed by the documentation update.
+Status — API contract v1.7 adds sender-only behavioral baseline details to risk assessments; v1.6 added settled incoming receipts and same-sandbox transfers between customers. The judge suite CLI prepares ten private three-scenario bundles. Hosted HTTPS, staging provisioning and provider billing remain release checks.
 
 ## Reading order
 
@@ -14,29 +14,32 @@ Status — approved direction updated on 25 November 2026; specifications, not c
 | [Bounded AI investigation](ai-investigation.md) | Read-only tool allowlists, trust boundaries, run limits, dossier, UI and provider decisions |
 | [Architecture](architecture.md) | Existing repository, module boundaries, trust boundaries, deployment |
 | [Data model](data-model.md) | ERD, ownership, transaction rules, extension rules |
-| [Database specification](database-specification.md) | All 19 tables and 161 columns, with types, nullability, defaults, keys and explanations |
-| [PostgreSQL schema](schema.sql) | Executable baseline schema, keys, indexes and constraints |
+| [Database specification](database-specification.md) | All 21 tables and 174 columns, with types, nullability, defaults, keys and explanations |
+| [PostgreSQL schema](schema.sql) | Executable current schema, keys, indexes and constraints |
 | [OpenAPI contract](openapi.yaml) | Frontend/backend request and response agreement |
 | [API examples](api-examples.md) | Concrete request sequence, acknowledgement and failure handling |
 | [Scenarios and demo](scenarios.md) | Fixture blueprint, three-minute video, judge walkthrough |
+| [User guide and UAT](uat-guide.md) | Role-based usage instructions, prerequisites and step-by-step acceptance cases |
+| [v1.6 deployment handoff](release-1.6.md) | Build configuration, thirty-workspace provisioning and hosted smoke checks |
+| [Bulk seed deployment notes](seed-deployment-notes.md) | Current v1.7 fixture recipe, source pinning, fresh judge batches and smoke isolation |
 | [AI evaluation](evaluation.md) | Model output, baselines, held-out cases and failure handling |
 | [Delivery plan](../superpowers/plans/2026-11-23-guardian.md) | Tasks, owners, exact files, interfaces, schedule and checks |
 | [Backend API implementation plan](../superpowers/plans/2026-11-24-guardian-backend-api.md) | Detailed backend tasks, all 32 operations, transaction rules, tests and FE handoff gates |
-| [Frontend integration notes](frontend-integration-notes.md) | Current mock/contract differences, DTO mapping, auth and integration sequence |
-| [Cloud deployment](cloud-deployment.md) | Provisioning, IAM, secrets, images, migrations, jobs, acceptance, costs and rollback |
+| [Frontend integration notes](frontend-integration-notes.md) | Historical mock/contract differences, DTO mapping and integration sequence |
+| [Cloud deployment](cloud-deployment.md) | Current GCP Cloud Run/Cloud SQL proposal and operator gates; cloud execution pending |
 | [Agent prompts](agent-prompts.md) | Small implementation assignments with acceptance gates |
 | [Decisions and expansion](decisions-and-expansion.md) | Assumptions, open dependencies and post-contest expansion |
 | [Validation record](validation.md) | Checks already performed and implementation checks still pending |
 
 ## Implementation baseline
 
-- Repository `Nemo-Organization/Nemo`, branch `dev`, inspected commit `2202141e89100516c38744608507284137874fd6` on 23 November 2026.
-- Existing frontend — Next.js App Router, React, TypeScript, Tailwind, next-intl, shared shadcn components and TanStack tables.
-- Proposed backend — Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, PostgreSQL 16+.
-- Proposed hosting — two services, Next.js and FastAPI, with one public browser origin. PostgreSQL is hosted on Neon by default, with Supabase as an alternative. Google Cloud Run is the first application hosting target.
+- Current source contract — OpenAPI v1.7.0, 39 operations across 34 paths. See [Backend README](../../Backend/README.md) for provisioning, judge authentication and transfer receipts.
+- Current frontend — Next.js App Router, React, TypeScript, Tailwind and next-intl; sign-in, role-based navigation and customer/operator workflows are integrated with the API in source.
+- Runtime/deployment — The v1.6 web/API passed local receiver browser checks and real development-provider/storage UAT. The [live report](results/2026-12-01-live-uat.md) distinguishes functional passes, the initial AI narrative defect and its retest. Hosted Cloud SQL/GCS, HTTPS and production credentials remain separate release gates. See the [validation record](validation.md).
+- Hosting design — GCP Cloud Run and Cloud SQL PostgreSQL are the judging target; Neon is development only. Next.js and FastAPI retain a same-origin browser path. The [cloud plan](cloud-deployment.md) records container, connectivity and private Cloud Storage preparation; no GCP resources have been provisioned by this change.
 - Contest theme — Anti-Fraud. AI interprets evidence and selects bounded read-only verification steps, returning validated source-linked dossiers. Exact system tracing supports investigation. Server code authenticates users, calculates money and enforces human-approved decisions.
 - Customer and operator are the two application roles. The demo controller only manages synthetic scenarios.
-- All payment balances, orders, partners and financial outcomes in the contest build are synthetic. Release requirement: model calls, database writes, permission checks and risk decisions must execute online when implemented; current skeleton/mock screens do not yet satisfy this gate.
+- All payment balances, orders, partners and financial outcomes in the contest build are synthetic. Runtime behavior, database writes, permission checks and risk decisions require environment-specific acceptance; the current local evidence does not establish hosted release readiness.
 
 ## Decisions made for this pack
 
@@ -59,3 +62,5 @@ Product requirements define behavior. `openapi.yaml` defines the external payloa
 ## Submission
 
 Target submission is 3 December 2026 at 23:59:59 Asia/Bangkok. Deliver a live URL with isolated demo sessions, a one-page A4 PDF guide, a source ZIP with a reproducible README and asset disclosures, a description PDF of at most ten slides, and an MP4 of at most three minutes. Prepare and verify the actual deployed version before recording.
+
+Fresh risk fixtures and their live-payment acceptance procedure are described in [scenarios](scenarios.md) and the [UAT guide](uat-guide.md). Provision from one recorded release and keep judge workspaces untouched by smoke tests.

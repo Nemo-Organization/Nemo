@@ -1,21 +1,162 @@
 openapi: 3.1.0
 info:
   title: Guardian API
-  version: 1.3.0
+  version: 1.7.0
   description: 'Nemo contest contract. Synthetic finance; server-authenticated customer/operator roles. Datetimes
     are UTC and money is integer VND. Lists order newest first by timestamp then ID, except recipients by display_name
     then ID. Unknown /api paths return JSON errors. All responses with identity, money or evidence use Cache-Control:
     no-store. Role restrictions in each operation are enforced at the backend. Revision 1.1 adds optional nullable
     source-linked dossier responses for bounded read-only AI investigation. Revision 1.2 adds optional additional_actions
     to ModelEvidence and an optional nullable signal to InvestigationFinding. Revision 1.3 adds optional
-    claimed_transfer_direction to ModelEvidence. No chat, streaming or public tool-execution endpoint is introduced. AI tools cannot mutate money, restrictions or notices.'
+    claimed_transfer_direction to ModelEvidence. Revision 1.4 adds listAnalyses, markNoticeRead, getOpsHold,
+    recipient_account_id filtering on listRestrictions, and additive read-only display/context projections
+    matching the Guardian schema. Revision 1.5 adds judge login/logout, deployment auth mode, isolated
+    credential-bound sandboxes and Ops refund settlement without relaxing existing authorization or ledger guards.
+    Revision 1.6 adds same-sandbox customer transfer recipients and settled incoming receipts.
+    Revision 1.7 adds sender-only assessment baseline snapshots.
+    No chat, streaming or
+    public tool-execution endpoint is introduced. AI tools cannot mutate money, restrictions or notices.'
 servers:
 - url: /api/v1
 tags:
+- name: Auth
 - name: Demo
 - name: Customer
 - name: Operations
 paths:
+  /auth/mode:
+    get:
+      operationId: getAuthMode
+      tags:
+      - Auth
+      description: Returns the server-selected access mode. The browser must not infer the mode from cookies or local storage.
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthMode'
+        '400':
+          description: Malformed request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Internal error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /auth/login:
+    post:
+      operationId: judgeLogin
+      tags:
+      - Auth
+      description: Judge mode only. Normalizes ASCII usernames, verifies a pre-issued credential and sets a revocable guardian_session cookie. Invalid credentials are generic; repeated attempts are rate-limited. Requires the exact configured Origin.
+      security: []
+      parameters:
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Must exactly match the configured browser origin.
+      responses:
+        '200':
+          description: Signed-in actor and owned accounts
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: HttpOnly guardian_session cookie; any prior guardian_demo cookie is cleared.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          description: Invalid username or password
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Origin denied or judge mode disabled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Login rate limit exceeded
+          headers:
+            Retry-After:
+              schema:
+                type: string
+              description: Seconds until another attempt may be accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JudgeLogin'
+  /auth/logout:
+    post:
+      operationId: judgeLogout
+      tags:
+      - Auth
+      description: Judge mode only. Requires the authenticated actor cookie, its CSRF token and the exact configured Origin. Revokes the presented server session before clearing the browser cookies.
+      security:
+      - actorCookie: []
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Must exactly match the configured browser origin.
+      responses:
+        '204':
+          description: Session revoked and cookies cleared
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Expires guardian_session and guardian_demo.
+        '401':
+          description: Session missing, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Origin, CSRF or access mode denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /health:
     get:
       operationId: getHealth
@@ -77,8 +218,8 @@ paths:
       operationId: createDemo
       tags:
       - Demo
-      description: Creates fresh fixtures and sets guardian_demo and guardian_session cookies. Same-origin creation
-        required; rate limit by client. Fresh create is not a replay.
+      description: Demo mode only. Creates fresh fixtures and sets guardian_demo and guardian_session cookies.
+        Judging mode rejects this operation even when a valid legacy controller cookie is presented.
       security: []
       responses:
         '201':
@@ -140,8 +281,8 @@ paths:
       operationId: selectActor
       tags:
       - Demo
-      description: Select a seeded actor in the authenticated controller sandbox. Replaces actor cookie and returns
-        its CSRF token.
+      description: Demo mode only. Selects a seeded actor in the authenticated controller sandbox. Judging mode
+        rejects this operation even when a valid legacy controller cookie is presented.
       security:
       - demoCookie: []
       responses:
@@ -212,8 +353,8 @@ paths:
       operationId: settleDemoRefund
       tags:
       - Demo
-      description: Settle a seeded APPROVED refund once, including while outgoing funds are held. Repeat returns
-        stored SETTLED result.
+      description: Demo mode only. Settles a seeded APPROVED refund once using the demo controller. Judging mode
+        uses the Ops-authorized /ops/refunds/{id}/settle route instead.
       security:
       - demoCookie: []
       responses:
@@ -342,7 +483,8 @@ paths:
       operationId: listRecipients
       tags:
       - Customer
-      description: Seeded recipients in this sandbox, with masked identifiers.
+      description: Ownerless accounts and other customers' wallets in this sandbox, with masked identifiers.
+        All accounts owned by the caller are excluded. Ordered by display_name then ID.
       security:
       - actorCookie: []
       responses:
@@ -484,7 +626,11 @@ paths:
       operationId: listTransfers
       tags:
       - Customer
-      description: Transfers sent by the authenticated customer.
+      description: OUTGOING lists the authenticated customer's sent transfers and reconciles passed deadlines.
+        INCOMING lists only SUCCEEDED transfers into the caller's accounts, with masked sender identity,
+        zero reserved_amount_vnd, and null assessment, review_reason, customer_name, held_at and
+        reviewed_by_name. Both lists order by created_at then ID descending. Incoming receipts grant access
+        only through this list.
       security:
       - actorCookie: []
       responses:
@@ -550,12 +696,21 @@ paths:
           type: integer
           minimum: 0
           default: 0
+      - name: direction
+        in: query
+        schema:
+          type: string
+          enum:
+          - OUTGOING
+          - INCOMING
+          default: OUTGOING
     post:
       operationId: createTransfer
       tags:
       - Customer
       description: Immutable draft with a 30-minute lifetime. Does not reserve money. UUID client key replays identical
-        input with 200; changed data returns 409.
+        input with 200; changed data returns 409. The sender must be the caller's own wallet. The recipient must
+        be an ownerless account or another customer's wallet in the same sandbox.
       security:
       - actorCookie: []
       responses:
@@ -632,7 +787,7 @@ paths:
       operationId: getTransfer
       tags:
       - Customer
-      description: Customer-owned transfer; reconcile expiry before returning.
+      description: Sender-owned transfer with its latest assessment. Reconciles expiry before returning.
       security:
       - actorCookie: []
       responses:
@@ -907,6 +1062,77 @@ paths:
         description: Use controller or actor CSRF matching this endpoint credential. Origin must match the configured
           browser origin.
   /analyses:
+    get:
+      operationId: listAnalyses
+      tags:
+      - Customer
+      description: Customer-owned evidence analyses (IMAGE_ANALYSIS and TEXT_ANALYSIS), newest first. Allows
+        restoring analysis history after page reload without re-invoking the AI provider.
+      security:
+      - actorCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisList'
+        '400':
+          description: Malformed request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Session missing or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Role, CSRF or Origin denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource missing or outside permitted scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: State, balance, acknowledgement, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation or unsupported transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Request or model quota exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
     post:
       operationId: createAnalysis
       tags:
@@ -1341,6 +1567,138 @@ paths:
           type: integer
           minimum: 0
           default: 0
+  /notifications/{id}/read:
+    post:
+      operationId: markNoticeRead
+      tags:
+      - Customer
+      description: Mark an owned notification as read, setting read_at idempotently. Another customer's or
+        unknown notice returns 404.
+      security:
+      - actorCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notice'
+        '400':
+          description: Malformed request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Session missing or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Role, CSRF or Origin denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource missing or outside permitted scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: State, balance, acknowledgement, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation or unsupported transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Request or model quota exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Use controller or actor CSRF matching this endpoint credential. Origin must match the configured
+          browser origin.
+  /ops/refunds/{id}/settle:
+    post:
+      operationId: settleJudgeRefund
+      tags:
+      - Operations
+      description: Judge mode only. OPERATOR settles an approved refund in the same sandbox once. A repeated request returns the stored result without a second credit. Another sandbox's or an unknown refund is 404.
+      security:
+      - actorCookie: []
+      responses:
+        '200':
+          description: Refund settled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Refund'
+        '400':
+          description: Malformed request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Session missing or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Customer role, CSRF or Origin denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Refund missing or outside this sandbox
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Refund state conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        schema:
+          type: string
+        description: Use the actor CSRF token returned by /me. Origin must match the configured browser origin.
   /ops/reports:
     get:
       operationId: listOpsReports
@@ -1768,6 +2126,69 @@ paths:
           type: integer
           minimum: 0
           default: 0
+  /ops/holds/{id}:
+    get:
+      operationId: getOpsHold
+      tags:
+      - Operations
+      description: OPERATOR only. Same-sandbox transfer detail for hold review, after expiry reconciliation,
+        including sender actor, linked analysis if any, and recipient restriction history.
+      security:
+      - actorCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpsHoldDetail'
+        '400':
+          description: Malformed request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Session missing or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Role, CSRF or Origin denied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Resource missing or outside permitted scope
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: State, balance, acknowledgement, or idempotency conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation or unsupported transition
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: Request or model quota exceeded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
   /ops/transfers/{id}/review:
     post:
       operationId: reviewHold
@@ -1903,6 +2324,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
       parameters:
+      - name: recipient_account_id
+        in: query
+        required: false
+        schema: *id001
+        description: Optional additive 1.4 filter to restrict results to one recipient account in this sandbox.
       - name: limit
         in: query
         schema:
@@ -2397,6 +2823,34 @@ components:
       - actor
       - accounts
       - actor_csrf_token
+    AuthMode:
+      type: object
+      additionalProperties: false
+      properties:
+        mode:
+          type: string
+          enum:
+          - demo
+          - judge
+      required:
+      - mode
+    JudgeLogin:
+      type: object
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          format: password
+          writeOnly: true
+          minLength: 1
+          maxLength: 128
+      required:
+      - username
+      - password
     Refund:
       type: object
       additionalProperties: false
@@ -2480,6 +2934,20 @@ components:
       - code
       - message
       - restriction_id
+    BehaviorBaseline:
+      type: object
+      additionalProperties: false
+      properties:
+        history_window_days: {type: integer}
+        min_observations: {type: integer}
+        median_multiplier: {type: integer}
+        min_anomaly_vnd: {type: integer}
+        sample_count: {type: integer}
+        median_vnd:
+          anyOf: [{type: number}, {type: "null"}]
+        threshold_vnd:
+          anyOf: [{type: number}, {type: "null"}]
+      required: [history_window_days, min_observations, median_multiplier, min_anomaly_vnd, sample_count, median_vnd, threshold_vnd]
     RiskAssessment:
       type: object
       additionalProperties: false
@@ -2512,6 +2980,11 @@ components:
           type: string
         assessed_at: *id005
         expires_at: *id005
+        behavior_baseline:
+          anyOf:
+          - $ref: '#/components/schemas/BehaviorBaseline'
+          - type: 'null'
+          default: null
       required:
       - id
       - transfer_id
@@ -2528,8 +3001,20 @@ components:
       properties:
         id: *id001
         sender_account_id: *id001
+        sender:
+          anyOf:
+          - $ref: '#/components/schemas/Recipient'
+          - type: 'null'
+          default: null
+          description: Masked identity of the sending account.
         recipient:
           $ref: '#/components/schemas/Recipient'
+        direction:
+          type: string
+          enum:
+          - OUTGOING
+          - INCOMING
+          default: OUTGOING
         amount_vnd: *id003
         status:
           type: string
@@ -2555,6 +3040,17 @@ components:
           - 'null'
         replayed:
           type: boolean
+        customer_name:
+          type:
+          - string
+          - 'null'
+          description: Optional additive 1.4 field. Display name of the sender actor.
+        held_at: *id004
+        reviewed_by_name:
+          type:
+          - string
+          - 'null'
+          description: Optional additive 1.4 field. Display name of the operator who reviewed this hold.
       required:
       - id
       - sender_account_id
@@ -2685,6 +3181,17 @@ components:
           type:
           - string
           - 'null'
+        order_reference:
+          type:
+          - string
+          - 'null'
+          description: Optional additive 1.4 field. Linked order reference when an owned order was attached.
+        order_amount_vnd:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: Optional additive 1.4 field. Original order amount in VND when an owned order was attached.
       required:
       - transfer_amount_vnd
       - direction
@@ -2731,6 +3238,7 @@ components:
           description: Optional additive 1.1 response extension. New implementations emit null when unavailable;
             FE accepts absence in legacy fixtures. On failed/timed-out runs may hold permitted partial sources/activity,
             never a successful definitive verdict.
+        created_at: *id004
       required:
       - id
       - status
@@ -2762,6 +3270,16 @@ components:
           type:
           - string
           - 'null'
+        recipient:
+          anyOf:
+          - $ref: '#/components/schemas/Recipient'
+          - type: 'null'
+          description: Optional additive 1.4 summary of the reported recipient account.
+        reporter:
+          anyOf:
+          - $ref: '#/components/schemas/Actor'
+          - type: 'null'
+          description: Optional additive 1.4 summary of the reporting actor.
       required:
       - id
       - recipient_account_id
@@ -2782,6 +3300,21 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Quote'
+        summary:
+          type:
+          - string
+          - 'null'
+          description: Optional additive 1.4 bounded narrative summary of the related report.
+        status:
+          type:
+          - string
+          - 'null'
+          enum:
+          - RECEIVED
+          - IN_REVIEW
+          - RESOLVED
+          - DISMISSED
+          description: Optional additive 1.4 current review status of the related report.
       required:
       - report_id
       - rationale
@@ -2817,6 +3350,7 @@ components:
           description: Optional additive 1.1 response extension. New implementations emit null when unavailable;
             FE accepts absence in legacy fixtures. On failed/timed-out runs may hold permitted partial sources/activity,
             never a successful definitive verdict.
+        ran_at: *id004
       required:
       - run_id
       - status
@@ -2858,6 +3392,16 @@ components:
           - READ
           - EXPORT
         occurred_at: *id005
+        partner_name:
+          type:
+          - string
+          - 'null'
+          description: Optional additive 1.4 display name of the partner that performed this access event.
+        before_report:
+          type:
+          - boolean
+          - 'null'
+          description: Optional additive 1.4 flag indicating whether occurred_at preceded or matched the source report creation time.
       required:
       - id
       - batch_id
@@ -2907,10 +3451,65 @@ components:
           - type: 'null'
         trace:
           $ref: '#/components/schemas/Trace'
+        reporter:
+          anyOf:
+          - $ref: '#/components/schemas/Actor'
+          - type: 'null'
+        recipient:
+          anyOf:
+          - $ref: '#/components/schemas/Recipient'
+          - type: 'null'
+        linked_transfer:
+          anyOf:
+          - $ref: '#/components/schemas/Transfer'
+          - type: 'null'
+        linked_order_reference:
+          type:
+          - string
+          - 'null'
+        active_restriction:
+          anyOf:
+          - $ref: '#/components/schemas/Restriction'
+          - type: 'null'
+        restriction_history:
+          type: array
+          items:
+            $ref: '#/components/schemas/Restriction'
+        latest_investigation:
+          anyOf:
+          - $ref: '#/components/schemas/Investigation'
+          - type: 'null'
       required:
       - report
       - analysis
       - trace
+    OpsHoldDetail:
+      type: object
+      additionalProperties: false
+      description: Operator hold detail view including sender actor, linked analysis if any, and recipient restriction history.
+      properties:
+        transfer:
+          $ref: '#/components/schemas/Transfer'
+        customer:
+          $ref: '#/components/schemas/Actor'
+        linked_analysis:
+          anyOf:
+          - $ref: '#/components/schemas/Analysis'
+          - type: 'null'
+        active_restriction:
+          anyOf:
+          - $ref: '#/components/schemas/Restriction'
+          - type: 'null'
+        restriction_history:
+          type: array
+          items:
+            $ref: '#/components/schemas/Restriction'
+      required:
+      - transfer
+      - customer
+      - linked_analysis
+      - active_restriction
+      - restriction_history
     Restriction:
       type: object
       additionalProperties: false
@@ -2937,6 +3536,16 @@ components:
         expires_at: *id005
         created_by: *id001
         revocation_reason:
+          type:
+          - string
+          - 'null'
+        created_by_name:
+          type:
+          - string
+          - 'null'
+        revoked_at: *id004
+        revoked_by: *id006
+        revoked_by_name:
           type:
           - string
           - 'null'
@@ -2968,6 +3577,16 @@ components:
       - body
       - created_at
       - read_at
+    NoticeRecipientOrder:
+      type: object
+      additionalProperties: false
+      properties:
+        actor_id: *id001
+        order_reference:
+          type: string
+      required:
+      - actor_id
+      - order_reference
     NoticePreview:
       type: object
       additionalProperties: false
@@ -2981,6 +3600,26 @@ components:
         count:
           type: integer
           minimum: 0
+        batch_label:
+          type:
+          - string
+          - 'null'
+        suggested_title:
+          type:
+          - string
+          - 'null'
+        suggested_body:
+          type:
+          - string
+          - 'null'
+        already_published:
+          type:
+          - boolean
+          - 'null'
+        recipient_orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/NoticeRecipientOrder'
       required:
       - batch_id
       - source_report_id
@@ -3105,6 +3744,26 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Transfer'
+        total:
+          type: integer
+          minimum: 0
+        limit:
+          type: integer
+        offset:
+          type: integer
+      required:
+      - items
+      - total
+      - limit
+      - offset
+    AnalysisList:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Analysis'
         total:
           type: integer
           minimum: 0

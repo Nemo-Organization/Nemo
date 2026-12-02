@@ -16,19 +16,19 @@ Success means a judge can change the evidence and observe a correspondingly diff
 | Operator | Reports, evidence and reviews | Read sandbox reports and trace evidence; resolve reports; create/revoke restrictions; approve/reject held transfers; publish batch notices |
 | Demo controller | Scenario toolbar | Create a new isolated sandbox, choose a seeded actor, settle a seeded approved refund |
 
-The customer screen contains a balance/available-balance summary, transfer form, risk result, optional screenshot action, refund context and notices. A separate full customer dashboard is unnecessary. The operator screen contains report and hold queues and a detail drawer/page. The detail view includes source evidence, trace matches, recipient decision and notice preview.
+The customer starts with available funds and a transfer form. Opening “Review transfer” shows recipient, amount and any applicable reasons. From this review or the held transfer, the customer can check a message and return to that same transfer. Orders, reports, transaction history and safety notices have their own entry points. Surface a published notice for its recipient on the wallet. Grouping these destinations into tabs is a layout choice. The operator screen contains report and hold queues and a detail drawer/page. The detail view includes source evidence, trace matches, recipient decision and notice preview.
 
 ## Functional requirements
 
 | ID | Requirement and acceptance condition |
 | --- | --- |
-| G01 | A new demo creates isolated actors, accounts and fixtures. Two independent browser sessions cannot list or mutate each other's records. Selecting an actor requires the controller credential for that sandbox. |
-| G02 | A customer creates a positive-integer VND transfer to a seeded recipient. The backend supplies the recipient identity. Inaccessible or foreign-sandbox IDs return 404. |
+| G01 | A new demo creates an isolated sandbox with actors, accounts and fixtures. A session can only list or mutate records authorized for its actor in its own sandbox. Selecting a demo actor requires the controller credential for that sandbox. |
+| G02 | A customer creates a positive-integer VND transfer to another customer's account or an ownerless account in the same sandbox. The backend supplies the recipient identity and excludes the customer's own accounts from the picker. Inaccessible or foreign-sandbox IDs return 404. |
 | G03 | Assessment returns independent behavioral and recipient signals. A normal amount to a `HOLD` recipient returns `HOLD`; a large anomaly to a recipient with no restriction returns `WARN`. |
-| G04 | The initial behavioral rule uses the last 30 days of settled outgoing transfers. With at least five observations, flag an amount at least three times the median AND at least VND 2,000,000. Below five observations return `INSUFFICIENT_HISTORY`. Record the rule version and inputs. This threshold is a contest assumption. |
+| G04 | The initial behavioral rule uses settled outgoing transfers created within the preceding 30 days, excluding future creation or completion timestamps. With at least five observations, flag an amount at least three times the median AND at least VND 2,000,000. Below five observations return `INSUFFICIENT_HISTORY`. Record the rule version and inputs. This threshold is a contest assumption. |
 | G05 | Assessment uses the most severe currently active recipient restriction. A recipient's bank code, account identifier and verified display name are distinct fields. A report count never directly changes the recipient restriction. |
 | G06 | Confirm executes current server-side rules. For a warning, require acknowledgement of an unexpired assessment with matching current facts. A stale acknowledgement returns 409 and fresh assessment details. A hold takes precedence over acknowledgement. |
-| G07 | A successful transfer atomically debits the sender and credits the synthetic recipient once. Repeated confirmation returns the existing result. Insufficient available funds returns 409 without an overdraft or partial ledger write. |
+| G07 | A successful transfer atomically debits the sender and credits the synthetic recipient once. The customer owning the credited account can verify the same transfer ID under Received and the credited balance. Receipts contain only settled transfers and masked sender identity. Repeated confirmation returns the existing result. Insufficient available funds returns 409 without an overdraft or partial ledger write. |
 | G08 | A hold reserves the amount without posting a debit. Show status, reason, expiry, available funds, cancellation and a support/review state. Cancel/reject/expire releases the reservation once. |
 | G09 | Operator clearance changes a held transfer to `READY` and records actor, reason and the exact restriction being overridden. The customer must confirm again. A new or changed recipient restriction invalidates the old clearance. The original hold deadline remains in effect. |
 | G10 | A customer submits an image or text to analyze, optionally linked to one owned draft and one owned order. Amount/order/fee facts come from backend records. A missing fee is unknown. A consistent message never certifies a sender as legitimate. |
@@ -40,12 +40,17 @@ The customer screen contains a balance/available-balance summary, transfer form,
 | G16 | For a batch supported by trace evidence, show notice recipients before publishing. Publication requires operator approval and creates one notice per affected customer. An unrelated customer receives none. Notices describe a precaution and official next steps, without naming a partner as a proven offender. |
 | G17 | A seeded approved refund can settle once through demo controls. Credit proceeds while an outgoing transfer is held. Order fee data and approval fixtures have provenance labels. |
 | G18 | Image files, notes, trace records and provider keys have server-side access controls. Treat all prompt/tool-returned text as untrusted. Tool registry and principal are server-owned; every tool re-checks scope. Customer AI cannot read internal batch/access records. AI has no general SQL, shell, money, cancellation, policy-change or notice-publication tool. |
+| G19 | The contest suite issues ten independent judge bundles, each with a sandbox for all three scenarios. Each sandbox has six private actor credentials and an explicit expiry. Refresh, login and reapplying the original manifest preserve issued state. |
 
 ## Risk presentation
 
-`ALLOW` means no configured intervention was triggered with the available evidence. Use customer copy such as “No additional warning identified.” `WARN` shows specific reasons and provides Cancel/Continue controls. `HOLD` indicates a pending review, funds reserved, deadline and cancellation. Never display “Guaranteed safe.”
+For a draft, assessment only describes what confirmation would do. At ALLOW, use a quiet line such as “No additional warning identified.” At WARN, show the actual reasons and ask the customer to cancel or acknowledge the current warning and continue. At HOLD, explain the verified recipient restriction, the amount that would be reserved and the option to cancel. Label the continuation “Tiếp tục để rà soát”. Message checking is available on all three paths.
 
-Recipient findings and behavioral reasons remain separate in the response. A behavioral warning does not label a merchant fraudulent. The primary video uses a verified `HOLD` recipient; the anomaly branch remains available on the live product.
+After confirmation returns RISK_HELD, show the actual reservation, reason, review status, original deadline and cancellation action. The held amount applies to this transfer; the customer can start another within their remaining available funds. READY keeps the reservation and original deadline. Offer final confirmation or cancellation. Show a payment receipt only for SUCCEEDED.
+
+The wallet emphasizes available funds. When reserved funds are zero, all three figures are available in balance details. When positive, also show the wallet’s total reserved funds and posted balance beside the available figure. Transfer detail identifies the amount held for that specific transfer.
+
+Recipient findings and behavioral reasons remain separate in the response. Localize the applicable reasons with their source; show only relevant information by default. A behavioral warning does not label a merchant fraudulent. The primary video uses a verified `HOLD` recipient; the anomaly branch remains available on the live product.
 
 ## Transfer state machine
 
@@ -90,3 +95,5 @@ Post-contest extensions include automated many-report clustering beyond the smal
 The AI panels are contextual evidence-check/investigation actions, not a general chatbot. No conversation/message tables, SSE/token streaming, automatic model rotation, trained transaction-anomaly model or real-money wallet is added. The existing amount/median rule remains deterministic. New-user signup, banking account verification and natively reading external chat apps are outside core.
 
 The initial HOLD in MAIN_REFUND comes from an existing reviewed restriction. Do not attribute that hold to AI. Demonstrate additional AI value by changing the evidence while keeping the transaction fixed, including a legitimate purchase and missing-information counterexample. Exact code matching is backend work; model-selected verification and source-supported interpretation require separate evaluation.
+
+Fresh risk demonstrations must support comparison across seeded histories and new assessments after real settlement. The baseline uses eligible settled outgoing transfers created in the preceding 30 days, at least five observations, and a threshold of max(VND 2,000,000, three times the median). Confirmation re-evaluates current facts automatically; there is no manual reassessment action in the UI. See [J-12 risk UAT](uat-guide.md#j-12--hồ-sơ-rủi-ro-theo-lịch-sử-workspace-thử-nghiệm-mới) for exact examples and freshness constraints.

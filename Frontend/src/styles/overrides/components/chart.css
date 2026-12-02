@@ -1,0 +1,9 @@
+[data-slot="chart"] [class*="border-border/50"] {
+  border-color: var(--border);
+  box-shadow: 0 8px 20px -4px rgb(12 24 72 / 14%);
+}
+
+[data-slot="chart"] .recharts-cartesian-grid line {
+  stroke: var(--border);
+  stroke-dasharray: 3 3;
+}

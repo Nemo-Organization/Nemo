@@ -37,3 +37,12 @@ def test_database_configuration_rejects_an_unexpected_driver():
 def test_hold_deadline_must_be_positive():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, hold_ttl_seconds=0)
+
+
+def test_judge_auth_mode_is_explicit_and_validated(monkeypatch):
+    monkeypatch.delenv("GUARDIAN_AUTH_MODE", raising=False)
+    assert Settings(_env_file=None).auth_mode == "demo"
+    monkeypatch.setenv("GUARDIAN_AUTH_MODE", "judge")
+    assert Settings(_env_file=None).auth_mode == "judge"
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, GUARDIAN_AUTH_MODE="unknown")

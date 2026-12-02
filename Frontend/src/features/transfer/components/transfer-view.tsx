@@ -1,111 +1,166 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { PageContainer } from "@/components/layout/page-container";
-import { PageHeader } from "@/components/layout/page-header";
-import { evaluateRisk } from "../lib/evaluate-risk";
-import {
-  mockAccount,
-  mockDrafts,
-  mockNotices,
-  mockOrders,
-  mockRecipients,
-  mockRefunds,
-} from "../mocks/transfer.mock";
-import type {
-  AccountBalance,
-  RiskResult as RiskResultType,
-  TransferStatus,
-} from "../types/transfer.types";
+import { TabPanelMotion } from "@/components/motion/tab-panel-motion";
+import { QueryErrorState } from "@/components/shared/feedback/query-error-state";
+import { SessionGate } from "@/components/shared/providers/session-gate";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { setPageParam, useTabParam } from "@/hooks/use-tab-param";
+import { useHeldTransferWatcher } from "../hooks/use-held-transfer-watcher";
+import { useMeQuery } from "../hooks/use-transfer-queries";
+import type { AccountBalance, TransferDto } from "../types/transfer.types";
+import { AlertsTab } from "./alerts/alerts-tab";
 import { BalanceSummary } from "./balance-summary";
-import { NoticesList } from "./notices-list";
-import { RefundContext } from "./refund-context";
-import { RiskResult } from "./risk-result";
-import { ScreenshotAnalysis } from "./screenshot-analysis";
-import { TransferForm } from "./transfer-form";
+import { TransferHistoryTab } from "./history/transfer-history-tab";
+import { MessageCheckTab } from "./message-check/message-check-tab";
+import { TransferTab } from "./new-transfer/transfer-tab";
+import { RefundsTab } from "./refunds/refunds-tab";
+import { ReportsTab } from "./reports/reports-tab";
+
+const TABS = ["transfer", "check", "refund", "alerts", "history", "reports"] as const;
 
 export function TransferView() {
+  return (
+    <PageContainer className="space-y-6">
+      <SessionGate role="CUSTOMER">
+        <TransferContent />
+      </SessionGate>
+    </PageContainer>
+  );
+}
+
+function TransferContent() {
   const t = useTranslations("transfer");
-  const [account, setAccount] = useState<AccountBalance>(mockAccount);
-  const [risk, setRisk] = useState<RiskResultType | null>(null);
-  const [status, setStatus] = useState<TransferStatus | null>(null);
+  const {
+    active: activeTab,
+    setActive: changeTab,
+    direction: panelDirection,
+  } = useTabParam(TABS, { fallback: "transfer" });
 
-  // Lock form while a transfer awaits decision or review.
-  const isBusy = status === "awaiting_decision" || status === "held";
+  const meQuery = useMeQuery();
+  const refetchMe = meQuery.refetch;
+  const [activeTransfer, setActiveTransfer] = useState<TransferDto | null>(null);
+  const [selectedEvidenceId, setSelectedEvidenceId] = useState("");
+  const prevTabRef = useRef(activeTab);
 
-  const debit = (amount: number) =>
-    setAccount((a) => ({
-      balance: a.balance - amount,
-      available: a.available - amount,
-    }));
-
-  const handleSubmit = ({ recipientId, amount }: { recipientId: string; amount: number }) => {
-    const recipient = mockRecipients.find((r) => r.id === recipientId);
-    if (!recipient) return;
-    if (amount > account.available) {
-      setRisk(null);
-      setStatus(null);
-      return; // TODO: show insufficient balance error from API.
+  useEffect(() => {
+    if (prevTabRef.current !== activeTab) {
+      prevTabRef.current = activeTab;
+      if (activeTab === "transfer") {
+        void refetchMe();
+      }
     }
+  }, [activeTab, refetchMe]);
 
-    const result = evaluateRisk(amount, recipient, account);
-    setRisk(result);
+  const syncTransfer = useCallback((updated: TransferDto) => {
+    setActiveTransfer((prev) =>
+      prev?.id === updated.id
+        ? { ...updated, assessment: updated.assessment ?? prev.assessment }
+        : prev,
+    );
+  }, []);
 
-    if (result.level === "ALLOW") {
-      debit(amount);
-      setStatus("completed");
-    } else if (result.level === "WARN") {
-      setStatus("awaiting_decision");
-    } else {
-      // HOLD reserves funds from available balance.
-      setAccount((a) => ({ ...a, available: a.available - amount }));
-      setStatus("held");
-    }
-  };
+  const openApprovedTransfer = useCallback(
+    (transfer: TransferDto) => {
+      syncTransfer(transfer);
+      setPageParam("direction", "OUTGOING");
+      setPageParam("tab", "history");
+    },
+    [syncTransfer],
+  );
 
-  const handleContinue = () => {
-    if (!risk) return;
-    debit(risk.amount);
-    setStatus("completed");
-  };
+  useHeldTransferWatcher({
+    onSyncTransfer: syncTransfer,
+    onOpenApproved: openApprovedTransfer,
+  });
 
-  const handleCancel = () => {
-    if (!risk) return;
-    if (status === "held") {
-      setAccount((a) => ({ ...a, available: a.available + risk.amount }));
-    }
-    setStatus("cancelled");
+  if (meQuery.isPending) {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-32 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (meQuery.isLoadingError) {
+    return <QueryErrorState error={meQuery.error} onRetry={() => void meQuery.refetch()} />;
+  }
+
+  const primaryAccount = meQuery.data.accounts[0];
+  const account: AccountBalance = {
+    balance: primaryAccount?.balance_vnd ?? 0,
+    held: primaryAccount?.reserved_vnd ?? 0,
+    available: primaryAccount?.available_vnd ?? 0,
   };
 
   return (
-    <PageContainer className="space-y-6">
-      <PageHeader title={t("title")} description={t("description")} />
-
-      <BalanceSummary account={account} />
-
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+    <TabPanelMotion key={activeTab} direction={panelDirection}>
+      {activeTab === "transfer" && (
         <div className="space-y-6">
-          <TransferForm
-            recipients={mockRecipients}
-            disabled={isBusy}
-            onSubmit={handleSubmit}
+          <BalanceSummary account={account} />
+          {meQuery.isRefetchError && (
+            <Alert
+              variant="destructive"
+              className="flex flex-wrap items-center justify-between gap-2"
+            >
+              <AlertDescription>{t("balance.refreshError")}</AlertDescription>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={meQuery.isFetching}
+                onClick={() => void meQuery.refetch()}
+              >
+                {t("balance.retryRefresh")}
+              </Button>
+            </Alert>
+          )}
+          <TransferTab
+            senderAccountId={primaryAccount?.id}
+            availableBalance={account.available}
+            activeTransfer={activeTransfer}
+            onActiveTransferChange={setActiveTransfer}
           />
-          <ScreenshotAnalysis drafts={mockDrafts} orders={mockOrders} />
         </div>
-        <RiskResult
-          risk={risk}
-          status={status}
-          onContinue={handleContinue}
-          onCancel={handleCancel}
-        />
-      </div>
+      )}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <RefundContext refunds={mockRefunds} orders={mockOrders} />
-        <NoticesList notices={mockNotices} />
-      </div>
-    </PageContainer>
+      {activeTab === "check" && (
+        <MessageCheckTab
+          onCreateReport={(analysis) => {
+            setSelectedEvidenceId(analysis.id);
+            changeTab("reports");
+          }}
+        />
+      )}
+
+      {activeTab === "refund" && <RefundsTab />}
+
+      {activeTab === "alerts" && <AlertsTab />}
+
+      {activeTab === "history" && (
+        <TransferHistoryTab
+          refreshBalance={meQuery.refetch}
+          isRefreshingBalance={meQuery.isFetching}
+          onSyncTransfer={syncTransfer}
+          onNeedsReack={(updated) => {
+            setActiveTransfer(updated);
+            changeTab("transfer");
+          }}
+        />
+      )}
+
+      {activeTab === "reports" && (
+        <ReportsTab
+          evidenceId={selectedEvidenceId}
+          onEvidenceChange={setSelectedEvidenceId}
+        />
+      )}
+    </TabPanelMotion>
   );
 }

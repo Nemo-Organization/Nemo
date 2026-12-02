@@ -1,253 +1,138 @@
-# Guardian cloud deployment and operations plan
+# Guardian GCP deployment runbook
 
-This is the executable deployment plan for the application described in this pack. Container images, application commands and cloud access must be verified during implementation. The commands below have not provisioned resources. Run shell examples in Google Cloud Shell using Bash after the referenced application files exist.
+This plan is for team review and operator execution of the judging release, now API v1.7. Hosted resources and acceptance are pending. Neon is development-only. Start hosted judging with a fresh Cloud SQL database and separately provisioned judge accounts. Follow the current [bulk seed deployment notes](seed-deployment-notes.md) for source pinning and the diverse fixture recipe; the [v1.6 handoff](release-1.6.md) is historical context.
 
-## 1. Target topology and owners
+For the current automated path, follow the [GCP CI/CD setup and operations guide](../../deploy/gcp/README.md): one-time resource/IAM/WIF bootstrap, exact GitHub `production` variables, master-only release, and an independent immutable `new`/`resume` UAT batch workflow. The build/migrate/deploy examples below remain operator references; do not run them alongside an active production workflow. GCP targets and hosted acceptance remain unverified. Maintenance and Scheduler still require the separate setup in §7, including image updates when maintenance logic or its schema changes.
 
-```mermaid
-flowchart LR
-    User[Judge browser] --> Web[Public Next.js Cloud Run service]
-    Web -->|Google ID token and original actor cookies| API[Private FastAPI Cloud Run service]
-    API -->|TLS PostgreSQL connection| DB[(Neon PostgreSQL)]
-    API -->|S3 with scoped credentials| Bucket[Private Neon Object Storage]
-    API --> Secrets[Secret Manager]
-    API --> Model[Selected model API]
-    Scheduler[Cloud Scheduler every minute] --> Job[Private maintenance Cloud Run job]
-    Job --> DB
-    Job --> Bucket
-    Deploy[Deployment operator] --> Migration[One-off migration Cloud Run job]
-    Migration --> DB
-```
+## 1. Target topology
 
-| Resource | Proposed name | Owner and responsibility |
+| Resource | Proposal |
+| --- | --- |
+| Project and region | Approved billed team project, Singapore (`asia-southeast1`) |
+| Cloud Run `guardian` | One second-generation service. Next.js is the HTTPS ingress on port `8080`. Its same-origin `/api/*` rewrite reaches FastAPI on `127.0.0.1:8081` within the same instance. |
+| Cloud SQL `guardian-judge` | PostgreSQL 16, database `guardian`, dedicated to judging |
+| Cloud Storage | Private regional bucket with uniform bucket-level access and public access prevention |
+| Artifact Registry `guardian` | Web and API images built from the same commit and deployed by digest |
+| Cloud Run Jobs | `guardian-migrate` and `guardian-maintenance` from the API digest, with separate service identities |
+| Cloud Scheduler | `guardian-maintenance-minute`, a dedicated identity invoking the maintenance job |
+| Secret Manager | Versioned database URLs, model credentials and, if selected, Cloud Storage HMAC credentials |
+
+See the [design](../superpowers/specs/2026-12-01-gcp-cloudsql-design.md) for the two-service alternative and the [deployment plan](../superpowers/plans/2026-12-01-gcp-cloudsql-deployment.md) for repo preparation. [Cloud Run sidecars](https://docs.cloud.google.com/run/docs/deploying) · [Cloud Storage public access prevention](https://docs.cloud.google.com/storage/docs/public-access-prevention)
+
+## 2. Repository release prerequisites
+
+- Use `Frontend/Dockerfile` and its build-context allowlist. The Docker build defaults to `BACKEND_ORIGIN=http://127.0.0.1:8081` and `NEXT_PUBLIC_API_BASE_URL=/api/v1`. If public absolute links are configured, set `NEXT_PUBLIC_APP_URL` to the final browser origin before building. Accept no secrets through frontend build arguments.
+- The current Next rewrite uses a fixed build-time upstream. Verify same-origin cookie issuance, reload, logout, CSRF and Origin checks, multipart upload, error status forwarding, and suitable cache headers on authenticated data and evidence. Check the web image listens on Cloud Run's `PORT`.
+- The backend image already packages Alembic, the suite CLI, maintenance and Vietnamese OCR. Test the locked backend suite with PostgreSQL 16 and check head `0002_judge_auth`. The v1.7 application release adds no physical migration. Use [Backend README](../../Backend/README.md) for local validation and [bulk seed deployment notes](seed-deployment-notes.md) for the current suite recipe.
+- The current storage adapter supports S3. Validate Cloud Storage XML interoperability against the actual private bucket before accepting it for judging. Test a 5 MiB object with the pinned boto3/botocore stack, including the region used for SigV4, checksum behavior, exact MIME and idempotent delete. If HMAC policy or interop blocks this path, a native GCS `EvidenceStore` using Cloud Run ADC needs implementation and validation. [Next.js rewrites](https://nextjs.org/docs/app/api-reference/config/next-config-js/rewrites) · [Cloud Storage interoperability](https://docs.cloud.google.com/storage/docs/interoperability)
+
+## 3. Runtime settings and secrets
+
+| Consumer | Setting | Release value or source |
 | --- | --- | --- |
-| GCP project | Existing team project selected on Day 1 | Dev A checks billing, credit eligibility, APIs and IAM |
-| Region | `asia-southeast1` | GCP services use this region; choose a nearby database region where available |
-| Artifact Registry | `guardian` | Dev A stores images tagged by commit SHA |
-| Frontend service | `guardian-web` | Dev B supplies Next server image and authenticated API proxy |
-| Backend service | `guardian-api` | Dev A supplies API image and runtime configuration |
-| Managed PostgreSQL | Neon project with separate dev/demo branches | Dev A owns migrations, access, quotas and recovery |
-| Evidence bucket | `uploads` in the selected Neon branch | Private bucket; evidence served after ownership checks |
-| Migration job | `guardian-migrate` | Deployment operator runs exactly once per schema release |
-| Maintenance job | `guardian-maintenance` | Expiry, stale AI-run reconciliation and expired-sandbox cleanup |
-| Scheduler | `guardian-maintenance-minute` | Invokes maintenance with a dedicated identity |
-| Secrets | See environment matrix | Versioned DB URLs and model credentials |
+| Web build | `BACKEND_ORIGIN`, `NEXT_PUBLIC_API_BASE_URL` | `http://127.0.0.1:8081`, `/api/v1` |
+| Web runtime | `PORT` | Cloud Run injects `8080` for ingress |
+| API | `PORT`, `APP_ENV`, `GUARDIAN_AUTH_MODE`, `PUBLIC_APP_ORIGIN` | `8081`, `production`, `judge`, exact HTTPS browser origin without a path |
+| API, migration, maintenance | `DATABASE_URL` | Distinct pinned Secret Manager versions with PostgreSQL role per workload |
+| API | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_CONNECT_TIMEOUT` | `3`, `2`, `10` initially |
+| Jobs | `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `1`, `0` for each single-task execution |
+| API, maintenance with XML interop | `EVIDENCE_BUCKET`, `EVIDENCE_S3_ENDPOINT`, `EVIDENCE_S3_REGION` | Private bucket name, `https://storage.googleapis.com`, region verified by the interop probe |
+| API, maintenance with XML interop | `EVIDENCE_S3_ACCESS_KEY_ID`, `EVIDENCE_S3_SECRET_ACCESS_KEY` | Separate pinned HMAC credentials for each workload |
+| API | `AI_PROVIDER`, `AI_MODEL`, `AI_PROXY_URL`, `AI_API_KEY` | For the implemented `bedrock_proxy` path, use the hosted-tested model, server-only HTTPS proxy URL and pinned proxy credential. See [backend settings](../../Backend/README.md#configuration) for direct Bedrock or OpenAI-compatible options. |
+| API | `AI_CUSTOMER_MODEL`, `AI_OPS_MODEL`, `AI_OCR_ENABLED` | Optional tested model overrides, Vietnamese OCR enabled by the API image |
+| API | `AI_TIMEOUT_SECONDS`, `AI_MAX_MODEL_REQUESTS`, `AI_OPS_MAX_MODEL_REQUESTS`, `AI_MAX_TOOL_CALLS`, `AI_DAILY_GLOBAL_LIMIT` | Defaults `20`, `3`, `5`, `4`, `300`. Confirm capacity and approved provider quota before judging. |
 
-Neon is the proposed default managed PostgreSQL and Supabase is the supported alternative. Both publish free plans with resource and availability limits. Create separate development and judging databases/branches. GCP credits apply to eligible GCP services; external database billing is separate. [Neon pricing](https://neon.com/pricing) · [Supabase pricing](https://supabase.com/pricing)
-
-Use direct PostgreSQL initially. Supabase's session pooler is an alternative when direct reachability requires it. Transaction poolers need a deliberate compatibility test for the planned transaction-scoped advisory locks, prepared statements and migration behavior. [Neon pooling](https://neon.com/docs/connect/connection-pooling) · [Supabase connections](https://supabase.com/docs/guides/database/connecting-to-postgres)
-
-## 2. Cloud release prerequisites
-
-- Both images pass local checks and are built from the same recorded source revision.
-- Next runs as a server and listens on `0.0.0.0:$PORT`; FastAPI also binds the Cloud Run port. Build-time frontend constants must not embed server secrets.
-- The Next `/api/[...path]` route forwards only to the configured API URL, attaches a Google ID token with that URL as audience, forwards actor/demo cookies and CSRF/Origin, and preserves multiple Set-Cookie headers. Use `google-auth-library` server-side after verifying compatibility with the installed Next version. Limit upload/request size and reject arbitrary upstream destinations.
-- The API independently checks actor permissions and CSRF even though Cloud Run requires the frontend service identity. Local development can disable the Google ID-token layer for a loopback backend; application permissions remain enforced.
-- The backend image includes Alembic and the maintenance command. Neither schema migration nor fixture seeding runs on ordinary service startup.
-- The app uses private Neon S3 object keys, stable DB persistence and startup-safe connection pools. No uploaded evidence depends on the container filesystem.
-
-Cloud Run supplies PORT and expects the ingress container to listen on the appropriate interface. Next requires a server-capable image for this topology. [Cloud Run container contract](https://docs.cloud.google.com/run/docs/container-contract)
-
-## 3. Runtime configuration
-
-The S3 adapter and bounded-runner settings below are planned; they are not implemented by this documentation revision. Use these commands only after the corresponding application tasks and local checks pass.
-
-| Variable / secret | Consumer | Proposed value or source | Meaning |
-| --- | --- | --- | --- |
-| `APP_ENV` | API, jobs | `production` | Secure cookies and production error handling |
-| `PORT` | Both services | Cloud Run injects `8080` | Container listener |
-| `PUBLIC_APP_ORIGIN` | API | Exact frontend HTTPS origin | Origin and CSRF validation |
-| `API_BASE_URL` | Next server | Exact private API Cloud Run URL | Upstream fixed by configuration |
-| `API_REQUIRE_ID_TOKEN` | Next server | `true` in cloud | Attach frontend service identity token |
-| `DATABASE_URL` | API, migration, maintenance | Different versioned Secret Manager secrets | Restricted app, migration owner or maintenance connection respectively |
-| `DB_POOL_SIZE` | API | `3` initially | Connections per container process |
-| `DB_MAX_OVERFLOW` | API | `2` initially | Bounded overflow, checked against total DB limit |
-| `EVIDENCE_BUCKET` | API, maintenance | Private Neon bucket name | Original evidence object store |
-| `EVIDENCE_STORE` | API, maintenance | `s3` | Planned storage adapter |
-| `AWS_ENDPOINT_URL_S3`, `AWS_REGION` | API, maintenance | Selected Neon branch endpoint/region | Planned custom S3 endpoint and path-style addressing |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | API, maintenance | Versioned Secret Manager secrets | Scoped Neon storage credentials, never browser variables |
-| `AI_PROVIDER`, `AI_MODEL` | API | Chosen after live smoke call | Actual inference integration |
-| `AI_API_KEY` | API | Secret Manager | Provider credential, never a NEXT_PUBLIC value |
-| `AI_TIMEOUT_SECONDS` | API | `20` | Shared deadline for all model requests, tools and retry |
-| `AI_MAX_MODEL_REQUESTS`, `AI_MAX_TOOL_CALLS` | API | `3`, `4` | Planned model-request/tool-execution caps per logical run |
-| `AI_MAX_OUTPUT_TOKENS` | API | `1600` | Planned per-request output cap; measure truncation |
-| `HOLD_TTL_SECONDS` | API, maintenance | `900` | Hold lifetime |
-| `DRAFT_TTL_SECONDS` | API, maintenance | `1800` | Draft lifetime |
-| `ASSESSMENT_TTL_SECONDS` | API | `300` | Acknowledgement lifetime |
-| `AI_SANDBOX_HOURLY_LIMIT` | API | `20` | Analysis requests per sandbox per hour |
-| `GROUP_SANDBOX_HOURLY_LIMIT` | API | `5` | Logical Ops investigations per sandbox per hour; historical setting name |
-| `AI_DAILY_GLOBAL_LIMIT` | API | `300` initially | Actual outbound model requests/day, including every loop request/retry |
-
-The implementation must use these names consistently in settings, environment examples and deployment files. A provider using workload identity may replace AI_API_KEY with its scoped service permissions; record that decision and remove unused key configuration. Never log secret values or complete connection URLs.
-
-Store DB URLs using `postgresql+psycopg://`, URI-encoded credentials and provider TLS settings, with `sslmode=require` as the baseline. The API, migration job and maintenance job use separate database users. With Supabase, configure exposed schemas/RLS appropriately or disable the unused Data API. The browser uses FastAPI rather than a public database connection.
+Inject secrets only into the containers and jobs that need them. Keep role passwords, full URLs, provider secrets and evidence credentials out of build contexts, Git and logs. Record version IDs alongside image digests. [Cloud Run secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets)
 
 ## 4. Provision resources
 
-Examples below use placeholders and non-secret names. Select an existing billed GCP project and verify the external database's actual quotas before execution.
+1. Confirm the GCP project, regional availability and quota, billing and budget, Cloud SQL edition and capacity, and project policy for public Cloud Run ingress, public-IP Cloud SQL and HMAC keys. Enable Cloud Run, Cloud SQL Admin, Artifact Registry, Secret Manager, Cloud Storage and Cloud Scheduler APIs. Enable Cloud Build only if using it.
+2. Create or reuse the approved registry and provision Cloud SQL PostgreSQL 16. For a short demo, consider single-zone Enterprise if the team accepts the availability tradeoff. Enable automated backups, point-in-time recovery and deletion protection. Set the maintenance window outside judging and record backup retention.
+3. For the default connector path, select public IP with **no authorized networks** and use the Cloud Run Cloud SQL Unix socket. Cloud SQL Auth Proxy authenticates the workload and encrypts the service-to-database hop. When policy requires private IP, configure the approved VPC setup and use Direct VPC egress with private-ranges-only routing as appropriate. Verify access for the service, both jobs and the provisioning host. For direct private PostgreSQL use CA-verified TLS configured for the database endpoint. Estimate the network route separately. Direct VPC egress avoids a dedicated connector’s compute, while subnet usage, transfer and PSC can affect costs. [Cloud SQL connectivity](https://docs.cloud.google.com/sql/docs/postgres/connect-run) · [Private IP options](https://docs.cloud.google.com/sql/docs/postgres/private-ip) · [Direct VPC egress](https://docs.cloud.google.com/run/docs/configuring/vpc-direct-vpc)
+4. Create `guardian` and a private evidence bucket. Confirm object soft-delete and retention settings meet cleanup requirements and fit the cost estimate. Configure the tested storage adapter and use synthetic evidence for compatibility checks. [Cloud Storage soft delete](https://docs.cloud.google.com/storage/docs/soft-delete)
+
+## 5. Grant runtime and database access
+
+| Identity | Access |
+| --- | --- |
+| `guardian-app` service account | `roles/cloudsql.client` for built-in socket access and `roles/secretmanager.secretAccessor` on the required API secrets. The multi-container revision shares the service account. In the automated v1 manifest, the `run.googleapis.com/cloudsql-instances` annotation attaches the socket to the workload; inject pinned database/AI/evidence secret variables only in the API container. |
+| `guardian-migrate`, `guardian-maintenance` service accounts | `roles/cloudsql.client` and per-secret `roles/secretmanager.secretAccessor` for their own DB URLs. Maintenance also needs its storage configuration. |
+| `guardian-scheduler` service account | `roles/run.invoker` on the maintenance job only |
+| Storage principals | API needs object create, get and delete, including failure cleanup. Maintenance needs idempotent object deletion. Scope roles to the bucket. For the XML path, use per-workload service-account HMAC keys. For native GCS, grant the workload service accounts the bucket permissions directly. |
+| Deployment operator | Reviewed deployment and registry permissions, `iam.serviceAccounts.actAs` on deployed service accounts, authorized provisioning access and `roles/cloudsql.client` for an operator-hosted Cloud SQL Auth Proxy if selected. |
+
+Create four separate PostgreSQL logins for migration, API, suite provisioning and maintenance. Use SQL or assign explicit custom database roles when creating Cloud SQL users. Built-in users created through the Cloud SQL API without role selection can receive `cloudsqlsuperuser` automatically. The migration role owns application schema objects. Have the DB admin enable `pgcrypto` in `guardian` if the migration role cannot create the extension. Grant the API intended table rights and append-only ledger/audit access. Grant provisioning fixture and account writes. Grant maintenance the reads, updates and purge rights exercised by the maintenance CLI, and validate all roles using their actual credentials. Review future-object grants with each migration. [Cloud SQL PostgreSQL roles](https://docs.cloud.google.com/sql/docs/postgres/users) · [Supported extensions](https://docs.cloud.google.com/sql/docs/postgres/extensions) · [Cloud Storage IAM permissions](https://docs.cloud.google.com/storage/docs/access-control/iam-roles)
+
+For each Cloud Run workload using the built-in socket, store a URL in this format. URI-encode the login and password as needed. `host` is the local socket directory and the managed connector handles transport TLS. The 2nd-generation runtime supports Cloud SQL Auth Proxy v2 for the Cloud SQL server CA options.
+
+```text
+postgresql+psycopg://USER:ENCODED_PASSWORD@/guardian?host=/cloudsql/PROJECT:REGION:INSTANCE
+```
+
+Check `SHOW max_connections` and `pg_stat_activity` with the actual database sizing. A single API worker can hold `3 + 2 = 5` connections per instance. Start with a maximum of two instances and concurrency 10 per instance, then load-test representative judge traffic. Two overlapping revisions can use about 20 API connections at that configuration before adding scheduled executions, migrations, provisioning, admins and surge headroom. The Cloud Run integration caps connections per instance at 100, and Cloud SQL has its own lower or higher capacity depending on instance settings. Configure alerts and recalculate before changing workers, pools or scaling. [Cloud SQL Cloud Run limits](https://docs.cloud.google.com/sql/docs/postgres/connect-run#connection_limits) · [Cloud Run maximum instances](https://docs.cloud.google.com/run/docs/configuring/max-instances-limits)
+
+## 6. Build, migrate, provision and deploy
+
+The snippets below are Bash templates for the selected socket path. Replace placeholders after approving the target and checking existing resources. The operator runs all cloud commands.
 
 ```bash
-export PROJECT_ID='replace-with-team-project'
+export PROJECT_ID='TEAM_PROJECT'
 export REGION='asia-southeast1'
-export EVIDENCE_BUCKET='uploads'
-export STORAGE_ENDPOINT='https://replace-with-branch-storage-endpoint'
-export STORAGE_REGION='ap-southeast-1'
+export INSTANCE_CONNECTION_NAME='TEAM_PROJECT:asia-southeast1:guardian-judge'
 export REGISTRY="${REGION}-docker.pkg.dev/${PROJECT_ID}/guardian"
+export RELEASE_SHA="$(git rev-parse HEAD)"
 
-gcloud config set project "$PROJECT_ID"
-gcloud services enable run.googleapis.com artifactregistry.googleapis.com cloudbuild.googleapis.com secretmanager.googleapis.com cloudscheduler.googleapis.com
-
-gcloud artifacts repositories create guardian --repository-format=docker --location="$REGION"
-
-
-for account in guardian-web guardian-api guardian-migrate guardian-maintenance guardian-scheduler; do
-  gcloud iam service-accounts create "$account"
-done
+gcloud auth configure-docker "${REGION}-docker.pkg.dev"
+docker buildx build --platform linux/amd64 --push -t "$REGISTRY/api:$RELEASE_SHA" ./Backend
+docker buildx build --platform linux/amd64 --push \
+  --build-arg BACKEND_ORIGIN=http://127.0.0.1:8081 \
+  --build-arg NEXT_PUBLIC_API_BASE_URL=/api/v1 \
+  -t "$REGISTRY/web:$RELEASE_SHA" ./Frontend
 ```
 
-These create commands are first-provisioning examples. Inspect existing resources before reusing them. In the Neon console, create the project and separate dev/demo branches, then obtain direct TLS connection strings. With Supabase, use separate environments permitted by the plan and direct/session endpoints. Verify PostgreSQL 16+ and extension permissions before migration.
-
-Use a provider-authorized owner connection to create `guardian_app`, `guardian_migrate` and `guardian_maintenance` users with unique passwords. Migration owns application objects. The application needs table reads, intended business updates and ledger/audit inserts, with no routine update/delete permission on ledger/audit. Maintenance additionally needs expired-sandbox cleanup permissions. Configure matching default privileges for future migrations.
-
-In the Neon console, create a private uploads bucket and a branch-scoped storage credential. Copy its actual endpoint/region and use boto3 path-style addressing. Verify upload/read/delete from the backend. Do not make evidence public for model access. [Neon setup](https://neon.com/docs/storage/get-started) and [S3 compatibility](https://neon.com/docs/storage/s3-compatibility).
-
-Create Secret Manager secrets `guardian-evidence-access-key-id`, `guardian-evidence-secret-access-key`, `guardian-app-database-url`, `guardian-migration-database-url`, `guardian-maintenance-database-url` and `guardian-ai-api-key`. Add values through the secure console or a protected local input file. Pin secret version numbers in the release manifest; the examples assume version `1`. Passwords and secret contents are absent from shell history and source control.
-
-## 5. Grant runtime access
+Record both digests. Set `API_IMAGE` and `WEB_IMAGE` to the resulting `IMAGE@sha256:DIGEST` references. Version `1` in the example is a placeholder for the recorded secret version.
 
 ```bash
-export WEB_SA="guardian-web@${PROJECT_ID}.iam.gserviceaccount.com"
-export API_SA="guardian-api@${PROJECT_ID}.iam.gserviceaccount.com"
-export MIGRATE_SA="guardian-migrate@${PROJECT_ID}.iam.gserviceaccount.com"
-export MAINT_SA="guardian-maintenance@${PROJECT_ID}.iam.gserviceaccount.com"
-export SCHED_SA="guardian-scheduler@${PROJECT_ID}.iam.gserviceaccount.com"
-
-gcloud secrets add-iam-policy-binding guardian-app-database-url --member="serviceAccount:${API_SA}" --role=roles/secretmanager.secretAccessor
-gcloud secrets add-iam-policy-binding guardian-ai-api-key --member="serviceAccount:${API_SA}" --role=roles/secretmanager.secretAccessor
-gcloud secrets add-iam-policy-binding guardian-migration-database-url --member="serviceAccount:${MIGRATE_SA}" --role=roles/secretmanager.secretAccessor
-gcloud secrets add-iam-policy-binding guardian-maintenance-database-url --member="serviceAccount:${MAINT_SA}" --role=roles/secretmanager.secretAccessor
-
-for secret in guardian-evidence-access-key-id guardian-evidence-secret-access-key; do
-  gcloud secrets add-iam-policy-binding "$secret" --member="serviceAccount:${API_SA}" --role=roles/secretmanager.secretAccessor
-  gcloud secrets add-iam-policy-binding "$secret" --member="serviceAccount:${MAINT_SA}" --role=roles/secretmanager.secretAccessor
-done
-
+gcloud run jobs deploy guardian-migrate \
+  --project="$PROJECT_ID" --region="$REGION" --image="$API_IMAGE" \
+  --service-account="guardian-migrate@$PROJECT_ID.iam.gserviceaccount.com" \
+  --set-cloudsql-instances="$INSTANCE_CONNECTION_NAME" \
+  --set-secrets=DATABASE_URL=guardian-migration-database-url:1 \
+  --set-env-vars=APP_ENV=production,DB_POOL_SIZE=1,DB_MAX_OVERFLOW=0 \
+  --command=python --args=-m,alembic,upgrade,head \
+  --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=300s
+gcloud run jobs execute guardian-migrate --project="$PROJECT_ID" --region="$REGION" --wait
 ```
 
-Give the deployment operator only the administration/build/service-account-use permissions needed to create and release these resources. Build execution identity depends on project settings; verify its Artifact Registry write permission and build-log destination if a build fails. Runtime services do not need project Owner/Editor.
+Confirm a successful job and `SELECT version_num FROM alembic_version` returning `0002_judge_auth`. Take an on-demand backup before any migration on an existing database. Verify schema and role grants, then apply the existing private suite from a protected provisioning host through the approved connector or private path. A local Cloud SQL Auth Proxy can provide a loopback PostgreSQL port using the operator’s authorized Google identity. Use the provisioning DB credential and confirm the destination before running `uv run python -m app.provision_judge_suite apply --suite PRIVATE_SUITE_DIRECTORY` from `Backend/`. A fresh suite creates 30 workspaces and 180 accounts. Preserve the individual handouts and manifests outside Cloud Run images, Git and CI logs. [Judge suite instructions](release-1.6.md#provision-the-judge-suite) · [Cloud SQL Auth Proxy](https://docs.cloud.google.com/sql/docs/postgres/connect-auth-proxy) · [Cloud Run Job deploy options](https://docs.cloud.google.com/sdk/gcloud/reference/run/jobs/deploy)
 
-GCP service identity authorizes access to Secret Manager. The scoped Neon credential authorizes external S3 storage; GCP IAM does not grant bucket access by itself. Keep the Neon bucket Private and validate resource ownership before serving evidence bytes. API needs storage read/write, maintenance needs read/delete; separate scoped credentials may be introduced before release if supported.
+If running provisioning from the backend image on that host, mount the suite read-only outside `/app` and ensure the container can reach the approved database path. Use `python -m app.provision_judge_suite apply --suite PRIVATE_MOUNT_PATH`.
 
-## 6. Build, migrate and deploy in order
+The current CI/CD workflow renders a Cloud Run v1 service manifest with a second-generation execution environment and the workload-level Cloud SQL annotation described above. For an independent manual deployment using the console or a reviewed v2 manifest:
 
-Run from the repository root after the Dockerfiles exist and tests pass. The backend Dockerfile uses Backend as its build context and frontend uses Frontend.
-
-```bash
-export RELEASE_SHA="$(git rev-parse --short=12 HEAD)"
-export API_IMAGE="${REGISTRY}/api:${RELEASE_SHA}"
-export WEB_IMAGE="${REGISTRY}/web:${RELEASE_SHA}"
-
-gcloud builds submit ./Backend --tag="$API_IMAGE"
-gcloud builds submit ./Frontend --tag="$WEB_IMAGE"
-
-gcloud run jobs deploy guardian-migrate --image="$API_IMAGE" --region="$REGION" --service-account="$MIGRATE_SA" --set-secrets=DATABASE_URL=guardian-migration-database-url:1 --set-env-vars=APP_ENV=production --command=python --args=-m,alembic,upgrade,head --tasks=1 --parallelism=1 --max-retries=0 --task-timeout=300s
-
-gcloud run jobs execute guardian-migrate --region="$REGION" --wait
-```
-
-Stop the release if migration fails. Check the migration execution result and schema version. Never run one migration per web container. Alembic must be able to load the database settings without requiring a model key or frontend origin. Record a pre-migration backup for releases that change an existing schema.
-
-First deploy the private API using a deliberately nonmatching temporary app origin. This denies browser mutations until the final frontend URL is known. The image must already contain its actual provider adapter; replace provider/model variables after the smoke-call choice.
-
-```bash
-export AI_PROVIDER='replace-with-implemented-provider'
-export AI_MODEL='replace-with-tested-model-id'
-
-gcloud run deploy guardian-api --image="$API_IMAGE" --region="$REGION" --service-account="$API_SA" --no-allow-unauthenticated --set-secrets=DATABASE_URL=guardian-app-database-url:1,AI_API_KEY=guardian-ai-api-key:1,AWS_ACCESS_KEY_ID=guardian-evidence-access-key-id:1,AWS_SECRET_ACCESS_KEY=guardian-evidence-secret-access-key:1 --set-env-vars="APP_ENV=production,PUBLIC_APP_ORIGIN=https://bootstrap.invalid,EVIDENCE_STORE=s3,EVIDENCE_BUCKET=${EVIDENCE_BUCKET},AWS_ENDPOINT_URL_S3=${STORAGE_ENDPOINT},AWS_REGION=${STORAGE_REGION},AI_PROVIDER=${AI_PROVIDER},AI_MODEL=${AI_MODEL},DB_POOL_SIZE=3,DB_MAX_OVERFLOW=2,AI_TIMEOUT_SECONDS=20,AI_MAX_MODEL_REQUESTS=3,AI_MAX_TOOL_CALLS=4,AI_MAX_OUTPUT_TOKENS=1600,HOLD_TTL_SECONDS=900,DRAFT_TTL_SECONDS=1800,ASSESSMENT_TTL_SECONDS=300,AI_SANDBOX_HOURLY_LIMIT=20,GROUP_SANDBOX_HOURLY_LIMIT=5,AI_DAILY_GLOBAL_LIMIT=300" --port=8080 --cpu=1 --memory=512Mi --concurrency=20 --min-instances=0 --max-instances=2 --timeout=60s
-
-export API_URL="$(gcloud run services describe guardian-api --region="$REGION" --format='value(status.url)')"
-
-gcloud run services add-iam-policy-binding guardian-api --region="$REGION" --member="serviceAccount:${WEB_SA}" --role=roles/run.invoker
-
-gcloud run deploy guardian-web --image="$WEB_IMAGE" --region="$REGION" --service-account="$WEB_SA" --allow-unauthenticated --set-env-vars="API_BASE_URL=${API_URL},API_REQUIRE_ID_TOKEN=true" --port=8080 --cpu=1 --memory=512Mi --concurrency=20 --min-instances=0 --max-instances=2 --timeout=60s
-
-export WEB_URL="$(gcloud run services describe guardian-web --region="$REGION" --format='value(status.url)')"
-
-gcloud run services update guardian-api --region="$REGION" --update-env-vars="PUBLIC_APP_ORIGIN=${WEB_URL}"
-
-curl --fail-with-body "${WEB_URL}/api/v1/health"
-```
-
-Validate the frontend timeout/proxy can wait for the bounded 20-second model call. Keep connection pools bounded to the DB capacity, including old/new revisions during rollout and migration/maintenance connections. Request concurrency above is a starting configuration, subject to measured memory, DB and provider behavior. [Deploying images](https://docs.cloud.google.com/run/docs/deploying) · [Service identity authentication](https://docs.cloud.google.com/run/docs/authenticating/service-to-service) · [Secret injection](https://docs.cloud.google.com/run/docs/configuring/services/secrets)
+- Set the service account to `guardian-app`. Set the ingress container `web` to `WEB_IMAGE` and port `8080`. Use `API_IMAGE` for the sidecar `api`, with `PORT=8081` and the API runtime settings. Define a `cloudSqlInstance` volume for the instance and mount it at `/cloudsql` in `api`. Configure API HTTP startup probe `/api/v1/health` at port `8081` and web startup dependency on API. Health verifies process startup. An authenticated read and mutation verify the database.
+- Start with one API worker, 60-second request timeout and concurrency/instance limits from §5. Verify the frontend proxy and serving platform permit the actual test payload and the bounded provider latency. Keep scale-to-zero outside the event if accepted. Decide whether to prewarm or keep one minimum instance for judging based on cold-start checks and cost.
+- Keep Cloud Run IAM invocation restricted during first deploy if the public origin is unknown. Read the stable URL with `gcloud run services describe guardian --project="$PROJECT_ID" --region="$REGION" --format='value(status.url)'`. Set `PUBLIC_APP_ORIGIN` to that URL or the approved custom HTTPS origin and roll out. Enable approved public Cloud Run invocation for the judge browser, with FastAPI judge authentication and exact Origin/CSRF rules still enforced. Keep any obsolete API service private and ensure it has no traffic path from the browser. [Cloud Run startup order](https://docs.cloud.google.com/run/docs/configuring/services/containers#configure-container-startup-order) · [Cloud Run volume reference](https://docs.cloud.google.com/run/docs/reference/rest/v2/Volume) · [Public Cloud Run access](https://docs.cloud.google.com/run/docs/authenticating/public)
 
 ## 7. Expiry and retention job
 
-Implement `Backend/app/maintenance.py` as an idempotent one-shot CLI. Invocation `python -m app.maintenance` expires due drafts/holds using the shared transfer service, marks abandoned PENDING AI runs TIMED_OUT, and removes expired sandbox evidence/data after the retention grace period. Start stale-AI reconciliation at 120 seconds so an active 20-second analysis is not interrupted. Multiple executions can overlap safely through database locks.
+Deploy `guardian-maintenance` with one container from `API_IMAGE`, its own identity, socket attachment, DB secret and chosen storage settings. Use `python -m app.maintenance`, one task, parallelism one, a bounded task timeout and zero immediate retries during the demo. Set the DB job pool to one. Execute manually with `gcloud run jobs execute guardian-maintenance --project="$PROJECT_ID" --region="$REGION" --wait` and verify the exit status and counters.
 
-```bash
-gcloud run jobs deploy guardian-maintenance --image="$API_IMAGE" --region="$REGION" --service-account="$MAINT_SA" --set-secrets=DATABASE_URL=guardian-maintenance-database-url:1,AWS_ACCESS_KEY_ID=guardian-evidence-access-key-id:1,AWS_SECRET_ACCESS_KEY=guardian-evidence-secret-access-key:1 --set-env-vars="APP_ENV=production,EVIDENCE_STORE=s3,EVIDENCE_BUCKET=${EVIDENCE_BUCKET},AWS_ENDPOINT_URL_S3=${STORAGE_ENDPOINT},AWS_REGION=${STORAGE_REGION},HOLD_TTL_SECONDS=900,DRAFT_TTL_SECONDS=1800" --command=python --args=-m,app.maintenance --tasks=1 --parallelism=1 --max-retries=1 --task-timeout=120s
-
-gcloud run jobs add-iam-policy-binding guardian-maintenance --region="$REGION" --member="serviceAccount:${SCHED_SA}" --role=roles/run.invoker
-
-gcloud run jobs execute guardian-maintenance --region="$REGION" --wait
-
-gcloud scheduler jobs create http guardian-maintenance-minute --location="$REGION" --schedule='* * * * *' --time-zone='Asia/Bangkok' --uri="https://run.googleapis.com/v2/projects/${PROJECT_ID}/locations/${REGION}/jobs/guardian-maintenance:run" --http-method=POST --oauth-service-account-email="$SCHED_SA" --message-body='{}'
-```
-
-The Scheduler calls the authenticated Google API using OAuth. Confirm one actual scheduled execution and its job result. Endpoint reconciliation still checks deadlines when the scheduled execution is delayed. A Cloud Run web process's idle background loop is insufficient to guarantee expiry. [Scheduling Cloud Run jobs](https://docs.cloud.google.com/run/docs/execute/jobs-on-schedule)
+Grant the dedicated Scheduler identity `roles/run.invoker` on that job. Schedule an OAuth-authenticated POST every minute at `https://run.googleapis.com/v2/projects/PROJECT_ID/locations/REGION/jobs/guardian-maintenance:run` with JSON body `{}` and the `Asia/Bangkok` time zone. Verify the completed Cloud Run execution, since Scheduler delivery alone shows job launch. Monitor overlapping executions, stale work, failed cleanup and expiration sweep lag. Maintenance retains the sandbox and DB evidence keys when blob deletion fails so subsequent executions can retry. The CLI uses a 24-hour grace window for expired sandboxes. [Execute Cloud Run jobs on a schedule](https://docs.cloud.google.com/run/docs/execute/jobs-on-schedule)
 
 ## 8. Hosted acceptance gates
 
-| Gate | Check | Owner |
-| --- | --- | --- |
-| Runtime | Both services bind PORT, start without embedded secrets and pass health through the frontend origin | Dev A/B |
-| Private API | Unauthenticated direct API request is denied; frontend identity reaches it successfully | Dev A |
-| Sessions | Bootstrap sets cookies through the proxy; CSRF is honored; switching actors updates visible data | Dev B |
-| Data | Migration version is head; two fresh sandboxes remain isolated after service restart | Dev A |
-| Evidence | Valid upload persists across restart; public bucket URL and another sandbox cannot read it | Dev A/B |
-| AI | Live model call succeeds with measured latency; timeout still permits cancellation and official facts | Dev B |
-| Money | Hold, cancel, clearance/reconfirm, expiry and refund replay maintain exact balances | Dev A |
-| Maintenance | One scheduled job actually expires a due test hold and releases its reservation | Dev A |
-| Demo | BA completes MAIN_REFUND without developer narration; notices reach only the derived cohort | BA |
-| Delivery | Live URL works from a clean browser; guide/video use the same submitted revision | All |
+Use a disposable smoke workspace and a separate untouched judge workspace. Record timestamp, revision, check, result, and request ID where available.
 
-## 9. Cost and monitoring
+1. From the stable public origin, `GET /api/v1/health` returns `{"status":"ok"}` and `GET /api/v1/auth/mode` reports `judge`. Verify an anonymous protected request fails, no standalone API ingress exists, the judge sign-in requires its credentials, and demo-control endpoints deny access in judge mode.
+2. Log in and reload. Validate Secure, HttpOnly and SameSite=Lax session cookies. Test valid and missing or invalid CSRF, wrong Origin, logout, and revoked sessions. Verify hosted responses preserve status and cookie updates without shared caching of user data.
+3. Complete the 20,000 VND transfer and receipt acceptance from the [release handoff](release-1.6.md#hosted-acceptance-before-distribution), including persistence and fresh workspace isolation. Review PostgreSQL concurrency checks and load-test parallel judge requests within the deployed connection budget.
+4. Run J-03 and J-04 with a real provider and synthetic Vietnamese screenshot. Verify an actual Customer analysis, authorized evidence fetch, cross-workspace denial, and Ops investigation and notification. Check the configured model, OCR outcome, expiry, and any timeout/rate-limit signals. [Judge UAT](uat-guide.md#j-03--đối-chiếu-tin-nhắnảnh-và-gửi-báo-cáo)
+5. Confirm maintenance succeeds over multiple scheduled executions. With disposable data, verify transfer and stale AI-run reconciliation, expired-sandbox access denial, and scheduled object and row removal after the grace period. Confirm the database recovery point and the rollback revision. Release the judge URL and private per-judge handouts only after these checks pass.
 
-Verify the reported GCP credit balance and service eligibility. Neon/Supabase and an external model provider have separate billing/quota controls. The free database tier is a starting option; estimate judging traffic and storage before relying on it.
+## 9. Cost, monitoring and recovery
 
-| Service | Cost-control action |
-| --- | --- |
-| Neon PostgreSQL | Check compute, storage, connection limits and idle behavior for the actual plan |
-| Supabase alternative | Check free-project quotas and inactivity pausing before judging |
-| Cloud Run | Start at zero minimum/two maximum instances per service and measure maintenance-job startup cost |
-| Neon Object Storage, registry and builds | Keep evidence/log retention bounded and inspect image storage |
-| Model provider | Enforce quotas and inspect actual token/image costs |
-
-Inspect all provider usage daily. One warm frontend/API instance during judging is an optional measured cost decision. Limits at each provider should complement application quotas.
-
-Set billing alerts at 50%, 80% and 95% of the agreed budget. An alerts-only budget does not cap spending; use explicit instance/call/storage limits and review spend-cap availability in the actual account. [Cloud Billing budgets](https://docs.cloud.google.com/billing/docs/how-to/budgets)
-
-Monitor service 5xx, provider timeouts/quota failures, pool exhaustion, failed job executions, due-held transfers and storage cleanup errors. Keep a release log with image digests, migration head, secret version references, service revision IDs, job image and public URL. Redact raw customer text, account numbers and credentials from routine logs.
-
-## 10. Release, rollback and judging availability
-
-1. Run local/build/behavior checks and save evaluation results before tagging the release.
-2. Make additive DB changes before deploying callers that require them. Keep prior service revisions compatible until rollback is no longer needed.
-3. Record both service revision names and image digests. If a new revision fails, route traffic to the last known compatible revision with `gcloud run services update-traffic <service> --region="$REGION" --to-revisions=<previous-revision>=100`.
-4. App rollback does not reverse DB writes or migrations. For a destructive migration, review a restore/roll-forward plan before executing it. Prefer additive changes during the contest.
-5. Database recovery uses the selected provider's available backup/branch capabilities, validation in a separate database, then updated versioned secrets and service revisions. Verify recovery availability for the actual plan and check all sessions/hold deadlines after recovery.
-6. Keep the submitted frontend/API images and schema revision reachable through the judging period. Record submission at 3 December 2026, 23:59:59 Asia/Bangkok; the local rules list online judging during 4–11 December. Freeze the submitted artifact rather than letting a routine dev push silently replace it.
-7. After judging, review budget, retention, provider recovery and archive requirements before removing resources. Resource cleanup is a deliberate separate operation.
-
-## 11. Troubleshooting
-
-| Symptom | Likely checks |
-| --- | --- |
-| Frontend page loads but API proxy returns 403 | API URL audience, frontend service account run.invoker binding, ID-token attachment |
-| Bootstrap succeeds but next action is 401/403 | Multiple Set-Cookie forwarding, cookie path/Secure flags, actor CSRF, allowed public Origin |
-| Cloud Run cannot start | PORT/interface binding, runtime entry point, required secret accessor permission, application logs |
-| API cannot connect to DB | Provider project activity, direct/session endpoint, TLS, network reachability, user grants, URI encoding and connection capacity |
-| First model call fails | Provider access, selected model ID/region, key version, provider billing and quota |
-| Evidence disappears after deploy | Uploaded to ephemeral disk instead of private Neon storage, or wrong branch/endpoint/credential/object scope |
-| Held balance never releases | Job IAM/schedule execution, shared expiry transaction, endpoint reconciliation and database time |
-| Corrected policy still holds transfer | Existing held instruction requires explicit review/cancel; revocation alone does not send money |
+- Estimate actual project cost before provisioning using current regional rates. Include Cloud SQL compute, storage, backup/retention, HA if needed, two Cloud Run containers per instance, per-minute Job executions, warm instances, Artifact Registry, Scheduler, Secret Manager, Storage operations and retention, network, and provider billing. Record the stop/retention date, owner and expected residual charges. Set billing alerts and verify credit eligibility with the project owner. [Cloud SQL pricing](https://cloud.google.com/sql/pricing?hl=en) · [Cloud Run pricing](https://cloud.google.com/run/pricing) · [Cloud Storage pricing](https://cloud.google.com/storage/pricing)
+- Watch Cloud Run and provider error rates, latency and AI capacity, Cloud SQL connections and storage, and maintenance completion. Use request IDs to correlate failures. Avoid emitting actor credentials, request bodies, private model output or evidence.
+- Before promoting, record the stable URL, tested compatible prior Cloud Run revision, both release digests, migration head, job config/digest, bucket and secret version IDs, and backup/PITR recovery point. Roll back app traffic to the compatible revision with `gcloud run services update-traffic guardian --project="$PROJECT_ID" --region="$REGION" --to-revisions="PREVIOUS_REVISION=100"`. Restore the prior maintenance configuration if changed. Re-run hosted acceptance. Keep prior secrets valid through the rollback window.
+- App rollback keeps current data. For a faulty schema or data release with no compatible revision, pause writes and maintenance with the operator, restore Cloud SQL into a reviewed recovery target, reconcile evidence objects and lost writes, then reconfigure after validation. Preserve a record of both recovery states. After the demo, pause the schedule and retire judging resources according to the approved retention and recovery window. [Cloud Run rollback](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration) · [Cloud SQL PITR](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/pitr)

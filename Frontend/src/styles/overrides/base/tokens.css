@@ -1,0 +1,76 @@
+/* Deep Navy (#0C1848), Sky Blue (#62A7EA), and Bright Yellow (#F2EA1E) theme tokens (radius: 0). */
+
+html:root {
+  --radius: 0rem;
+
+  --brand-navy: #0c1848;
+  --brand-sky: #62a7ea;
+  --brand-yellow: #f2ea1e;
+
+  --background: #f5f9fe;
+  --foreground: #0c1848;
+  --card: #ffffff;
+  --card-foreground: #0c1848;
+  --popover: #ffffff;
+  --popover-foreground: #0c1848;
+
+  --primary: #0c1848;
+  --primary-foreground: #ffffff;
+
+  --secondary: #e8f2fc;
+  --secondary-foreground: #0c1848;
+  --muted: #eef4fa;
+  --muted-foreground: #4b5b7d;
+  --accent: #dcecfb;
+  --accent-foreground: #0c1848;
+
+  --destructive: #d92d20;
+
+  --border: #cbd9ec;
+  --input: #b9cde6;
+  --ring: #62a7ea;
+
+  --chart-1: #0c1848;
+  --chart-2: #62a7ea;
+  --chart-3: #f2ea1e;
+  --chart-4: #2563eb;
+  --chart-5: #0284c7;
+}
+
+html.dark {
+  --radius: 0rem;
+
+  --brand-navy: #0c1848;
+  --brand-sky: #62a7ea;
+  --brand-yellow: #f2ea1e;
+
+  --background: #070e2b;
+  --foreground: #f2f7fd;
+  --card: #0c1848;
+  --card-foreground: #f2f7fd;
+  --popover: #101f58;
+  --popover-foreground: #f2f7fd;
+
+  --primary: #62a7ea;
+  --primary-foreground: #0c1848;
+
+  --secondary: #152666;
+  --secondary-foreground: #e8f2fc;
+  --muted: #112059;
+  --muted-foreground: #9bb5db;
+  --accent: #1a2f78;
+  --accent-foreground: #f2f7fd;
+
+  --destructive: #f97066;
+
+  --border: #253d8a;
+  --input: #2f4ba0;
+  --sidebar-border: #253d8a;
+  --ring: #62a7ea;
+
+  --chart-1: #62a7ea;
+  --chart-2: #f2ea1e;
+  --chart-3: #93c5fd;
+  --chart-4: #38bdf8;
+  --chart-5: #e0f2fe;
+}

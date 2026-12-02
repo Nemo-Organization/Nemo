@@ -6,6 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ArgumentError
 
+LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -13,16 +15,43 @@ class Settings(BaseSettings):
     )
 
     app_env: Literal["development", "test", "production"] = "development"
+    auth_mode: Literal["demo", "judge"] = Field(
+        default="demo", validation_alias="GUARDIAN_AUTH_MODE"
+    )
     port: int = Field(default=8080, ge=1, le=65535)
     public_app_origin: str = "http://localhost:3000"
     database_url: SecretStr | None = None
     db_pool_size: int = Field(default=3, ge=1, le=20)
     db_max_overflow: int = Field(default=2, ge=0, le=10)
+    db_connect_timeout: int = Field(default=10, ge=1, le=30)
     evidence_bucket: str | None = None
+    evidence_s3_endpoint: str | None = None
+    evidence_s3_region: str = "auto"
+    evidence_s3_access_key_id: SecretStr | None = None
+    evidence_s3_secret_access_key: SecretStr | None = None
     ai_provider: str | None = None
     ai_model: str | None = None
+    ai_customer_model: str | None = None
+    ai_ops_model: str | None = None
     ai_api_key: SecretStr | None = None
+    ai_proxy_url: str | None = None
+    bedrock_region: str = "ap-southeast-1"
+    bedrock_access_key_id: SecretStr | None = None
+    bedrock_secret_access_key: SecretStr | None = None
+    bedrock_session_token: SecretStr | None = None
     ai_timeout_seconds: int = Field(default=20, gt=0)
+    ai_max_model_requests: int = Field(default=3, ge=1, le=10)
+    ai_ops_max_model_requests: int = Field(default=5, ge=1, le=10)
+    ai_max_tool_calls: int = Field(default=4, ge=0, le=10)
+    ai_max_output_tokens: int = Field(default=1600, ge=256, le=8192)
+    ai_max_image_bytes: int = Field(default=5 * 1024 * 1024, gt=0)
+    ai_max_text_chars: int = Field(default=12_000, gt=0)
+    ai_ocr_enabled: bool = False
+    ai_ocr_lang: str = "vie"
+    ai_ocr_timeout_seconds: float = Field(default=3.0, gt=0.1, le=10.0)
+    ai_ocr_tessdata_dir: str | None = None
+    sandbox_ttl_seconds: int = Field(default=86_400, gt=0)
+    session_ttl_seconds: int = Field(default=86_400, gt=0)
     hold_ttl_seconds: int = Field(default=900, gt=0)
     draft_ttl_seconds: int = Field(default=1800, gt=0)
     assessment_ttl_seconds: int = Field(default=300, gt=0)
@@ -48,6 +77,13 @@ class Settings(BaseSettings):
             raise ValueError("PUBLIC_APP_ORIGIN must be one exact HTTP or HTTPS origin")
         _ = parsed.port  # Validate the optional port before accepting the origin.
         return value.rstrip("/")
+
+    @property
+    def cookie_secure(self) -> bool:
+        """Session cookies are Secure everywhere except a non-production loopback HTTP origin."""
+        origin = urlsplit(self.public_app_origin)
+        local_http = origin.scheme == "http" and origin.hostname in LOOPBACK_HOSTS
+        return self.app_env == "production" or not local_http
 
     @field_validator("database_url")
     @classmethod

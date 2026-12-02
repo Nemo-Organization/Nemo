@@ -30,14 +30,12 @@ import { RiskSignalGroup } from "./risk-signal-group";
 export function RiskAssessmentCard({
   transfer,
   isBusy,
-  onReassess,
   onConfirm,
   onCancel,
   onReset,
 }: {
   transfer: TransferDto | null;
   isBusy?: boolean;
-  onReassess: () => void;
   onConfirm: (acknowledgedAssessmentId?: string) => void;
   onCancel: () => void;
   onReset: () => void;
@@ -57,7 +55,6 @@ export function RiskAssessmentCard({
           onAcknowledge={(checked) =>
             setAckedAssessmentId(checked ? transfer.assessment!.id : null)
           }
-          onReassess={onReassess}
           onConfirm={onConfirm}
           onCancel={onCancel}
           onReset={onReset}
@@ -80,7 +77,6 @@ function AssessedTransferCard({
   isBusy,
   acknowledged,
   onAcknowledge,
-  onReassess,
   onConfirm,
   onCancel,
   onReset,
@@ -90,7 +86,6 @@ function AssessedTransferCard({
   isBusy: boolean;
   acknowledged: boolean;
   onAcknowledge: (checked: boolean) => void;
-  onReassess: () => void;
   onConfirm: (acknowledgedAssessmentId?: string) => void;
   onCancel: () => void;
   onReset: () => void;
@@ -276,7 +271,6 @@ function AssessedTransferCard({
         isBusy={isBusy}
         needsAck={needsAck}
         acknowledged={acknowledged}
-        onReassess={onReassess}
         onConfirm={onConfirm}
         onCancel={onCancel}
         onReset={onReset}

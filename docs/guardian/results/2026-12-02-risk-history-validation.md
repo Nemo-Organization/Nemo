@@ -1,6 +1,6 @@
 # History-based risk implementation validation — 2 December 2026
 
-Candidate: `feat/guardian-risk-history-seed`, based on audit commit `9a5c859` after `dev` merge `1ecdacf`. This record accompanies the implementation commit on that branch. Checks ran against the stable application source before commit; subsequent changes were documentation only. No hosted database, Neon data or issued judge workspace was changed. User-owned `TEST/` files were not changed.
+Original candidate: commit `11996fa` on `feat/guardian-risk-history-seed`, based on audit commit `9a5c859` after `dev` merge `1ecdacf`. The original verification below includes a manual reassessment button that was subsequently removed at the user's request; see the follow-up section for current scope. No hosted database, Neon data or issued judge workspace was changed. User-owned `TEST/` files were not changed.
 
 ## Delivered behavior
 
@@ -60,3 +60,11 @@ The delayed-response guard was checked with executable state assertions and sour
 Review changes against `dev`; use this record, [UAT J-12](../uat-guide.md#j-12--hồ-sơ-rủi-ro-theo-lịch-sử-workspace-thử-nghiệm-mới), [seed deployment notes](../seed-deployment-notes.md) and the [GCP runbook](../cloud-deployment.md). Keep web/API images on the same reviewed revision. No push, merge or cloud deploy is part of this local task.
 
 The operator must record the final provisioning SHA/image digest, fixture recipe, target database, batch and creation/expiry times privately. Generate a fresh ten-bundle suite: three scenarios per bundle, thirty isolated workspaces, six accounts each. Preserve old manifests and issued state; the previously generated v1.6 manifests do not pin the seed source. Use separate smoke workspaces, keep the documented checkpoints within the less-than-eighteen-day freshness interval, and distribute individual handouts privately only after hosted acceptance. Cloud SQL/GCS, HTTPS/Secure cookies and hosted provider/storage checks remain operator release gates.
+
+## Follow-up — manual reassessment removed
+
+At the user's request, removed the manual reassessment buttons for DRAFT/RISK_HELD/READY, their handler, unused session getter/state replacement guard and paired VI/EN action labels. Retained the existing creation-time assessment, baseline display, READY warning acknowledgement and automatic confirmation-time risk checks. Backend, seed data, API contract and provisioning behavior were unchanged.
+
+Updated J-12 and the current requirements/design/plan: compare the initial WARN with a newly created draft after a real payment; use two tabs and confirm the old ALLOW for the stale-assessment case. The manual-button browser results above are historical evidence for `11996fa`, not instructions for the current UI.
+
+After removal, strict namespace generation, ESLint, TypeScript, the remaining acknowledgement regression script and production build all passed; 22 pages were generated. Source verification found no remaining reassessment action props/handler/translation keys or unused replacement/session getter. This follow-up was checked by source and frontend tools; no additional browser or backend run was performed for the removal.

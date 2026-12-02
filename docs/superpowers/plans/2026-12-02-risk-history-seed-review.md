@@ -12,6 +12,8 @@ Status: accepted by the user and implemented on `feat/guardian-risk-history-seed
 
 **Spec:** [Design and exact seed arithmetic](../specs/2026-12-02-risk-history-seed-design.md).
 
+**User scope amendment:** remove manual reassessment from the frontend. Preserve baseline display, seeded profiles, READY acknowledgement and automatic confirmation-time checks. The updated UI UAT compares a canceled initial draft with a new draft after a real intermediary payment; API-level same-draft regression coverage remains valid.
+
 ## Global constraints
 
 - Default policy remains all eligible settled outgoing transfers created in the past 30 days, at least five samples, amount >= max(2,000,000, 3 x median). No silent latest-three/latest-five change.
@@ -48,7 +50,7 @@ Status: accepted by the user and implemented on `feat/guardian-risk-history-seed
 
 - [x] Show sample count, history window, median and threshold using the API snapshot for both ALLOW and WARN. Fall back to existing risk presentation when baseline metadata is absent.
 - [x] Explain “at least three times the median” as a multiplier. On insufficient history show the count and minimum five; keep recipient HOLD/WARN visible without labelling behavior normal.
-- [x] Add “Reassess / Đánh giá lại” on active DRAFT/RISK_HELD/READY via the existing `useAssessTransferMutation`. Preserve instruction ID/amount/recipient, update the assessment, clear old acknowledgement by assessment ID and post no money. Reuse current error/current-transfer handling for expiry and state conflicts.
+- [x] Per the user scope amendment, omit the manual reassessment button on DRAFT/RISK_HELD/READY and remove its unused handler/session guard. Keep assessment on creation and automatic current-fact validation on confirmation; a fresh warning assessment requires a fresh acknowledgement.
 - [x] Use baseline-only locale currency formatting with up to one fractional digit. Verify a median of 1,000,000.5 and threshold of 3,000,001.5 render accurately in VI/EN; 3,000,001 is NORMAL and 3,000,002 is ANOMALOUS. Do not change the global integer payment formatter.
 - [x] Check VI/EN and responsive layout using existing cards/tokens. Verify no browser formula can disagree with the backend.
 - [x] Run strict i18n, lint, typecheck and build. Browser-verify the two actors and dynamic cases from Task 3, including a stale open assessment.
@@ -64,7 +66,7 @@ Status: accepted by the user and implemented on `feat/guardian-risk-history-seed
 - [x] Add real HTTP acceptance: same 2,500,000 => Linh WARN/Binh ALLOW; Binh 2,999,999 => ALLOW and 3,000,000 => WARN; 3,200,000 changes WARN to ALLOW after a settled 1,500,000 intermediary.
 - [x] On a separate fresh workspace, assess 3,200,000 after that intermediary, then settle 20,000. Confirming the previously ALLOW draft must return a fresh WARN/acknowledgement requirement, not execute from a cached assessment.
 - [x] Verify sparse An and incoming-only cafe, and all existing refund/hold/notification journeys. Compare normalized data across all 30 newly seeded workspaces and verify retry never resets issued data.
-- [x] Update UAT with actor, recipient, starting state, amount, expected sample count/median/threshold and pre/post balances for every case. Use two same-Binh tabs for the intermediary while the first draft remains active, then click Reassess. State which cases require a fresh smoke workspace and record the less-than-eighteen-day baseline freshness window.
+- [x] Update UAT with actor, recipient, starting state, amount, expected sample count/median/threshold and pre/post balances for every case. Cancel and recreate the draft for the visible WARN-to-ALLOW comparison. Use two same-Binh tabs for the stale-ALLOW confirmation case. State which cases require a fresh smoke workspace and record the less-than-eighteen-day baseline freshness window.
 
 ### Task 4 — Integration and release gate
 

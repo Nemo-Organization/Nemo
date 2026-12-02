@@ -259,7 +259,7 @@ Mỗi case thực hiện trên FE, dùng nút/menu ghi trong bước. “BE mong
 3. Linh còn **9.980.000 VND**. Mở **Sent / Đã gửi** và ghi **Transfer ID / Mã giao dịch**.
 4. An làm mới số dư và lịch sử. Kiểm tra **4.620.000 VND** và biên lai **20.000 VND** từ Linh trong **Received / Đã nhận** với cùng mã giao dịch. Biên lai của An chỉ để xem, không có thao tác xác nhận, hủy hoặc mở bằng chứng của Linh.
 
-Để so sánh rủi ro theo lịch sử và kiểm tra đánh giá lại sau giao dịch, xem [J-12](#j-12--hồ-sơ-rủi-ro-theo-lịch-sử-workspace-thử-nghiệm-mới).
+Để so sánh rủi ro theo lịch sử và kiểm tra rủi ro sau giao dịch, xem [J-12](#j-12--hồ-sơ-rủi-ro-theo-lịch-sử-workspace-thử-nghiệm-mới).
 
 ### J-11 — Kiểm tra phía người nhận khi HOLD và READY
 
@@ -283,9 +283,9 @@ Dùng workspace MAIN_REFUND mới và người nhận không bị hạn chế **
 | An, mới | 2.500.000 | 2 / 200.000 / chưa đủ mẫu | ALLOW, thiếu lịch sử | 4.600.000 → 4.600.000 |
 | Corner Cafe, mới | 2.500.000 | 0 / không có / chưa đủ mẫu | ALLOW, thiếu lịch sử | 1.900.000 → 1.900.000 |
 
-Để kiểm tra thay đổi trên cùng giao dịch, đăng nhập Bình một lần rồi mở hai tab trong cùng phiên trình duyệt và workspace thử nghiệm. Ở tab một tạo bản nháp 3.200.000 VND tới New Contact và đánh giá WARN (7 / 1.000.000 / 3.000.000). Ở tab hai chuyển thực sự 1.500.000 VND tới Home Parcel Service; số dư Bình 5.000.000 → 3.500.000. Trở lại tab một, chọn **Reassess / Đánh giá lại**: cùng mã giao dịch, kết quả ALLOW với 8 mẫu / trung vị 1.100.000 / ngưỡng 3.300.000; đánh giá không ghi tiền. Xác nhận bản nháp thì số dư 3.500.000 → 300.000.
+Để kiểm tra ảnh hưởng của lịch sử mới, đăng nhập Bình trên workspace thử nghiệm mới. Tạo bản nháp 3.200.000 VND tới New Contact và thấy WARN (7 / 1.000.000 / 3.000.000), rồi **Hủy** bản nháp. Chuyển thực sự 1.500.000 VND tới Home Parcel Service; số dư Bình 5.000.000 → 3.500.000. Tạo bản nháp mới 3.200.000 VND tới New Contact: kết quả ALLOW với 8 mẫu / trung vị 1.100.000 / ngưỡng 3.300.000. Đây là mã giao dịch mới; tạo và kiểm tra bản nháp không ghi tiền. Xác nhận bản nháp thì số dư 3.500.000 → 300.000. Giao diện không có nút đánh giá lại; backend luôn tự kiểm tra dữ liệu hiện tại khi xác nhận chuyển.
 
-Dùng workspace thử nghiệm mới khác để kiểm tra ALLOW cũ: chuyển 1.500.000 VND tới Home Parcel Service, tạo và đánh giá bản nháp 3.200.000 VND tới New Contact (ALLOW, 8 / 1.100.000 / 3.300.000). Chuyển tiếp 20.000 VND tới Home Parcel Service: số dư 3.500.000 → 3.480.000. Khi xác nhận bản nháp theo đánh giá cũ, API trả 409 `ACKNOWLEDGEMENT_REQUIRED` và WARN mới (9 / 1.000.000 / 3.000.000); bản nháp vẫn DRAFT, không giữ hoặc chuyển tiền, số dư vẫn 3.480.000. Ghi mã bản nháp, đánh giá và số bút toán trước/sau để đối chiếu.
+Dùng workspace thử nghiệm mới khác để kiểm tra ALLOW cũ. Đăng nhập Bình một lần, mở hai tab trong cùng phiên trình duyệt. Chuyển 1.500.000 VND tới Home Parcel Service, rồi ở tab một tạo bản nháp 3.200.000 VND tới New Contact (ALLOW, 8 / 1.100.000 / 3.300.000). Ở tab hai chuyển tiếp 20.000 VND tới Home Parcel Service: số dư 3.500.000 → 3.480.000. Trở lại tab một và xác nhận bản nháp theo đánh giá cũ: API trả 409 `ACKNOWLEDGEMENT_REQUIRED`, giao diện hiển thị WARN mới (9 / 1.000.000 / 3.000.000) và yêu cầu đọc lại cảnh báo; bản nháp vẫn DRAFT, không giữ hoặc chuyển tiền, số dư vẫn 3.480.000. Ghi mã bản nháp, đánh giá và số bút toán trước/sau để đối chiếu.
 
 ## 4. Ghi kết quả UAT
 

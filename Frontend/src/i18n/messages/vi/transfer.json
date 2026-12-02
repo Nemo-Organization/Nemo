@@ -95,7 +95,6 @@
       "EXPIRED": "Giao dịch đã hết hạn xem xét. Số tiền tạm giữ đã được giải tỏa."
     },
     "recheckToast": "Mức rủi ro đã thay đổi. Vui lòng xem lại và xác nhận cảnh báo mới.",
-    "reassess": "Đánh giá lại",
     "baseline": {
       "title": "Mức cơ sở lịch sử chuyển tiền",
       "history": "{count} giao dịch trong {days} ngày qua",

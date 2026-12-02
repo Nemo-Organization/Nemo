@@ -95,7 +95,6 @@
       "EXPIRED": "Transfer review expired. Reserved funds were released."
     },
     "recheckToast": "Risk assessment changed. Please review and acknowledge the updated warnings.",
-    "reassess": "Reassess",
     "baseline": {
       "title": "Transfer history baseline",
       "history": "{count} transfers in the last {days} days",

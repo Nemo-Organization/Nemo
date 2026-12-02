@@ -2,6 +2,12 @@
 
 Tài liệu này ghi các bước chuẩn bị cho đội deploy sau khi bản lịch sử rủi ro được review và phát hành. Chưa có workspace nào trên Cloud SQL được tạo bởi tài liệu này. Neon chỉ dùng cho development.
 
+## Lượt UAT development ngày 2/12/2026
+
+Đã áp dụng batch riêng `uat-20261202-risk17` lên Neon development từ source `912f231`: 10 bộ, 30 workspace, 180 tài khoản. Seed hoàn tất lúc 18:20:56 +07; hạn dùng 15/12/2026 lúc 23:59:59 +07. Đã đối chiếu toàn bộ mật khẩu với hash, 17 giao dịch seed/workspace, baseline Bình 7 mẫu / trung vị 1.000.000 / ngưỡng 3.000.000 VND, số dư Bình 5.000.000 và Cafe 1.900.000. Ba batch dev cũ được giữ nguyên. Không chạy giao dịch test trên các workspace mới khi xác minh.
+
+Đây là suite UAT development, không phải dữ liệu Cloud SQL hay bộ đã được nghiệm thu cho chấm chính thức. Manifest, handout và hồ sơ provisioning có quyền truy cập riêng ngoài Git. Tài liệu Google Drive của đội UAT điền thông tin đăng nhập tại từng bước; bản trong repository chỉ giữ placeholder. Chạy backend ở `judge` mode theo [hướng dẫn UAT](uat-guide.md#khởi-động-lượt-uat-local-dùng-neon-development), vì việc seed không đổi cấu hình đăng nhập của ứng dụng.
+
 ## Cấu trúc và nguồn dữ liệu
 
 - Một suite gồm 10 bộ giám khảo, mỗi bộ có ba sandbox: `MAIN_REFUND`, `FALSE_POSITIVE` và `INSUFFICIENT_EVIDENCE`. Tổng cộng 30 sandbox, mỗi sandbox sáu tài khoản, tức 180 thông tin đăng nhập.

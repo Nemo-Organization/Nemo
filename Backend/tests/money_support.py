@@ -23,7 +23,7 @@ ORIGIN = {"Origin": TEST_ORIGIN}
 ME = f"{API}/me"
 RECIPIENTS = f"{API}/recipients"
 TRANSFERS = f"{API}/transfers"
-HOLD_LIFETIME = timedelta(minutes=15)
+HOLD_LIFETIME = timedelta(hours=3)
 TERMINAL_EVENTS = ("TRANSFER_SUCCEEDED", "TRANSFER_CANCELED", "TRANSFER_EXPIRED")
 SECRET_MARKERS = ("token", "csrf", "cookie", "secret", "password")
 

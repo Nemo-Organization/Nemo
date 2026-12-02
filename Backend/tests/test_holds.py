@@ -11,8 +11,6 @@ or cancellation use it. Those reconciliations are committed even when the comman
 409, and are audited as SYSTEM TRANSFER_EXPIRED events carrying the triggering request ID.
 """
 
-from datetime import timedelta
-
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
@@ -287,8 +285,9 @@ def test_expiry_sweep_is_scoped_and_idempotent(browser, pg_engine: Engine):
         assert expire_due_transfers(db, None) >= 1
     assert transfer_row(pg_engine, theirs["id"]).status == "EXPIRED"
     assert account_row(pg_engine, other.wallet_id).reserved_vnd == 0
-    assert transfer_row(pg_engine, live["id"]).expires_at - transfer_row(
-        pg_engine, live["id"]
-    ).held_at == timedelta(minutes=15)
+    assert (
+        transfer_row(pg_engine, live["id"]).expires_at - transfer_row(pg_engine, live["id"]).held_at
+        == HOLD_LIFETIME
+    )
     for sandbox_id in (linh.sandbox_id, other.sandbox_id):
         assert_money_invariants(pg_engine, sandbox_id)

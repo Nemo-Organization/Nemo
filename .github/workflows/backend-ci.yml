@@ -19,12 +19,14 @@ on:
       - "docs/guardian/schema.sql"
       - ".github/workflows/backend-ci.yml"
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: backend-ci-${{ github.ref }}
+  # Keep direct CI and reusable release gates in distinct concurrency groups.
+  group: backend-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:

@@ -2,6 +2,8 @@
 
 Tài liệu này ghi các bước chuẩn bị cho đội deploy sau khi bản lịch sử rủi ro được review và phát hành. Chưa có workspace nào trên Cloud SQL được tạo bởi tài liệu này. Neon chỉ dùng cho development.
 
+Luồng GCP tự động hiện tại nằm trong [hướng dẫn thiết lập và vận hành CI/CD](../../deploy/gcp/README.md): release `master` chỉ migrate/deploy; workflow seed riêng chạy thủ công với `new` hoặc `resume`. Seed lấy đúng API digest đang phục vụ, lưu archive riêng tư bất biến trước apply và resume bằng archive gốc, không tạo lại tài khoản. Người vận hành tải guide đã điền 51 vị trí đăng nhập và 10 handout từ bucket, rồi cập nhật/phát bản Drive riêng tư bằng tay. Chưa có project, IAM hoặc hosted UAT được nghiệm thu; lượt Neon và tài liệu Drive hiện tại không đổi. Các lệnh CLI bên dưới dành cho phương án operator-hosted riêng, không chạy song song với workflow production.
+
 ## Lượt UAT development ngày 2/12/2026
 
 Đã áp dụng batch riêng `uat-20261202-risk17` lên Neon development từ source `912f231`: 10 bộ, 30 workspace, 180 tài khoản. Seed hoàn tất lúc 18:20:56 +07; hạn dùng 15/12/2026 lúc 23:59:59 +07. Đã đối chiếu toàn bộ mật khẩu với hash, 17 giao dịch seed/workspace, baseline Bình 7 mẫu / trung vị 1.000.000 / ngưỡng 3.000.000 VND, số dư Bình 5.000.000 và Cafe 1.900.000. Ba batch dev cũ được giữ nguyên. Không chạy giao dịch test trên các workspace mới khi xác minh.

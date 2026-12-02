@@ -1,0 +1,65 @@
+name: Frontend CI
+
+on:
+  pull_request:
+    branches: [dev, master]
+    paths:
+      - "Frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  push:
+    branches: [dev, master]
+    paths:
+      - "Frontend/**"
+      - ".github/workflows/frontend-ci.yml"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # The prefix separates this reusable gate from its release caller.
+  group: frontend-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+    working-directory: Frontend
+
+jobs:
+  test:
+    name: Locales, lint, types, regression and production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_BUILD_STANDALONE: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24" # same Node.js major as Frontend/Dockerfile
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Validate paired locale namespaces
+        run: npm run gen:i18n:strict
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Assessment acknowledgement regression
+        run: node scripts/test-assessment-state.mjs
+
+      - name: Production build
+        run: npm run build

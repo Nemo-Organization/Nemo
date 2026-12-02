@@ -1,0 +1,67 @@
+name: Seed private UAT batch
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Create a new immutable batch or resume its original archive
+        required: true
+        type: choice
+        options: [new, resume]
+      batch:
+        description: Unique batch (1-37 lowercase letters, digits, dot, underscore, hyphen)
+        required: true
+        type: string
+      expires_at:
+        description: New only — future ISO date-time with offset; leave empty for resume
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardian-production-database
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'asia-southeast1' }}
+      GCP_SERVICE: ${{ vars.GCP_SERVICE || 'guardian' }}
+      GCP_ARTIFACT_REPOSITORY: ${{ vars.GCP_ARTIFACT_REPOSITORY || 'guardian' }}
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_SEED_SERVICE_ACCOUNT: ${{ vars.GCP_SEED_SERVICE_ACCOUNT }}
+      GCP_CLOUD_SQL_CONNECTION: ${{ vars.GCP_CLOUD_SQL_CONNECTION }}
+      GCP_DATABASE_NAME: ${{ vars.GCP_DATABASE_NAME || 'guardian' }}
+      GCP_PROVISIONING_DB_SECRET: ${{ vars.GCP_PROVISIONING_DB_SECRET }}
+      GCP_UAT_BUCKET: ${{ vars.GCP_UAT_BUCKET }}
+      GCP_SQL_PROXY_IMAGE: ${{ vars.GCP_SQL_PROXY_IMAGE }}
+      GCP_PUBLIC_APP_ORIGIN: ${{ vars.GCP_PUBLIC_APP_ORIGIN }}
+      GCP_UAT_CONTACT: ${{ vars.GCP_UAT_CONTACT }}
+      SEED_ACTION: ${{ inputs.action }}
+      SEED_BATCH: ${{ inputs.batch }}
+      SEED_EXPIRES_AT: ${{ inputs.expires_at }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate manual request before cloud authentication
+        run: python3 -c "import sys; sys.path.insert(0, 'deploy/gcp'); from seed_uat import Config; import os; Config.from_env(os.environ)"
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SEED_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - name: Persist or resume private suite and apply through Cloud SQL proxy
+        run: python3 deploy/gcp/seed_uat.py

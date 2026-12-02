@@ -1,0 +1,5 @@
+# Short-lived Google GitHub Actions workload credentials.
+gha-creds-*.json
+
+# Local deployment-script check output.
+deploy/**/__pycache__/

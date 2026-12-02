@@ -1,0 +1,70 @@
+name: Deploy GCP
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Also used by the independent seed workflow. Never cancel an active DB operation.
+concurrency:
+  group: guardian-production-database
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    if: github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/backend-ci.yml
+
+  frontend:
+    if: github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/frontend-ci.yml
+
+  deployment-checks:
+    if: github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/deployment-ci.yml
+
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    needs: [backend, frontend, deployment-checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      GCP_REGION: ${{ vars.GCP_REGION || 'asia-southeast1' }}
+      GCP_SERVICE: ${{ vars.GCP_SERVICE || 'guardian' }}
+      GCP_ARTIFACT_REPOSITORY: ${{ vars.GCP_ARTIFACT_REPOSITORY || 'guardian' }}
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      GCP_RUNTIME_SERVICE_ACCOUNT: ${{ vars.GCP_RUNTIME_SERVICE_ACCOUNT }}
+      GCP_MIGRATION_SERVICE_ACCOUNT: ${{ vars.GCP_MIGRATION_SERVICE_ACCOUNT }}
+      GCP_CLOUD_SQL_CONNECTION: ${{ vars.GCP_CLOUD_SQL_CONNECTION }}
+      GCP_DATABASE_NAME: ${{ vars.GCP_DATABASE_NAME || 'guardian' }}
+      GCP_MIGRATION_DB_SECRET: ${{ vars.GCP_MIGRATION_DB_SECRET }}
+      GCP_RUNTIME_DB_SECRET: ${{ vars.GCP_RUNTIME_DB_SECRET }}
+      GCP_PUBLIC_APP_ORIGIN: ${{ vars.GCP_PUBLIC_APP_ORIGIN }}
+      GCP_API_ENV_JSON: ${{ vars.GCP_API_ENV_JSON }}
+      GCP_API_SECRETS_JSON: ${{ vars.GCP_API_SECRETS_JSON }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate release configuration before cloud authentication
+        run: python deploy/gcp/deploy_release.py --check
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      - name: Build, migrate, deploy and smoke test
+        run: python deploy/gcp/deploy_release.py

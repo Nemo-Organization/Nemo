@@ -2,6 +2,8 @@
 
 This plan is for team review and operator execution of the judging release, now API v1.7. Hosted resources and acceptance are pending. Neon is development-only. Start hosted judging with a fresh Cloud SQL database and separately provisioned judge accounts. Follow the current [bulk seed deployment notes](seed-deployment-notes.md) for source pinning and the diverse fixture recipe; the [v1.6 handoff](release-1.6.md) is historical context.
 
+For the current automated path, follow the [GCP CI/CD setup and operations guide](../../deploy/gcp/README.md): one-time resource/IAM/WIF bootstrap, exact GitHub `production` variables, master-only release, and an independent immutable `new`/`resume` UAT batch workflow. The build/migrate/deploy examples below remain operator references; do not run them alongside an active production workflow. GCP targets and hosted acceptance remain unverified. Maintenance and Scheduler still require the separate setup in §7, including image updates when maintenance logic or its schema changes.
+
 ## 1. Target topology
 
 | Resource | Proposal |
@@ -53,7 +55,7 @@ Inject secrets only into the containers and jobs that need them. Keep role passw
 
 | Identity | Access |
 | --- | --- |
-| `guardian-app` service account | `roles/cloudsql.client` for built-in socket access and `roles/secretmanager.secretAccessor` on the required API secrets. The multi-container revision shares the service account. Mount the socket and inject pinned secret versions only in the API container. |
+| `guardian-app` service account | `roles/cloudsql.client` for built-in socket access and `roles/secretmanager.secretAccessor` on the required API secrets. The multi-container revision shares the service account. In the automated v1 manifest, the `run.googleapis.com/cloudsql-instances` annotation attaches the socket to the workload; inject pinned database/AI/evidence secret variables only in the API container. |
 | `guardian-migrate`, `guardian-maintenance` service accounts | `roles/cloudsql.client` and per-secret `roles/secretmanager.secretAccessor` for their own DB URLs. Maintenance also needs its storage configuration. |
 | `guardian-scheduler` service account | `roles/run.invoker` on the maintenance job only |
 | Storage principals | API needs object create, get and delete, including failure cleanup. Maintenance needs idempotent object deletion. Scope roles to the bucket. For the XML path, use per-workload service-account HMAC keys. For native GCS, grant the workload service accounts the bucket permissions directly. |
@@ -106,7 +108,7 @@ Confirm a successful job and `SELECT version_num FROM alembic_version` returning
 
 If running provisioning from the backend image on that host, mount the suite read-only outside `/app` and ensure the container can reach the approved database path. Use `python -m app.provision_judge_suite apply --suite PRIVATE_MOUNT_PATH`.
 
-Deploy a second-generation Cloud Run service using the console or a reviewed v2 manifest:
+The current CI/CD workflow renders a Cloud Run v1 service manifest with a second-generation execution environment and the workload-level Cloud SQL annotation described above. For an independent manual deployment using the console or a reviewed v2 manifest:
 
 - Set the service account to `guardian-app`. Set the ingress container `web` to `WEB_IMAGE` and port `8080`. Use `API_IMAGE` for the sidecar `api`, with `PORT=8081` and the API runtime settings. Define a `cloudSqlInstance` volume for the instance and mount it at `/cloudsql` in `api`. Configure API HTTP startup probe `/api/v1/health` at port `8081` and web startup dependency on API. Health verifies process startup. An authenticated read and mutation verify the database.
 - Start with one API worker, 60-second request timeout and concurrency/instance limits from §5. Verify the frontend proxy and serving platform permit the actual test payload and the bounded provider latency. Keep scale-to-zero outside the event if accepted. Decide whether to prewarm or keep one minimum instance for judging based on cold-start checks and cost.

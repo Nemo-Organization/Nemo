@@ -8,6 +8,7 @@
 > - [Tài liệu tổng thể & Hợp đồng OpenAPI v1.7 (`docs/guardian/README.md`)](docs/guardian/README.md)
 > - [Tài liệu Backend (`Backend/README.md`)](Backend/README.md)
 > - [Tài liệu Frontend (`Frontend/README.md`)](Frontend/README.md)
+> - [Tài liệu triển khai GCP CI/CD (`deploy/gcp/README.md`)](deploy/gcp/README.md)
 
 ---
 
@@ -39,15 +40,16 @@
 .
 ├── Backend/                 # FastAPI modular monolith (Python 3.12, SQLAlchemy 2, Alembic, PostgreSQL)
 │   ├── app/                 # api/, auth/, demo/, transfers/, risk/, operations/, evidence/, investigation/, maintenance.py
-│   ├── migrations/          # Alembic migrations (0001_guardian, 0002_judge_auth — 21 tables / 174 columns)
+│   ├── migrations/          # Alembic migrations (0001_guardian, 0002_judge_auth — 22 tables)
 │   ├── tests/               # Unit, contract, OpenAPI, and PostgreSQL integration tests
 │   └── Dockerfile           # python:3.12-slim + tesseract-ocr-vie (non-root UID 10001)
 ├── Frontend/                # Next.js 16 App Router (React 19, TypeScript, Tailwind CSS 4, next-intl vi/en)
 │   ├── src/                 # app/, features/{auth,home,transfer,operator}, components/, layouts/, hooks/, i18n/, lib/
 │   ├── scripts/             # dev.mjs, generate-namespaces.mjs (strict i18n parity check)
 │   └── Dockerfile           # Multi-stage Node 24 standalone production image
+├── deploy/gcp/              # GCP Cloud Run + Cloud SQL release & private UAT seeding orchestration
 ├── docs/guardian/           # PRD, AI investigation spec, OpenAPI v1.7.0, schema.sql, UAT & evaluation results
-└── .github/workflows/       # backend-ci.yml, enforce-source-branch.yml
+└── .github/workflows/       # backend-ci, frontend-ci, deployment-ci, enforce-source-branch, gcp-deploy, gcp-seed-uat
 ```
 
 ---
@@ -58,10 +60,10 @@
 | --- | --- |
 | **Frontend** | Next.js `16.4.6` (App Router, Turbopack, React Compiler, `cacheComponents`, `partialPrefetching`, same-origin `/api/:path*` proxy), React `19.3.0`, TypeScript `5`, Tailwind CSS `4`, shadcn/ui (`base-lyra`, `@base-ui/react`), Phosphor Icons, `next-intl` (`vi` / `en`), TanStack Query `v5`, TanStack Table `v9`, Axios, Motion (`motion/react`), Sonner, Redux Toolkit |
 | **Backend** | Python `3.12+`, FastAPI, Uvicorn, Pydantic Settings `v2`, SQLAlchemy `2.0`, Psycopg `3`, Alembic, Pillow, Boto3, HTTPX, `uv` (locked environment) |
-| **Database** | PostgreSQL `16` (Neon dev branch hoặc PostgreSQL cục bộ trong phát triển; định hướng triển khai GCP Cloud SQL) |
+| **Database** | PostgreSQL `16` (GCP Cloud SQL trên bản triển khai chính thức; Neon dev branch hoặc PostgreSQL cục bộ trong phát triển) |
 | **Storage & OCR** | Private S3-compatible Object Storage (SigV4 path-style; Neon Object Storage trong dev / GCS cho cloud), Tesseract OCR (`tesseract-ocr-vie`) trích xuất tiếng Việt trong bộ nhớ |
 | **AI Runtime** | Bộ adapter có thể hoán đổi (`bedrock_proxy`, AWS `bedrock` Converse trực tiếp, hoặc `openai_compatible`); kiểm thử thực tế với **Amazon Nova 2 Lite** (`global.amazon.nova-2-lite-v1:0`) |
-| **Container & CI** | Docker (`Backend/Dockerfile`, `Frontend/Dockerfile`), GitHub Actions (`backend-ci.yml`: Ruff, OpenAPI validation, Pytest trên PostgreSQL 16, Alembic downgrade/upgrade, Docker OCR smoke test) |
+| **Container & CI/CD** | Docker (`Backend/Dockerfile`, `Frontend/Dockerfile`), GCP Cloud Run (`asia-southeast1`), GitHub Actions (`backend-ci.yml`, `frontend-ci.yml`, `deployment-ci.yml`, `gcp-deploy.yml`, `gcp-seed-uat.yml`, `enforce-source-branch.yml`) |
 
 ---
 

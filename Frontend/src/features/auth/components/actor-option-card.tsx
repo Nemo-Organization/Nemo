@@ -32,10 +32,10 @@ export function ActorOptionCard({
       onClick={onSelect}
       aria-pressed={selected}
       className={cn(
-        "flex w-full items-center justify-between gap-3 border p-3 text-left transition-colors disabled:opacity-50",
+        "flex min-h-14 w-full items-center justify-between gap-3 border p-3 text-left transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50",
         selected
-          ? "border-primary bg-primary/5"
-          : "border-border bg-card hover:bg-accent/40",
+          ? "border-brand-sky border-l-4 border-l-brand-yellow bg-secondary/80"
+          : "border-border bg-card hover:bg-accent/50",
       )}
     >
       <div className="flex min-w-0 items-center gap-3">
@@ -43,7 +43,7 @@ export function ActorOptionCard({
           className={cn(
             "flex size-9 shrink-0 items-center justify-center border",
             selected
-              ? "border-primary/40 bg-primary/10 text-primary"
+              ? "border-brand-sky/60 bg-brand-sky/20 text-primary dark:text-brand-sky"
               : "border-border bg-secondary/50 text-muted-foreground",
           )}
         >

@@ -1,31 +1,31 @@
 {
   "name": "Home",
   "hero": {
-    "eyebrow": "More transparent transfers",
+    "eyebrow": "Safer, more transparent transfers",
     "title": "Transfer with clear risk signals",
-    "description": "View your balance, send VND to saved recipients and understand why a transfer needs review. Follow refunds, reports and alerts in one place.",
+    "description": "Check your balance, transfer VND to saved recipients, and see clearly why a transaction needs extra review. Track refunds, reports, and alerts in one place.",
     "signInCta": "Sign in to get started",
     "cta": "Start a transfer",
-    "operatorCta": "Open operator console"
+    "operatorCta": "Open Operator console"
   },
   "features": {
     "title": "What you can do",
     "items": {
       "transfer": {
         "title": "VND transfers",
-        "description": "Send money to saved recipients and watch ledger, held and available balances update."
+        "description": "Send money to saved recipients and see your total, held, and available balances update in real time."
       },
       "risk": {
-        "title": "Risk check",
-        "description": "Specific reasons when a transfer needs attention — recipient and behavioral warnings shown separately."
+        "title": "Risk checks",
+        "description": "Get clear explanations when a transfer needs attention, with recipient and behavioral warnings shown separately."
       },
       "check": {
         "title": "Check suspicious messages",
-        "description": "Upload a screenshot or paste text; AI cross-checks official records and highlights uncertainties."
+        "description": "Upload a screenshot or paste a message so AI can cross-check official records and highlight what is still unverified."
       },
       "refund": {
         "title": "Refunds & alerts",
-        "description": "Track order refund status and read precautionary alerts from Nemo."
+        "description": "Follow order refund progress and read safety alerts sent by Nemo."
       }
     }
   }

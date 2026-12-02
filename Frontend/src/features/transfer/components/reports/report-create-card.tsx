@@ -10,6 +10,7 @@ import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -77,13 +78,17 @@ export function ReportCreateCard({
   };
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="lg:max-h-[calc(100dvh-9.5rem)] xl:max-h-[calc(100dvh-6.5rem)]">
+      <CardHeader className="shrink-0">
         <CardTitle className="text-base font-semibold">{t("createTitle")}</CardTitle>
         <CardDescription>{t("createDescription")}</CardDescription>
       </CardHeader>
-      <CardContent>
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+      <form
+        onSubmit={handleSubmit}
+        className="flex min-h-0 flex-1 flex-col gap-(--card-spacing)"
+        noValidate
+      >
+        <CardContent className="min-h-0 flex-1 space-y-4 lg:overflow-y-auto lg:pb-1">
           <FormField
             htmlFor="report-recipient"
             label={t("recipient")}
@@ -108,7 +113,7 @@ export function ReportCreateCard({
             </NativeSelect>
           </FormField>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
             <FormField htmlFor="report-transfer" label={t("transfer")}>
               <NativeSelect
                 id="report-transfer"
@@ -149,7 +154,7 @@ export function ReportCreateCard({
           >
             <Textarea
               id="report-description"
-              rows={4}
+              rows={8}
               value={narrative}
               disabled={isSubmitting}
               onChange={(e) => {
@@ -158,15 +163,17 @@ export function ReportCreateCard({
               }}
               placeholder={t("descriptionPlaceholder")}
               aria-invalid={errors.narrative}
-              className="bg-card p-3 text-sm md:text-sm"
+              className="min-h-48 max-h-96 overflow-y-auto bg-card p-3 text-sm md:text-sm"
             />
           </FormField>
+        </CardContent>
 
-          <Button type="submit" disabled={isSubmitting}>
+        <CardFooter className="shrink-0 border-t pt-4">
+          <Button type="submit" disabled={isSubmitting} className="w-full sm:w-auto">
             {isSubmitting ? t("submitting") : t("submit")}
           </Button>
-        </form>
-      </CardContent>
+        </CardFooter>
+      </form>
     </Card>
   );
 }

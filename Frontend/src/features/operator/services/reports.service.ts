@@ -6,7 +6,6 @@ import type {
   OpsReportDto,
   OpsReportListDto,
   ReviewReportRequest,
-  TraceDto,
 } from "../types";
 
 export async function listOpsReports(
@@ -44,10 +43,5 @@ export async function investigateOpsReport(
     payload,
     { headers: { "Accept-Language": locale } },
   );
-  return data;
-}
-
-export async function traceOpsReport(reportId: string): Promise<TraceDto> {
-  const { data } = await apiClient.get<TraceDto>(`/ops/reports/${reportId}/trace`);
   return data;
 }

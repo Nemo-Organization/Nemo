@@ -2,18 +2,22 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  CaretRightIcon,
-  InfoIcon,
-  WarningIcon,
-} from "@phosphor-icons/react/ssr";
+import { CaretRightIcon, WarningIcon } from "@phosphor-icons/react/ssr";
 import { AnimatePresence, m } from "motion/react";
 
 import { Collapse } from "@/components/motion/collapse";
 import { StatusBadge } from "@/components/shared/display/status-badge";
+import {
+  SystemNotesBox,
+  type SystemNoteItem,
+} from "@/components/shared/display/system-notes-box";
 import { Badge } from "@/components/ui/badge";
 import { useDateTimeFormatter } from "@/hooks/use-date-formatter";
-import { useEvidenceText } from "@/hooks/use-evidence-text";
+import {
+  isSystemEvidenceText,
+  partitionEvidenceText,
+  useEvidenceText,
+} from "@/hooks/use-evidence-text";
 import { shortId } from "@/lib/format";
 import { itemVariants } from "@/lib/ui/motion";
 import {
@@ -51,16 +55,42 @@ export function InvestigationFindings({
 
   const dossier = run.dossier;
   const sourceMap = new Map((dossier?.sources ?? []).map((s) => [s.id, s]));
-  const findings = dossier?.findings ?? [];
-  const recommendedChecks = dossier?.recommended_checks ?? [];
-  const activity = dossier?.activity ?? [];
-  const limitations = Array.from(
-    new Set([...(dossier?.limitations ?? []), ...trace.limitations]),
+  const allFindings = dossier?.findings ?? [];
+  const aiFindings = allFindings.filter((f) => !isSystemEvidenceText(f.statement));
+  const systemFindings = allFindings.filter((f) => isSystemEvidenceText(f.statement));
+  const checks = partitionEvidenceText(dossier?.recommended_checks ?? []);
+  const missing = partitionEvidenceText(run.missing_information);
+  const limitations = partitionEvidenceText(
+    Array.from(new Set([...(dossier?.limitations ?? []), ...trace.limitations])),
   );
+  const activity = dossier?.activity ?? [];
   const citationWarningCount = Math.max(
     run.citation_warnings.length,
     dossier?.citation_warnings.length ?? 0,
   );
+
+  const systemNotesMap = new Map<string, SystemNoteItem>();
+  for (const finding of systemFindings) {
+    const meta = finding.source_ids.length
+      ? `${t("findings.sources")} ${finding.source_ids
+          .map((sourceId) => {
+            const src = sourceMap.get(sourceId);
+            return `${sourceId}${src ? ` (${t(`sourceKind.${src.kind}`)})` : ""}`;
+          })
+          .join(", ")}`
+      : undefined;
+    systemNotesMap.set(finding.statement, {
+      key: finding.id,
+      text: evidenceText(finding.statement),
+      meta,
+    });
+  }
+  for (const raw of [...checks.systemItems, ...missing.systemItems, ...limitations.systemItems]) {
+    if (!systemNotesMap.has(raw)) {
+      systemNotesMap.set(raw, { key: raw, text: evidenceText(raw) });
+    }
+  }
+  const systemNotes = Array.from(systemNotesMap.values());
 
   return (
     <>
@@ -80,42 +110,47 @@ export function InvestigationFindings({
         {run.ran_at && <span>({formatDateTime(run.ran_at)})</span>}
       </m.div>
 
-      <m.section variants={itemVariants} className="space-y-2">
-        <h3 className={SECTION_TITLE}>{t("findings.title")}</h3>
-        {findings.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t("findings.empty")}</p>
-        ) : (
-          <ul className="space-y-2">
-            {findings.map((finding) => (
-              <li key={finding.id} className="flex items-start gap-3 border p-3">
-                <StatusBadge tone={RELATION_TONE[finding.relation]} className="shrink-0">
-                  {t(`relation.${finding.relation}`)}
-                </StatusBadge>
-                <div className="min-w-0 space-y-1">
-                  <p className="text-sm">{evidenceText(finding.statement)}</p>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                    <span>{t("findings.sources")}</span>
-                    {finding.source_ids.map((sourceId) => {
-                      const src = sourceMap.get(sourceId);
-                      return (
-                        <span key={sourceId} className="font-mono">
-                          {sourceId}
-                          {src ? ` (${t(`sourceKind.${src.kind}`)})` : ""}
-                        </span>
-                      );
-                    })}
-                    {finding.signal && (
-                      <Badge variant="outline" className="text-[11px]">
-                        {t(`signal.${finding.signal}`)}
-                      </Badge>
-                    )}
+      {(aiFindings.length > 0 || allFindings.length === 0) && (
+        <m.section variants={itemVariants} className="space-y-2">
+          <h3 className={SECTION_TITLE}>{t("findings.title")}</h3>
+          {aiFindings.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t("findings.empty")}</p>
+          ) : (
+            <ul className="space-y-2">
+              {aiFindings.map((finding) => (
+                <li
+                  key={finding.id}
+                  className="flex flex-col items-start gap-2 border p-3 sm:flex-row sm:gap-3"
+                >
+                  <StatusBadge tone={RELATION_TONE[finding.relation]} className="shrink-0">
+                    {t(`relation.${finding.relation}`)}
+                  </StatusBadge>
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-sm [overflow-wrap:anywhere]">{finding.statement}</p>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                      <span>{t("findings.sources")}</span>
+                      {finding.source_ids.map((sourceId) => {
+                        const src = sourceMap.get(sourceId);
+                        return (
+                          <span key={sourceId} className="font-mono">
+                            {sourceId}
+                            {src ? ` (${t(`sourceKind.${src.kind}`)})` : ""}
+                          </span>
+                        );
+                      })}
+                      {finding.signal && (
+                        <Badge variant="outline" className="text-[11px]">
+                          {t(`signal.${finding.signal}`)}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </m.section>
+                </li>
+              ))}
+            </ul>
+          )}
+        </m.section>
+      )}
 
       <m.section variants={itemVariants} className="space-y-2">
         <h3 className={SECTION_TITLE}>
@@ -129,9 +164,9 @@ export function InvestigationFindings({
               {run.related_reports.map((item) => (
                 <li
                   key={item.report_id}
-                  className="flex items-start justify-between gap-3 px-3 py-2.5 text-sm"
+                  className="flex flex-col items-start gap-2 px-3 py-2.5 text-sm sm:flex-row sm:items-start sm:justify-between sm:gap-3"
                 >
-                  <p>
+                  <p className="min-w-0 [overflow-wrap:anywhere]">
                     <span className="font-mono text-xs font-semibold">
                       {shortId(item.report_id)}
                     </span>
@@ -139,7 +174,7 @@ export function InvestigationFindings({
                     {item.summary ?? evidenceText(item.rationale)}
                   </p>
                   {item.status && (
-                    <ReportStatusBadge status={item.status} />
+                    <ReportStatusBadge status={item.status} className="shrink-0" />
                   )}
                 </li>
               ))}
@@ -154,42 +189,42 @@ export function InvestigationFindings({
         <TraceResultSection trace={trace} />
       </m.section>
 
-      {recommendedChecks.length > 0 && (
+      {checks.aiItems.length > 0 && (
         <m.section variants={itemVariants} className="space-y-2">
           <h3 className={SECTION_TITLE}>{t("checks")}</h3>
-          <ol className="list-decimal space-y-1 border bg-secondary/40 py-3 pr-3 pl-8 text-sm">
-            {recommendedChecks.map((check) => (
+          <ol className="list-decimal space-y-1 border bg-secondary/40 py-3 pr-3 pl-8 text-sm [overflow-wrap:anywhere]">
+            {checks.aiItems.map((check) => (
               <li key={check}>{check}</li>
             ))}
           </ol>
         </m.section>
       )}
 
-      {run.missing_information.length > 0 && (
+      {missing.aiItems.length > 0 && (
         <m.section variants={itemVariants} className="space-y-2">
           <h3 className={SECTION_TITLE}>{t("missing")}</h3>
-          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-            {run.missing_information.map((item) => (
-              <li key={item}>{evidenceText(item)}</li>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            {missing.aiItems.map((item) => (
+              <li key={item}>{item}</li>
             ))}
           </ul>
         </m.section>
       )}
 
-      {limitations.length > 0 && (
-        <m.section
-          variants={itemVariants}
-          className="space-y-1.5 border border-sky-500/30 bg-sky-500/5 p-3"
-        >
-          <p className="flex items-center gap-1.5 text-xs font-semibold text-sky-700 dark:text-sky-400">
-            <InfoIcon className="size-4" aria-hidden />
-            {t("limitations")}
-          </p>
-          <ul className="list-disc space-y-1 pl-5 text-xs">
-            {limitations.map((item) => (
-              <li key={item}>{evidenceText(item)}</li>
+      {limitations.aiItems.length > 0 && (
+        <m.section variants={itemVariants} className="space-y-2">
+          <h3 className={SECTION_TITLE}>{t("limitations")}</h3>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            {limitations.aiItems.map((item) => (
+              <li key={item}>{item}</li>
             ))}
           </ul>
+        </m.section>
+      )}
+
+      {systemNotes.length > 0 && (
+        <m.section variants={itemVariants}>
+          <SystemNotesBox notes={systemNotes} />
         </m.section>
       )}
 
@@ -221,7 +256,9 @@ export function InvestigationFindings({
                       <StatusBadge tone={ACTIVITY_STATUS_TONE[item.status]}>
                         {t(`activityStatus.${item.status}`)}
                       </StatusBadge>
-                      <span className="text-muted-foreground">{evidenceText(item.summary)}</span>
+                      <span className="text-muted-foreground [overflow-wrap:anywhere]">
+                        {evidenceText(item.summary)}
+                      </span>
                     </li>
                   ))}
                 </ol>

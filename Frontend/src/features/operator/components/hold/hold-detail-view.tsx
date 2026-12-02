@@ -133,22 +133,27 @@ function HoldDetailContent({ holdId }: { holdId: string }) {
 
       <Card>
         <CardContent>
-          <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-3 lg:grid-cols-5">
+          <dl className="grid grid-cols-1 gap-4 text-sm min-[420px]:grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
             {fields.map((field) => (
-              <div key={field.label} className="space-y-0.5">
+              <div key={field.label} className="min-w-0 space-y-0.5">
                 <dt className="text-xs text-muted-foreground">{field.label}</dt>
-                <dd className={cn("font-medium", field.numeric && "tabular-nums")}>
+                <dd
+                  className={cn(
+                    "font-medium [overflow-wrap:anywhere]",
+                    field.numeric && "tabular-nums",
+                  )}
+                >
                   {field.value}
                 </dd>
               </div>
             ))}
-            <div className="space-y-0.5">
+            <div className="min-w-0 space-y-0.5">
               <dt className="text-xs text-muted-foreground">{t("holds.fields.status")}</dt>
               <dd>
                 <HoldStatusBadge status={transfer.status} />
               </dd>
             </div>
-            <div className="col-span-2 space-y-0.5 sm:col-span-1">
+            <div className="min-w-0 space-y-0.5 min-[420px]:col-span-2 sm:col-span-1">
               <dt className="text-xs text-muted-foreground">{t("holds.fields.deadline")}</dt>
               <dd className="font-medium">{formatDateTime(transfer.expires_at)}</dd>
             </div>

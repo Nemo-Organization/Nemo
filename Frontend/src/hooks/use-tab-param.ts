@@ -16,7 +16,7 @@ function subscribe(onChange: () => void) {
 const readParam = (param: string) => new URLSearchParams(window.location.search).get(param);
 
 // Use replaceState to avoid polluting browser history.
-function writeParam(param: string, value: string) {
+export function setPageParam(param: string, value: string) {
   const url = new URL(window.location.href);
   url.searchParams.set(param, value);
   window.history.replaceState(null, "", url);
@@ -31,7 +31,7 @@ export function usePageParam(param: string, serverValue?: string) {
     () => readParam(param),
     () => serverValue ?? null,
   );
-  return [value, (next: string) => writeParam(param, next)] as const;
+  return [value, (next: string) => setPageParam(param, next)] as const;
 }
 
 // Syncs active tab with ?tab= via window.location (keeps static pages prerenderable).
@@ -45,18 +45,23 @@ export function useTabParam<T extends string>(
 ) {
   const [raw] = usePageParam(param, serverValue);
   const active = tabs.find((tab) => tab === raw) ?? fallback;
+  const [prevActive, setPrevActive] = useState<T>(active);
   const [direction, setDirection] = useState<TabDirection>(0);
+
+  if (active !== prevActive) {
+    setPrevActive(active);
+    setDirection(tabs.indexOf(active) > tabs.indexOf(prevActive) ? 1 : -1);
+  }
 
   // Normalize missing/invalid param to fallback on mount.
   useEffect(() => {
     const current = readParam(param);
-    if (!tabs.some((tab) => tab === current)) writeParam(param, fallback);
+    if (!tabs.some((tab) => tab === current)) setPageParam(param, fallback);
   }, [tabs, fallback, param]);
 
   const setActive = (next: T) => {
     if (next === active) return;
-    setDirection(tabs.indexOf(next) > tabs.indexOf(active) ? 1 : -1);
-    writeParam(param, next);
+    setPageParam(param, next);
   };
 
   return { active, setActive, direction };

@@ -31,7 +31,10 @@ function ColumnLabel({ labelKey }: { labelKey: ColumnLabelKey }) {
 function StatusCell({ status }: { status: OpsReportStatusDto }) {
   const t = useTranslations("operator.reports.status");
   return (
-    <StatusBadge tone={REPORT_STATUS_TONE[status]} className="max-w-full max-lg:whitespace-normal">
+    <StatusBadge
+      tone={REPORT_STATUS_TONE[status]}
+      className="h-auto min-h-5 max-w-full max-lg:whitespace-normal"
+    >
       {t(status)}
     </StatusBadge>
   );

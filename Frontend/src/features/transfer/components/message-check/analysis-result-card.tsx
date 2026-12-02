@@ -68,7 +68,7 @@ export function AnalysisResultCard({
                 size="sm"
                 variant={item.id === result?.id ? "default" : "outline"}
                 onClick={() => onSelectHistory(item.id)}
-                className="h-7 px-2 font-mono text-xs"
+                className="h-8 max-w-full truncate px-2.5 font-mono text-xs sm:h-7 sm:px-2"
               >
                 {shortId(item.id)} - {t(`verdict.${item.finding}`)}
               </Button>
@@ -98,15 +98,15 @@ function AnalysisDetailCard({
       className={cn("border-l-4", TONE_LEFT_BORDER[findingTone])}
     >
       <CardHeader>
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="min-w-0 space-y-1">
             <CardTitle className="text-base font-semibold">{t("title")}</CardTitle>
             <CardDescription className="font-mono text-xs">
               {shortId(result.id)}
               {result.created_at ? ` - ${formatDateTime(result.created_at)}` : ""}
             </CardDescription>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
             {result.status !== "SUCCEEDED" && (
               <StatusBadge tone={result.status === "FAILED" ? "danger" : "warn"}>
                 {t(`runStatus.${result.status}`)}
@@ -120,8 +120,11 @@ function AnalysisDetailCard({
       <CardContent className="space-y-4 text-sm">
         {evidence && (
           <>
-            <m.div variants={itemVariants} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1 border p-3">
+            <m.div
+              variants={itemVariants}
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"
+            >
+              <div className="min-w-0 space-y-1 border p-3">
                 <p className="text-xs text-muted-foreground">{t("requestedAction")}</p>
                 <p className="font-medium">{t(`actions.${evidence.requested_action}`)}</p>
                 {evidence.additional_actions && evidence.additional_actions.length > 0 && (
@@ -134,9 +137,11 @@ function AnalysisDetailCard({
                   </div>
                 )}
               </div>
-              <div className="space-y-1 border p-3">
+              <div className="min-w-0 space-y-1 border p-3">
                 <p className="text-xs text-muted-foreground">{t("claimedPurpose")}</p>
-                <p className="font-medium">{evidence.claimed_purpose || "-"}</p>
+                <p className="font-medium [overflow-wrap:anywhere]">
+                  {evidence.claimed_purpose || "-"}
+                </p>
                 {evidence.claimed_transfer_direction &&
                   evidence.claimed_transfer_direction !== "UNKNOWN" && (
                     <p className="text-xs text-muted-foreground">
@@ -152,7 +157,11 @@ function AnalysisDetailCard({
               {evidence.extracted_references.length ? (
                 <div className="flex flex-wrap gap-1.5">
                   {evidence.extracted_references.map((ref) => (
-                    <Badge key={ref} variant="secondary" className="font-mono text-xs">
+                    <Badge
+                      key={ref}
+                      variant="secondary"
+                      className="h-auto max-w-full whitespace-normal break-all py-0.5 font-mono text-xs"
+                    >
                       {ref}
                     </Badge>
                   ))}
@@ -183,8 +192,12 @@ function AnalysisDetailCard({
         </m.p>
       </CardContent>
 
-      <CardFooter className="border-t pt-4">
-        <Button variant="outline" onClick={() => onCreateReport(result)}>
+      <CardFooter className="flex-wrap border-t pt-4">
+        <Button
+          variant="outline"
+          className="w-full sm:w-auto"
+          onClick={() => onCreateReport(result)}
+        >
           <FlagIcon data-icon="inline-start" aria-hidden />
           {t("reportCta")}
         </Button>

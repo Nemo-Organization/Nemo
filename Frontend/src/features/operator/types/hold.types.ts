@@ -2,7 +2,7 @@ import type { PaginatedResponse } from "@/lib/api/client";
 import type { ActorDto, AnalysisDto, TransferDto } from "@/lib/api/types";
 import type { RestrictionDto } from "./restriction.types";
 
-export const HOLD_QUEUE_STATUSES = ["RISK_HELD", "READY", "REJECTED"] as const;
+export const HOLD_QUEUE_STATUSES = ["RISK_HELD", "READY"] as const;
 
 export type OpsHoldListDto = PaginatedResponse<TransferDto>;
 

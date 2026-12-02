@@ -9,6 +9,7 @@ import { usePageParam } from "@/hooks/use-tab-param";
 import { useCreateAnalysisMutation } from "../../hooks/use-transfer-mutations";
 import {
   useAnalysesQuery,
+  useAnalysisQuery,
   useOrdersQuery,
   useTransfersQuery,
 } from "../../hooks/use-transfer-queries";
@@ -33,6 +34,14 @@ export function MessageCheckTab({
   const [orderId, setOrderId] = useState("");
   const [selectedId, setSelectedId] = usePageParam("analysis");
 
+  const loadedAnalyses = analysesQuery.data?.items ?? [];
+  const matchedInList = selectedId
+    ? loadedAnalyses.find((a) => a.id === selectedId) ?? null
+    : null;
+  const missingSelectedId =
+    selectedId && analysesQuery.isSuccess && !matchedInList ? selectedId : null;
+  const selectedAnalysisQuery = useAnalysisQuery(missingSelectedId);
+
   if (analysesQuery.isPending || ordersQuery.isPending || transfersQuery.isPending) {
     return <PanelSkeleton />;
   }
@@ -47,7 +56,7 @@ export function MessageCheckTab({
 
   const analyses = analysesQuery.data.items;
   const selectedAnalysis =
-    analyses.find((a) => a.id === selectedId) ?? analyses[0] ?? null;
+    matchedInList ?? selectedAnalysisQuery.data ?? analyses[0] ?? null;
 
   const handleAnalyze = async (payload: {
     image?: File;
@@ -70,21 +79,23 @@ export function MessageCheckTab({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <MessageCheckForm
-        transfers={transfersQuery.data?.items ?? []}
-        orders={ordersQuery.data?.items ?? []}
-        file={file}
-        text={text}
-        transferId={transferId}
-        orderId={orderId}
-        isPending={createAnalysisMutation.isPending}
-        onFileChange={setFile}
-        onTextChange={setText}
-        onTransferChange={setTransferId}
-        onOrderChange={setOrderId}
-        onAnalyze={(payload) => void handleAnalyze(payload)}
-      />
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div className="lg:sticky lg:top-32 xl:top-20">
+        <MessageCheckForm
+          transfers={transfersQuery.data?.items ?? []}
+          orders={ordersQuery.data?.items ?? []}
+          file={file}
+          text={text}
+          transferId={transferId}
+          orderId={orderId}
+          isPending={createAnalysisMutation.isPending}
+          onFileChange={setFile}
+          onTextChange={setText}
+          onTransferChange={setTransferId}
+          onOrderChange={setOrderId}
+          onAnalyze={(payload) => void handleAnalyze(payload)}
+        />
+      </div>
       <AnalysisResultCard
         result={selectedAnalysis}
         history={analyses}

@@ -144,14 +144,14 @@ function AssessedTransferCard({
       className={cn("border-l-4", TONE_LEFT_BORDER[decisionTone])}
     >
       <CardHeader>
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-1">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0 space-y-1">
             <CardTitle className="text-base font-semibold">
               {t(`${headerKey}.title`)}
             </CardTitle>
             <CardDescription>{t(`${headerKey}.description`)}</CardDescription>
           </div>
-          <StatusBadge tone={decisionTone}>{assessment.decision}</StatusBadge>
+          <StatusBadge tone={decisionTone}>{t(`decision.${assessment.decision}`)}</StatusBadge>
         </div>
       </CardHeader>
 
@@ -160,7 +160,7 @@ function AssessedTransferCard({
           {showSignals && (
             <m.div
               variants={itemVariants}
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2"
             >
               <RiskSignalGroup
                 title={t("recipientWarnings")}
@@ -229,7 +229,10 @@ function AssessedTransferCard({
           )}
 
           {transfer.review_reason && (
-            <m.p variants={itemVariants} className="border bg-secondary/40 p-3 text-xs">
+            <m.p
+              variants={itemVariants}
+              className="border bg-secondary/40 p-3 text-xs [overflow-wrap:anywhere]"
+            >
               {t("reviewNote", { reason: transfer.review_reason })}
             </m.p>
           )}

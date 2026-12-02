@@ -48,7 +48,7 @@ export function ActiveRestrictionBox({
 
   return (
     <div className={cn("space-y-2 border p-4 text-sm", TONE_BOX[tone])}>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="font-medium">{t("active")}</p>
         <span className={cn("font-mono text-xs font-semibold", TONE_TEXT[tone])}>
           {t(`actionLabel.${restriction.action}`)} ({t(`historyStatus.${restriction.status}`)})
@@ -69,7 +69,7 @@ export function ActiveRestrictionBox({
           .filter(Boolean)
           .join(" | ")}
       </p>
-      <p>{t("reasonLine", { reason: restriction.reason })}</p>
+      <p className="[overflow-wrap:anywhere]">{t("reasonLine", { reason: restriction.reason })}</p>
 
       {revokingOpen && (
         <div className="space-y-2 border-t pt-3">
@@ -92,7 +92,7 @@ export function ActiveRestrictionBox({
               className="bg-card p-2.5 text-sm md:text-sm"
             />
           </FormField>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
               variant="outline"

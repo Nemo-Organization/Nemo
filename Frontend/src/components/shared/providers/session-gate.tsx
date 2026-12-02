@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 
 import { QueryErrorState } from "@/components/shared/feedback/query-error-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,5 +51,7 @@ export function SessionGate({
     );
   }
 
-  return <>{children}</>;
+  const sessionKey = `${session.data?.sandbox_id ?? ""}:${currentActor.id}`;
+
+  return <Fragment key={sessionKey}>{children}</Fragment>;
 }

@@ -1,67 +1,62 @@
 {
   "name": "Transfer",
-  "title": "Transfer and refund context",
-  "description": "Review your balance, assess transfer risk, check suspicious messages and track refunds or reports",
-  "tabs": {
-    "label": "Transfer and verification workflow",
-    "transfer": "Transfer",
-    "check": "Check suspicious message",
-    "refund": "Refunds",
-    "history": "Recent transfers",
-    "reports": "Reports"
-  },
   "balance": {
-    "title": "Balance summary",
-    "balance": "Ledger balance",
+    "title": "Balance overview",
+    "balance": "Total balance",
     "held": "On hold",
     "available": "Available",
     "availableHint": "Available balance excludes funds currently held for review.",
-    "refreshError": "Your balance could not be refreshed. Showing the last available balance.",
-    "retryRefresh": "Retry balance refresh"
+    "refreshError": "Could not refresh your balance. Showing the most recent balance available.",
+    "retryRefresh": "Refresh balance again"
   },
   "form": {
     "title": "New transfer",
-    "description": "Select a saved recipient and enter a VND amount to assess risk.",
-    "quickRecipients": "Quick recipients",
+    "description": "Choose a saved recipient and enter a VND amount to check for risk.",
+    "quickRecipients": "Saved recipients",
     "recipient": "Recipient",
     "recipientPlaceholder": "Select a recipient",
     "amount": "Amount (VND)",
-    "amountHint": "Positive whole numbers only (VND).",
+    "amountHint": "Enter a positive whole number in VND.",
     "quickAmounts": "Quick amounts",
-    "submit": "Assess risk",
-    "submitting": "Assessing...",
+    "submit": "Check risk",
+    "submitting": "Checking...",
     "errors": {
       "recipient": "Please select a recipient.",
-      "amount": "Enter a positive whole number in VND.",
-      "insufficient": "Amount exceeds your available balance."
+      "amount": "Please enter a positive whole number in VND.",
+      "insufficient": "This amount exceeds your available balance."
     }
   },
   "risk": {
     "title": "Risk assessment",
-    "empty": "Submit a transfer on the left to view its risk assessment.",
+    "empty": "Enter transfer details and select Check risk to view the assessment here.",
+    "decision": {
+      "ALLOW": "No warning",
+      "WARN": "Warning",
+      "HOLD": "Hold"
+    },
     "allow": {
-      "title": "No additional warning identified",
-      "description": "No configured intervention was triggered with the available evidence."
+      "title": "No additional warnings found",
+      "description": "No risk signals were triggered based on the information currently available."
     },
     "warn": {
-      "title": "Please review before continuing",
-      "description": "We identified signals you should double-check before confirming."
+      "title": "Review carefully before continuing",
+      "description": "We noticed risk signals you should double-check before confirming this transfer."
     },
     "holdDraft": {
-      "title": "Transfer will be held for review",
-      "description": "Confirm to reserve funds for operator review, or cancel this transfer."
+      "title": "This transfer will be held for review",
+      "description": "Confirm to place the funds on hold for operator review, or cancel this transfer."
     },
     "hold": {
-      "title": "Transfer held for review",
-      "description": "Funds are reserved from your available balance and have not been sent."
+      "title": "Transfer is on hold for review",
+      "description": "Funds are held from your available balance and have not been sent to the recipient."
     },
     "ready": {
       "title": "Hold approved by operator",
-      "description": "The hold was cleared. Money will only be sent once you confirm again."
+      "description": "The review is complete. Money will only be sent after you confirm again."
     },
-    "reservedAmount": "Reserved amount: {amount}",
-    "acknowledge": "I have read the warnings above and confirm I still want to proceed.",
-    "allowDisclaimer": "No additional warning is not a guarantee. Always verify the recipient yourself.",
+    "reservedAmount": "Amount on hold: {amount}",
+    "acknowledge": "I have read the warnings above and still want to proceed with this transfer.",
+    "allowDisclaimer": "Having no warnings does not guarantee safety. Always verify the recipient yourself.",
     "recipientWarnings": "Recipient warnings",
     "behavioralWarnings": "Behavioral warnings",
     "recipientSignal": {
@@ -71,30 +66,34 @@
     },
     "behaviorSignal": {
       "NORMAL": "Normal",
-      "ANOMALOUS": "Anomalous",
-      "INSUFFICIENT_HISTORY": "Insufficient history"
+      "ANOMALOUS": "Unusual",
+      "INSUFFICIENT_HISTORY": "Limited history"
     },
     "reason": {
-      "RECIPIENT_HOLD": "This recipient requires additional review based on verified reports.",
-      "RECIPIENT_WARNING": "Reviewed reports about this recipient call for extra care before you send money.",
+      "RECIPIENT_HOLD": "This recipient requires extra review due to verified reports.",
+      "RECIPIENT_WARNING": "Reviewed reports about this recipient suggest taking extra care before sending money.",
       "AMOUNT_ABOVE_BASELINE": "This amount meets the behavioral anomaly threshold."
     },
     "none": "No warnings in this group.",
-    "deadline": "Review deadline: {date}. You can cancel the hold at any time before then.",
+    "deadline": "Review deadline: {date}. You can cancel this hold anytime before then.",
     "reviewNote": "Operator note: {reason}",
     "continue": "Confirm transfer",
-    "confirmHold": "Confirm and hold",
+    "confirmHold": "Confirm & place on hold",
     "confirming": "Processing...",
     "cancel": "Cancel",
     "cancelHold": "Cancel hold",
     "newTransfer": "New transfer",
     "status": {
       "SUCCEEDED": "Transfer completed.",
-      "CANCELED": "Transfer cancelled. No money was moved.",
-      "REJECTED": "Transfer was rejected by an operator. Reserved funds were released.",
-      "EXPIRED": "Transfer review expired. Reserved funds were released."
+      "CANCELED": "Transfer canceled. No money was moved.",
+      "REJECTED": "Transfer was rejected by an operator. The held funds have been returned to your available balance.",
+      "EXPIRED": "The review window expired. The held funds have been returned to your available balance."
     },
-    "recheckToast": "Risk assessment changed. Please review and acknowledge the updated warnings.",
+    "recheckToast": "The risk assessment has changed. Please review and acknowledge the updated warnings.",
+    "holdApprovedToast": "Your {amount} transfer to {recipient} was approved. Please confirm again to send.",
+    "holdApprovedAction": "View now",
+    "holdRejectedToast": "Your {amount} transfer to {recipient} was rejected. Held funds have been returned.",
+    "holdExpiredToast": "Your {amount} transfer to {recipient} expired. Held funds have been returned.",
     "baseline": {
       "title": "Transfer history baseline",
       "history": "{count} transfers in the last {days} days",
@@ -105,27 +104,26 @@
     }
   },
   "screenshot": {
-    "title": "Check suspicious message",
-    "description": "Upload a screenshot or paste a message so AI can cross-check official order records.",
+    "title": "Check a suspicious message",
+    "description": "Upload a screenshot or paste the message text so AI can cross-check your official order records.",
     "upload": "Screenshot",
-    "uploadHint": "Choose a PNG, JPG, or WebP image (max 5 MB)",
+    "uploadHint": "Choose a PNG, JPG, or WebP image (up to 5 MB)",
     "removeFile": "Remove image",
     "text": "Or paste message text",
-    "textPlaceholder": "Paste the message asking for a transfer, fee, or refund step...",
-    "linkTransfer": "Link to a transfer (optional)",
-    "linkOrder": "Link to an order (optional)",
+    "textPlaceholder": "Paste the message requesting a transfer, fee, or refund step...",
+    "linkTransfer": "Link a transfer (optional)",
+    "linkOrder": "Link an order (optional)",
     "none": "None",
     "analyze": "Analyze with AI",
-    "analyzing": "Analyzing with AI...",
+    "analyzing": "Analyzing...",
     "errors": {
-      "fileType": "Only PNG, JPEG, or WebP images are supported.",
-      "fileSize": "Image exceeds the 5 MB limit."
+      "fileType": "Only PNG, JPG, and WebP images are supported.",
+      "fileSize": "The image exceeds the 5 MB size limit."
     }
   },
   "analysis": {
     "title": "Analysis result",
-    "description": "AI extracts the request, cross-checks official records, and highlights missing facts.",
-    "empty": "Upload an image or paste text on the left and click Analyze to view results.",
+    "empty": "Upload a screenshot or paste a message, then select Analyze with AI to view results.",
     "historyLabel": "Recent analyses",
     "verdict": {
       "MISMATCH": "Mismatch detected",
@@ -133,7 +131,7 @@
       "UNCERTAIN": "Inconclusive"
     },
     "runStatus": {
-      "PENDING": "Pending",
+      "PENDING": "In progress",
       "SUCCEEDED": "Completed",
       "FAILED": "Analysis failed",
       "TIMED_OUT": "Timed out"
@@ -142,86 +140,84 @@
       "PAY_FEE": "Pay a fee",
       "PAY_PURCHASE": "Pay for a purchase",
       "CONFIRM_TRANSFER": "Confirm a transfer",
-      "SHARE_SECRET": "Share OTP / secret",
-      "CONFIRM_LOGIN": "Confirm login",
+      "SHARE_SECRET": "Share OTP or password",
+      "CONFIRM_LOGIN": "Confirm a login",
       "OTHER": "Other request",
-      "UNKNOWN": "Unknown"
+      "UNKNOWN": "Unclear"
     },
     "directions": {
-      "INCOMING": "Incoming funds",
-      "OUTGOING": "Outgoing transfer",
+      "INCOMING": "Receiving money",
+      "OUTGOING": "Sending money",
       "UNKNOWN": "Not specified"
     },
     "requestedAction": "Requested action",
-    "additionalActions": "Additional requests",
-    "claimedPurpose": "Claimed purpose",
-    "claimedDirection": "Claimed transfer direction",
-    "references": "Extracted references",
-    "noReferences": "No reference codes extracted.",
+    "claimedPurpose": "Stated purpose",
+    "claimedDirection": "Stated transfer direction",
+    "references": "Extracted reference codes",
+    "noReferences": "No reference codes found.",
     "officialFacts": "Official records cross-check",
-    "orderRef": "Order: {ref}",
     "orderAmount": "Order amount: {amount}",
     "refundSummary": "Refund: {amount} ({status})",
     "transferSummary": "Linked transfer: {amount} ({direction})",
-    "orderFee": "Recorded system fee: {fee}",
+    "orderFee": "System-recorded fee: {fee}",
     "feeUnknown": "No fee recorded",
     "feeZero": "0 ₫ (no fee)",
-    "excerpts": "Source excerpts",
-    "missingInfo": "Missing information / caveats",
-    "dossierFindings": "Grounded findings",
-    "recommendedChecks": "Recommended checks",
+    "excerpts": "Excerpts from evidence",
+    "missingInfo": "Missing details & caveats",
+    "dossierFindings": "Key findings",
+    "recommendedChecks": "Suggested checks",
     "limitations": "Limitations",
-    "evidenceImage": "Uploaded evidence image",
-    "openEvidence": "Open original image",
-    "disclaimer": "AI analysis supports review only and never certifies a sender as legitimate.",
-    "reportCta": "Create report from this evidence"
+    "evidenceImage": "Uploaded screenshot",
+    "openEvidence": "View original image",
+    "disclaimer": "AI analysis is for reference only and never confirms that a sender is legitimate.",
+    "reportCta": "Report using this evidence"
   },
   "refund": {
-    "title": "Refund context",
-    "description": "Track refund statuses linked to your orders.",
-    "empty": "No refunds yet.",
+    "title": "Order refunds",
+    "description": "Track refund status for your orders.",
+    "empty": "No refunds recorded yet.",
     "refundAmount": "Refund: {amount}",
     "orderAmount": "Order: {amount}",
     "feeLabel": "Return fee: {fee}",
     "feeZero": "0 ₫ (no fee)",
-    "settledAt": "Settled {date}",
+    "settledAt": "Completed on {date}",
     "status": {
       "APPROVED": "Approved",
-      "SETTLED": "Settled"
+      "SETTLED": "Completed"
     }
   },
   "alerts": {
     "title": "Alerts & updates",
-    "description": "Precautionary fraud alerts and refund updates sent to your account.",
+    "description": "Safety alerts and refund updates sent to your account.",
     "empty": "No alerts or updates yet.",
     "unread": "Unread",
     "markRead": "Mark as read",
     "kind": {
-      "risk": "Risk alert",
+      "risk": "Safety alert",
       "refund": "Refund update",
       "info": "Security tip"
     }
   },
   "history": {
-    "title": "Recent transfers",
-    "description": "History of draft, held, approved, completed, and cancelled transfers.",
+    "title": "Transfer history",
+    "description": "All outgoing transfers, including drafts, holds, approved, completed, and canceled transfers.",
     "empty": "No outgoing transfers yet.",
-    "receivedDescription": "Completed transfers received into your accounts.",
+    "receivedDescription": "Completed transfers received into your account.",
     "receivedEmpty": "No received transfers yet.",
-    "directionLabel": "Transfer direction",
+    "directionLabel": "Transfer type",
     "directions": {
       "OUTGOING": "Sent",
       "INCOMING": "Received"
     },
-    "refresh": "Refresh balance and history",
-    "refreshing": "Refreshing…",
+    "refresh": "Refresh balance & history",
+    "refreshing": "Refreshing...",
     "fromSender": "From {name}",
     "unknownSender": "Unknown sender",
-    "completedAt": "Completed {date}",
-    "transferId": "Transfer ID",
+    "completedAt": "Completed on {date}",
+    "transferId": "Transfer ID:",
     "copyId": "Copy transfer ID",
     "copiedId": "Transfer ID copied.",
-    "copyIdError": "Copy failed. Select the transfer ID to copy it manually.",
+    "copyIdError": "Could not copy automatically. Please select the transfer ID to copy it manually.",
     "cancel": "Cancel",
     "cancelHold": "Cancel hold",
     "confirmReady": "Confirm transfer",
@@ -230,32 +226,32 @@
       "RISK_HELD": "On hold",
       "READY": "Ready to confirm",
       "SUCCEEDED": "Completed",
-      "CANCELED": "Cancelled",
+      "CANCELED": "Canceled",
       "REJECTED": "Rejected",
       "EXPIRED": "Expired"
     }
   },
   "reports": {
     "createTitle": "Submit a report",
-    "createDescription": "Report a suspicious recipient or message for operator review and tracing.",
+    "createDescription": "Report a suspicious recipient or message so our operations team can investigate.",
     "listTitle": "My reports",
-    "listDescription": "Reports you have submitted and their current review status.",
+    "listDescription": "Reports you have submitted and their current status.",
     "empty": "You have not submitted any reports yet.",
-    "recipient": "Related recipient",
+    "recipient": "Reported recipient",
     "recipientPlaceholder": "Select a recipient",
     "transfer": "Related transfer (optional)",
     "noTransfer": "No transfer linked",
     "evidence": "Analyzed evidence (optional)",
     "noEvidence": "No analyzed evidence attached",
     "descriptionLabel": "Details",
-    "descriptionPlaceholder": "Describe the request, suspicious details, or related reference codes...",
+    "descriptionPlaceholder": "Describe what happened, any suspicious requests, or related reference codes...",
     "submit": "Submit report",
     "submitting": "Submitting...",
-    "submittedToast": "Report submitted for operator review.",
-    "resolutionReason": "Resolution note: {reason}",
+    "submittedToast": "Report submitted to the operations team.",
+    "resolutionReason": "Review note: {reason}",
     "errors": {
-      "recipient": "Please select a related recipient.",
-      "description": "Please provide details."
+      "recipient": "Please select a recipient.",
+      "description": "Please describe what happened."
     },
     "status": {
       "RECEIVED": "Received",

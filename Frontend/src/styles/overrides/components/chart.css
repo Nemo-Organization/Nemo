@@ -1,6 +1,6 @@
 [data-slot="chart"] [class*="border-border/50"] {
   border-color: var(--border);
-  box-shadow: 0 8px 20px -4px oklch(0.2 0.02 200 / 12%);
+  box-shadow: 0 8px 20px -4px rgb(12 24 72 / 14%);
 }
 
 [data-slot="chart"] .recharts-cartesian-grid line {

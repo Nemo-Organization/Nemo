@@ -51,11 +51,10 @@ export function useConfirmTransferMutation() {
       transferId: string;
       payload?: ConfirmTransferRequest;
     }) => confirmTransfer(transferId, payload),
-    onSuccess: (transfer) => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: transferQueryKeys.me() });
       void queryClient.invalidateQueries({ queryKey: transferQueryKeys.transfers() });
-      queryClient.setQueryData(transferQueryKeys.transfer(transfer.id), transfer);
     },
   });
 }
@@ -64,11 +63,10 @@ export function useCancelTransferMutation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (transferId: string) => cancelTransfer(transferId),
-    onSuccess: (transfer) => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
       void queryClient.invalidateQueries({ queryKey: transferQueryKeys.me() });
       void queryClient.invalidateQueries({ queryKey: transferQueryKeys.transfers() });
-      queryClient.setQueryData(transferQueryKeys.transfer(transfer.id), transfer);
     },
   });
 }

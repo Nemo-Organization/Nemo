@@ -5,12 +5,14 @@ import { CopySimpleIcon } from "@phosphor-icons/react/ssr";
 import { AnimatePresence, m } from "motion/react";
 import { toast } from "sonner";
 
+import { CustomPagination } from "@/components/shared/display/custom-pagination";
 import { StatusBadge } from "@/components/shared/display/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -18,18 +20,27 @@ import { useDateTimeFormatter } from "@/hooks/use-date-formatter";
 import { formatVnd } from "@/lib/format";
 import { listItemMotion, TRANSITION_EXIT } from "@/lib/ui/motion";
 import { TRANSFER_STATUS_TONE } from "@/lib/ui/status-tones";
+import { cn } from "@/lib/utils";
 import type { TransferDirectionDto, TransferDto } from "../../types/transfer.types";
 
 export function TransferHistoryCard({
   direction,
   transfers,
+  page,
+  totalPages,
+  isFetching = false,
   busyTransferId,
+  onPageChange,
   onCancel,
   onConfirmReady,
 }: {
   direction: TransferDirectionDto;
   transfers: TransferDto[];
+  page: number;
+  totalPages: number;
+  isFetching?: boolean;
   busyTransferId?: string | null;
+  onPageChange: (page: number) => void;
   onCancel: (transferId: string) => void;
   onConfirmReady: (transferId: string) => void;
 }) {
@@ -53,7 +64,7 @@ export function TransferHistoryCard({
         <CardTitle className="text-base font-semibold">{t("title")}</CardTitle>
         <CardDescription>{t(isIncoming ? "receivedDescription" : "description")}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className={cn("space-y-3", isFetching && "opacity-70 transition-opacity")}>
         {transfers.length === 0 && (
           <p className="text-sm text-muted-foreground">{t(isIncoming ? "receivedEmpty" : "empty")}</p>
         )}
@@ -112,7 +123,7 @@ export function TransferHistoryCard({
                       </time>
                     )}
                   </div>
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
                     <span className="shrink-0">{t("transferId")}</span>
                     <code className="min-w-0 select-text [overflow-wrap:anywhere]">{item.id}</code>
                     <Button
@@ -127,35 +138,47 @@ export function TransferHistoryCard({
                     </Button>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
+                <div className="flex flex-wrap items-center justify-between gap-2 sm:shrink-0 sm:justify-end">
                   <m.p layout="position" className="text-base font-semibold tabular-nums">
                     {formatVnd(amount, locale, isIncoming || isSettled ? "always" : "never")}
                   </m.p>
-                  {!isIncoming && item.status === "READY" && (
-                    <Button
-                      size="sm"
-                      disabled={isRowBusy}
-                      onClick={() => onConfirmReady(item.id)}
-                    >
-                      {t("confirmReady")}
-                    </Button>
-                  )}
-                  {canCancel && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={isRowBusy}
-                      onClick={() => onCancel(item.id)}
-                    >
-                      {item.status === "RISK_HELD" ? t("cancelHold") : t("cancel")}
-                    </Button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {!isIncoming && item.status === "READY" && (
+                      <Button
+                        size="sm"
+                        disabled={isRowBusy}
+                        onClick={() => onConfirmReady(item.id)}
+                      >
+                        {t("confirmReady")}
+                      </Button>
+                    )}
+                    {canCancel && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={isRowBusy}
+                        onClick={() => onCancel(item.id)}
+                      >
+                        {item.status === "RISK_HELD" ? t("cancelHold") : t("cancel")}
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </m.div>
             );
           })}
         </AnimatePresence>
       </CardContent>
+      {totalPages > 1 && (
+        <CardFooter>
+          <CustomPagination
+            page={page}
+            totalPages={totalPages}
+            disabled={isFetching}
+            onPageChange={onPageChange}
+          />
+        </CardFooter>
+      )}
     </Card>
   );
 }

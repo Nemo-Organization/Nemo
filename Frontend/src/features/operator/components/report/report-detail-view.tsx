@@ -149,12 +149,13 @@ function ReportDetailContent({
         <TabsContent value="investigate" className="mt-0">
           <TabPanelMotion direction={direction}>
             <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-              <div className="lg:sticky lg:top-6">
+              <div className="lg:sticky lg:top-20">
                 <EvidenceCard
                   analysis={analysis}
                   linkedTransfer={detail.linked_transfer}
                   linkedOrderReference={detail.linked_order_reference}
                   context="report"
+                  stickyScroll
                 />
               </div>
               <InvestigationCard

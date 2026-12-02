@@ -44,7 +44,7 @@ export function TransferForm({
   const locale = useLocale();
   const [errors, setErrors] = useState<{
     recipient?: boolean;
-    amount?: "invalid" | "insufficient";
+    amount?: "amount" | "insufficient";
   }>({});
 
   const isLocked = Boolean(disabled || isSubmitting);
@@ -68,7 +68,7 @@ export function TransferForm({
     const nextErrors: typeof errors = {
       recipient: !recipientId,
       amount: invalidAmount
-        ? "invalid"
+        ? "amount"
         : value > availableBalance
           ? "insufficient"
           : undefined,
@@ -90,7 +90,7 @@ export function TransferForm({
             <p className="text-xs font-medium text-muted-foreground">
               {t("quickRecipients")}
             </p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {recipients.map((r) => (
                 <button
                   key={r.id}
@@ -98,16 +98,16 @@ export function TransferForm({
                   disabled={isLocked}
                   onClick={() => selectRecipient(r.id)}
                   className={cn(
-                    "flex flex-col items-start gap-1 border p-2.5 text-left transition-colors disabled:opacity-50",
+                    "flex min-w-0 flex-col items-start gap-1 border p-2.5 text-left transition-colors disabled:opacity-50",
                     recipientId === r.id
-                      ? "border-primary bg-primary/5"
-                      : "border-border bg-card hover:bg-accent/40",
+                      ? "border-brand-sky border-l-4 border-l-brand-yellow bg-secondary/80"
+                      : "border-border bg-card hover:bg-accent/50",
                   )}
                 >
                   <span className="w-full truncate text-xs font-medium text-foreground">
                     {r.display_name}
                   </span>
-                  <span className="text-[11px] tabular-nums text-muted-foreground">
+                  <span className="w-full truncate text-[11px] tabular-nums text-muted-foreground">
                     {r.bank_code} - {r.masked_identifier}
                   </span>
                 </button>
@@ -160,7 +160,7 @@ export function TransferForm({
                   variant="outline"
                   disabled={isLocked}
                   onClick={() => updateAmount(String(preset))}
-                  className="h-7 px-2 text-xs tabular-nums"
+                  className="h-8 px-2.5 text-xs tabular-nums sm:h-7 sm:px-2"
                 >
                   {formatVnd(preset, locale)}
                 </Button>
@@ -168,7 +168,7 @@ export function TransferForm({
             </div>
           </FormField>
 
-          <Button type="submit" disabled={isLocked}>
+          <Button type="submit" disabled={isLocked} className="w-full sm:w-auto">
             {isSubmitting ? t("submitting") : t("submit")}
           </Button>
         </form>

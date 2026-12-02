@@ -1,12 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 
+import { CustomPagination } from "@/components/shared/display/custom-pagination";
 import { StatusBadge } from "@/components/shared/display/status-badge";
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -14,12 +17,21 @@ import { useDateTimeFormatter } from "@/hooks/use-date-formatter";
 import { formatVnd } from "@/lib/format";
 import type { OrderDto } from "../../types/transfer.types";
 
+const REFUNDS_PAGE_SIZE = 5;
+
 export function RefundListCard({ orders }: { orders: OrderDto[] }) {
   const t = useTranslations("transfer.refund");
   const locale = useLocale();
   const formatDateTime = useDateTimeFormatter();
+  const [page, setPage] = useState(1);
 
   const refundOrders = orders.filter((o) => o.refund !== null);
+  const totalPages = Math.max(1, Math.ceil(refundOrders.length / REFUNDS_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedRefundOrders = refundOrders.slice(
+    (currentPage - 1) * REFUNDS_PAGE_SIZE,
+    currentPage * REFUNDS_PAGE_SIZE,
+  );
 
   return (
     <Card>
@@ -31,11 +43,14 @@ export function RefundListCard({ orders }: { orders: OrderDto[] }) {
         {refundOrders.length === 0 && (
           <p className="text-sm text-muted-foreground">{t("empty")}</p>
         )}
-        {refundOrders.map((order) => {
+        {pagedRefundOrders.map((order) => {
           const refund = order.refund!;
           return (
-            <div key={refund.id} className="flex items-start justify-between gap-3 border p-4">
-              <div className="space-y-1">
+            <div
+              key={refund.id}
+              className="flex flex-col gap-2.5 border p-4 sm:flex-row sm:items-start sm:justify-between sm:gap-3"
+            >
+              <div className="min-w-0 space-y-1">
                 <p className="text-sm font-medium">
                   {order.order_reference} - {order.merchant_name}
                 </p>
@@ -66,6 +81,15 @@ export function RefundListCard({ orders }: { orders: OrderDto[] }) {
           );
         })}
       </CardContent>
+      {totalPages > 1 && (
+        <CardFooter>
+          <CustomPagination
+            page={currentPage}
+            totalPages={totalPages}
+            onPageChange={(nextPage) => setPage(Math.min(Math.max(1, nextPage), totalPages))}
+          />
+        </CardFooter>
+      )}
     </Card>
   );
 }

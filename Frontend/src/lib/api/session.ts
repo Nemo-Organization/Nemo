@@ -49,7 +49,7 @@ function isMetaFresh(meta: StoredDemoMeta): boolean {
   return !Number.isNaN(expiryMs) && expiryMs > Date.now() + 60_000;
 }
 
-export function isSignedIn(): boolean {
+function isSignedIn(): boolean {
   try {
     return sessionStorage.getItem(SIGNED_IN_STORAGE_KEY) === "1";
   } catch {
@@ -65,7 +65,7 @@ function markSignedIn() {
   }
 }
 
-export function signOutSession() {
+function signOutSession() {
   try {
     sessionStorage.removeItem(SIGNED_IN_STORAGE_KEY);
   } catch {
@@ -85,7 +85,7 @@ export async function getMe(): Promise<MeDto> {
   return data;
 }
 
-export async function createDemo(
+async function createDemo(
   scenario: DemoScenarioDto = DEFAULT_SCENARIO,
 ): Promise<BootstrapDto> {
   const { data } = await apiClient.post<BootstrapDto>("/demo/sessions", { scenario });
@@ -100,7 +100,7 @@ export async function createDemo(
   return data;
 }
 
-export async function selectActor(
+async function selectActor(
   actorId: string,
   controllerCsrfToken: string,
 ): Promise<MeDto> {

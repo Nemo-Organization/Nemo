@@ -55,11 +55,11 @@ export function RestrictionHistoryList({ history }: { history: RestrictionDto[] 
                       {formatDateTime(entry.created_at)}
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                     {entry.created_by_name ?? shortId(entry.created_by)}: {entry.reason}
                   </p>
                   {entry.revoked_at && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                       {t("revokedLine", {
                         by:
                           entry.revoked_by_name ??

@@ -1,12 +1,15 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQuery,
+  type UseQueryOptions,
+} from "@tanstack/react-query";
 
 import { paginatedKey, type PaginationParams } from "@/lib/api/client";
 import {
   getAnalysis,
   getMe,
-  getTransfer,
   listAnalyses,
   listNotifications,
   listOrders,
@@ -14,7 +17,7 @@ import {
   listRecipients,
   listTransfers,
 } from "../services";
-import type { TransferListParams } from "../types/transfer.types";
+import type { TransferListDto, TransferListParams } from "../types/transfer.types";
 
 export const transferQueryKeys = {
   all: ["transfer"] as const,
@@ -25,7 +28,6 @@ export const transferQueryKeys = {
     paginatedKey(["transfer", "orders"] as const, params),
   transfers: (params?: TransferListParams) =>
     paginatedKey(["transfer", "transfers"] as const, params),
-  transfer: (id: string) => ["transfer", "transfer", id] as const,
   analyses: (params?: PaginationParams) =>
     paginatedKey(["transfer", "analyses"] as const, params),
   analysis: (id: string) => ["transfer", "analysis", id] as const,
@@ -60,22 +62,23 @@ export function useOrdersQuery(params?: PaginationParams, enabled = true) {
   });
 }
 
-export function useTransfersQuery(params?: TransferListParams, enabled = true) {
+export function useTransfersQuery(
+  params?: TransferListParams,
+  enabled = true,
+  options?: Pick<
+    UseQueryOptions<TransferListDto>,
+    "refetchInterval" | "placeholderData"
+  >,
+) {
   const listParams = { ...params, direction: params?.direction ?? "OUTGOING" } as const;
   return useQuery({
     queryKey: transferQueryKeys.transfers(listParams),
     queryFn: () => listTransfers(listParams),
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
+    refetchInterval: options?.refetchInterval,
+    placeholderData: options?.placeholderData,
     enabled,
-  });
-}
-
-export function useTransferQuery(transferId: string | null) {
-  return useQuery({
-    queryKey: transferQueryKeys.transfer(transferId ?? ""),
-    queryFn: () => getTransfer(transferId!),
-    enabled: Boolean(transferId),
   });
 }
 
@@ -99,6 +102,7 @@ export function useOwnReportsQuery(params?: PaginationParams, enabled = true) {
   return useQuery({
     queryKey: transferQueryKeys.reports(params),
     queryFn: () => listOwnReports(params),
+    placeholderData: keepPreviousData,
     enabled,
   });
 }
@@ -107,6 +111,7 @@ export function useNotificationsQuery(params?: PaginationParams, enabled = true)
   return useQuery({
     queryKey: transferQueryKeys.notifications(params),
     queryFn: () => listNotifications(params),
+    placeholderData: keepPreviousData,
     enabled,
   });
 }

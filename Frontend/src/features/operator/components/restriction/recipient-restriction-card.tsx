@@ -75,7 +75,7 @@ export function RecipientRestrictionCard({
                 <Button
                   variant="outline"
                   disabled={isMutating}
-                  className="text-destructive hover:text-destructive"
+                  className="w-full text-destructive hover:text-destructive sm:w-auto"
                   onClick={() => setRevokingOpen(true)}
                 >
                   {t("revoke")}

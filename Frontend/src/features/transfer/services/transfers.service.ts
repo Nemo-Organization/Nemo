@@ -26,11 +26,6 @@ export async function listTransfers(
   return data;
 }
 
-export async function getTransfer(transferId: string): Promise<TransferDto> {
-  const { data } = await apiClient.get<TransferDto>(`/transfers/${transferId}`);
-  return data;
-}
-
 export async function createTransfer(
   payload: CreateTransferRequest,
 ): Promise<TransferDto> {

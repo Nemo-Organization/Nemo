@@ -18,8 +18,10 @@ import type { DataTableFeatures } from "./data-table-features";
 
 export function DataTableViewOptions<TData extends RowData>({
   table,
+  columnLabels,
 }: {
   table: ReactTable<DataTableFeatures, TData>;
+  columnLabels?: Readonly<Record<string, string>>;
 }) {
   const t = useTranslations("data-table");
 
@@ -45,13 +47,12 @@ export function DataTableViewOptions<TData extends RowData>({
           .map((column) => (
             <DropdownMenuCheckboxItem
               key={column.id}
-              className="capitalize"
               checked={column.getIsVisible()}
               onCheckedChange={(isVisible) =>
                 column.toggleVisibility(!!isVisible)
               }
             >
-              {column.id}
+              {columnLabels?.[column.id] ?? column.id}
             </DropdownMenuCheckboxItem>
           ))}
       </DropdownMenuContent>

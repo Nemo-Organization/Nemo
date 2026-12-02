@@ -23,7 +23,10 @@ export function HomeHeroActions() {
 
   return (
     <div className="flex flex-wrap items-center gap-3 pt-1">
-      <Link href={href} className={cn(buttonVariants({ size: "lg" }), "group")}>
+      <Link
+        href={href}
+        className={cn(buttonVariants({ variant: "brand", size: "lg" }), "group")}
+      >
         {label}
         <ArrowRightIcon
           data-icon="inline-end"

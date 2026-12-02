@@ -5,8 +5,8 @@ html {
 }
 
 ::selection {
-  background: color-mix(in oklch, var(--primary) 22%, transparent);
-  color: var(--foreground);
+  background: color-mix(in srgb, var(--brand-yellow) 65%, transparent);
+  color: var(--brand-navy);
 }
 
 @media (prefers-reduced-motion: reduce) {

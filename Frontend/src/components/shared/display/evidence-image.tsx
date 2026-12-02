@@ -37,7 +37,7 @@ export function EvidenceImage({
         width={640}
         height={360}
         unoptimized
-        className="max-h-60 w-auto border object-contain"
+        className="max-h-60 max-w-full w-auto border object-contain"
       />
     </div>
   );

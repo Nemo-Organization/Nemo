@@ -29,11 +29,6 @@ export type AuthModeDto = {
   mode: "demo" | "judge";
 };
 
-export type JudgeLoginDto = {
-  username: string;
-  password: string;
-};
-
 export type DemoScenarioDto =
   | "MAIN_REFUND"
   | "FALSE_POSITIVE"

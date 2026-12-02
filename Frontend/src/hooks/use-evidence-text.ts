@@ -22,6 +22,26 @@ const SERVER_TEXT: ReadonlyMap<string, string> = new Map([
   ["Retrieved scoped evidence for operator review.", "toolSucceeded"],
 ]);
 
+export function isSystemEvidenceText(text: string): boolean {
+  return SERVER_TEXT.has(text);
+}
+
+export function partitionEvidenceText(items: readonly string[]): {
+  aiItems: string[];
+  systemItems: string[];
+} {
+  const aiItems: string[] = [];
+  const systemItems: string[] = [];
+  for (const item of items) {
+    if (SERVER_TEXT.has(item)) {
+      systemItems.push(item);
+    } else {
+      aiItems.push(item);
+    }
+  }
+  return { aiItems, systemItems };
+}
+
 export function useEvidenceText() {
   const t = useTranslations("common.evidenceText");
   return (text: string) => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { paginatedKey, type PaginationParams } from "@/lib/api/client";
 import {
@@ -11,7 +11,6 @@ import {
   listOpsReports,
   listOpsRestrictions,
   previewOpsNotice,
-  traceOpsReport,
 } from "../services";
 
 export const operatorQueryKeys = {
@@ -19,7 +18,6 @@ export const operatorQueryKeys = {
   reports: (params?: PaginationParams) =>
     paginatedKey(["operator", "reports"] as const, params),
   report: (id: string) => ["operator", "report", id] as const,
-  trace: (id: string) => ["operator", "trace", id] as const,
   holds: (params?: PaginationParams) =>
     paginatedKey(["operator", "holds"] as const, params),
   hold: (id: string) => ["operator", "hold", id] as const,
@@ -47,14 +45,6 @@ export function useOpsReportQuery(reportId: string | null) {
   });
 }
 
-export function useOpsReportTraceQuery(reportId: string | null) {
-  return useQuery({
-    queryKey: operatorQueryKeys.trace(reportId ?? ""),
-    queryFn: () => traceOpsReport(reportId!),
-    enabled: Boolean(reportId),
-  });
-}
-
 export function useOpsHoldsQuery(params?: PaginationParams, enabled = true) {
   return useQuery({
     queryKey: operatorQueryKeys.holds(params),
@@ -78,6 +68,7 @@ export function useOpsRestrictionsQuery(
   return useQuery({
     queryKey: operatorQueryKeys.restrictions(params),
     queryFn: () => listOpsRestrictions(params),
+    placeholderData: keepPreviousData,
     enabled,
   });
 }
@@ -97,6 +88,7 @@ export function useOpsAuditEventsQuery(params?: PaginationParams, enabled = true
   return useQuery({
     queryKey: operatorQueryKeys.auditEvents(params),
     queryFn: () => listOpsAuditEvents(params),
+    placeholderData: keepPreviousData,
     enabled,
   });
 }

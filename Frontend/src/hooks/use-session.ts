@@ -45,10 +45,11 @@ export function useCurrentSession() {
     refetchOnWindowFocus: true,
     enabled: hydrated,
   });
-  // A sibling may populate the cache before this subtree finishes hydrating.
+  // Keep cached session visible during background revalidation so window/tab
+  // focus checks do not unmount pages or flash skeletons unless identity changes.
   return {
-    data: hydrated && !query.isFetching ? query.data : undefined,
-    isPending: !hydrated || query.isPending || query.isFetching,
+    data: hydrated ? query.data : undefined,
+    isPending: !hydrated || query.isPending,
     isError: hydrated && query.isError,
     error: query.error,
     refetch: query.refetch,

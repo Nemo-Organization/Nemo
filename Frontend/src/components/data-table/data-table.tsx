@@ -47,7 +47,7 @@ export function DataTable<TData extends RowData>({
     <div className="space-y-4">
       {renderToolbar?.(table)}
       <div className="border bg-card shadow-2xs">
-        <Table data-compact={compactColumns && ""} className={compactColumns && "max-lg:table-fixed"}>
+        <Table data-compact={compactColumns && ""}>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
@@ -76,7 +76,7 @@ export function DataTable<TData extends RowData>({
                     <TableCell
                       key={cell.id}
                       className={cn(
-                        compactColumns && "max-lg:whitespace-normal max-lg:[overflow-wrap:anywhere]",
+                        compactColumns && "max-lg:whitespace-normal max-lg:break-words",
                         compactClass(cell.column.id),
                       )}
                     >

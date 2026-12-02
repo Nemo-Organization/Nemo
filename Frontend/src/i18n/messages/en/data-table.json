@@ -1,7 +1,7 @@
 {
-  "view": "View",
-  "toggleColumns": "Toggle columns",
-  "noResults": "No results.",
+  "view": "Columns",
+  "toggleColumns": "Show or hide columns",
+  "noResults": "No matching records.",
   "clearFilters": "Clear filters",
   "page": "Page {page} of {total}",
   "previous": "Previous",

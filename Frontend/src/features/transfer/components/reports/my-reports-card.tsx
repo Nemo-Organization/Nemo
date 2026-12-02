@@ -3,12 +3,14 @@
 import { useTranslations } from "next-intl";
 import { AnimatePresence, m } from "motion/react";
 
+import { CustomPagination } from "@/components/shared/display/custom-pagination";
 import { StatusBadge } from "@/components/shared/display/status-badge";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -16,14 +18,23 @@ import { useDateTimeFormatter } from "@/hooks/use-date-formatter";
 import { shortId } from "@/lib/format";
 import { listItemMotion } from "@/lib/ui/motion";
 import { REPORT_STATUS_TONE } from "@/lib/ui/status-tones";
+import { cn } from "@/lib/utils";
 import type { CustomerReportDto, RecipientDto } from "../../types/transfer.types";
 
 export function MyReportsCard({
   reports,
   recipients,
+  page,
+  totalPages,
+  isFetching = false,
+  onPageChange,
 }: {
   reports: CustomerReportDto[];
   recipients: RecipientDto[];
+  page: number;
+  totalPages: number;
+  isFetching?: boolean;
+  onPageChange: (page: number) => void;
 }) {
   const t = useTranslations("transfer.reports");
   const formatDateTime = useDateTimeFormatter();
@@ -35,7 +46,7 @@ export function MyReportsCard({
         <CardTitle className="text-base font-semibold">{t("listTitle")}</CardTitle>
         <CardDescription>{t("listDescription")}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className={cn("space-y-3", isFetching && "opacity-70 transition-opacity")}>
         {reports.length === 0 && (
           <p className="text-sm text-muted-foreground">{t("empty")}</p>
         )}
@@ -60,12 +71,12 @@ export function MyReportsCard({
                     {t(`status.${item.status}`)}
                   </StatusBadge>
                 </div>
-                <p className="text-sm font-medium">{recipientName}</p>
-                <p className="text-xs leading-relaxed text-muted-foreground">
+                <p className="text-sm font-medium [overflow-wrap:anywhere]">{recipientName}</p>
+                <p className="text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
                   {item.narrative}
                 </p>
                 {item.resolution_reason && (
-                  <p className="text-xs text-foreground">
+                  <p className="text-xs text-foreground [overflow-wrap:anywhere]">
                     {t("resolutionReason", { reason: item.resolution_reason })}
                   </p>
                 )}
@@ -82,6 +93,16 @@ export function MyReportsCard({
           })}
         </AnimatePresence>
       </CardContent>
+      {totalPages > 1 && (
+        <CardFooter>
+          <CustomPagination
+            page={page}
+            totalPages={totalPages}
+            disabled={isFetching}
+            onPageChange={onPageChange}
+          />
+        </CardFooter>
+      )}
     </Card>
   );
 }

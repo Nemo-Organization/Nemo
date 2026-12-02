@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
@@ -16,6 +17,8 @@ import {
 import { MyReportsCard } from "./my-reports-card";
 import { ReportCreateCard } from "./report-create-card";
 
+const REPORTS_PAGE_SIZE = 5;
+
 export function ReportsTab({
   evidenceId,
   onEvidenceChange,
@@ -25,7 +28,11 @@ export function ReportsTab({
 }) {
   const t = useTranslations("transfer.reports");
   const notifyError = useApiErrorToast();
-  const reportsQuery = useOwnReportsQuery({ limit: 50 });
+  const [page, setPage] = useState(1);
+  const reportsQuery = useOwnReportsQuery({
+    limit: REPORTS_PAGE_SIZE,
+    offset: (page - 1) * REPORTS_PAGE_SIZE,
+  });
   const recipientsQuery = useRecipientsQuery({ limit: 50 });
   const transfersQuery = useTransfersQuery({ limit: 50 });
   const analysesQuery = useAnalysesQuery({ limit: 50 });
@@ -43,6 +50,10 @@ export function ReportsTab({
     );
   }
 
+  const totalReports = reportsQuery.data.total;
+  const totalPages = Math.max(1, Math.ceil(totalReports / REPORTS_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+
   const handleSubmit = async (payload: {
     recipientId: string;
     transferId?: string;
@@ -57,6 +68,7 @@ export function ReportsTab({
         analysis_id: payload.analysisId,
         narrative: payload.narrative,
       });
+      setPage(1);
       onEvidenceChange("");
       toast.success(t("submittedToast"));
       return true;
@@ -67,19 +79,25 @@ export function ReportsTab({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <ReportCreateCard
-        recipients={recipientsQuery.data?.items ?? []}
-        transfers={transfersQuery.data?.items ?? []}
-        evidences={analysesQuery.data?.items ?? []}
-        evidenceId={evidenceId}
-        isSubmitting={createReportMutation.isPending}
-        onEvidenceChange={onEvidenceChange}
-        onSubmitReport={handleSubmit}
-      />
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <div className="lg:sticky lg:top-32 xl:top-20">
+        <ReportCreateCard
+          recipients={recipientsQuery.data?.items ?? []}
+          transfers={transfersQuery.data?.items ?? []}
+          evidences={analysesQuery.data?.items ?? []}
+          evidenceId={evidenceId}
+          isSubmitting={createReportMutation.isPending}
+          onEvidenceChange={onEvidenceChange}
+          onSubmitReport={handleSubmit}
+        />
+      </div>
       <MyReportsCard
         reports={reportsQuery.data.items}
         recipients={recipientsQuery.data?.items ?? []}
+        page={currentPage}
+        totalPages={totalPages}
+        isFetching={reportsQuery.isFetching}
+        onPageChange={(nextPage) => setPage(Math.min(Math.max(1, nextPage), totalPages))}
       />
     </div>
   );

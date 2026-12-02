@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { UploadSimpleIcon, XIcon } from "@phosphor-icons/react/ssr";
+import { SparkleIcon, UploadSimpleIcon, XIcon } from "@phosphor-icons/react/ssr";
 
 import { FormField } from "@/components/shared/forms/form-field";
 import { NativeSelect } from "@/components/shared/forms/native-select";
@@ -11,6 +11,7 @@ import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -102,12 +103,12 @@ export function MessageCheckForm({
   };
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="lg:max-h-[calc(100dvh-9.5rem)] xl:max-h-[calc(100dvh-6.5rem)]">
+      <CardHeader className="shrink-0">
         <CardTitle className="text-base font-semibold">{t("title")}</CardTitle>
         <CardDescription>{t("description")}</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="min-h-0 flex-1 space-y-4 lg:overflow-y-auto lg:pb-1">
         <FormField
           htmlFor="shot-file"
           label={t("upload")}
@@ -115,7 +116,7 @@ export function MessageCheckForm({
         >
           <div className="flex flex-col gap-2 border border-dashed border-input bg-secondary/25 p-4">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                 <UploadSimpleIcon className="size-4 shrink-0" aria-hidden />
                 <span className="truncate">{file ? file.name : t("uploadHint")}</span>
               </div>
@@ -153,11 +154,11 @@ export function MessageCheckForm({
             disabled={isPending}
             onChange={(e) => onTextChange(e.target.value)}
             placeholder={t("textPlaceholder")}
-            className="bg-card p-3 text-sm md:text-sm"
+            className="max-h-56 overflow-y-auto bg-card p-3 text-sm md:text-sm"
           />
         </FormField>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
           <FormField htmlFor="shot-transfer" label={t("linkTransfer")}>
             <NativeSelect
               id="shot-transfer"
@@ -192,11 +193,19 @@ export function MessageCheckForm({
             </NativeSelect>
           </FormField>
         </div>
+      </CardContent>
 
-        <Button disabled={!canAnalyze} onClick={handleAnalyze}>
+      <CardFooter className="shrink-0 border-t pt-4">
+        <Button
+          variant="brand"
+          disabled={!canAnalyze}
+          onClick={handleAnalyze}
+          className="w-full sm:w-auto"
+        >
+          <SparkleIcon data-icon="inline-start" weight="fill" aria-hidden />
           {isPending ? t("analyzing") : t("analyze")}
         </Button>
-      </CardContent>
+      </CardFooter>
     </Card>
   );
 }

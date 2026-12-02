@@ -1,71 +1,66 @@
 {
   "name": "Chuyển tiền",
-  "title": "Chuyển tiền và bối cảnh hoàn tiền",
-  "description": "Xem số dư, kiểm tra rủi ro giao dịch, phân tích tin nhắn đáng ngờ và theo dõi hoàn tiền, báo cáo",
-  "tabs": {
-    "label": "Quy trình chuyển tiền và kiểm tra",
-    "transfer": "Giao dịch",
-    "check": "Kiểm tra tin nhắn đáng ngờ",
-    "refund": "Hoàn tiền",
-    "history": "Giao dịch gần đây",
-    "reports": "Báo cáo"
-  },
   "balance": {
-    "title": "Tóm tắt số dư",
-    "balance": "Số dư ghi sổ",
+    "title": "Tổng quan số dư",
+    "balance": "Tổng số dư",
     "held": "Đang tạm giữ",
     "available": "Khả dụng",
-    "availableHint": "Số dư khả dụng đã trừ phần tiền đang tạm giữ chờ xem xét.",
-    "refreshError": "Không thể làm mới số dư. Đang hiển thị số dư được cập nhật gần nhất.",
-    "retryRefresh": "Thử làm mới số dư"
+    "availableHint": "Số dư khả dụng đã trừ phần tiền đang được tạm giữ chờ kiểm tra.",
+    "refreshError": "Không thể cập nhật số dư mới nhất. Đang hiển thị số dư gần nhất.",
+    "retryRefresh": "Thử cập nhật lại"
   },
   "form": {
-    "title": "Giao dịch mới",
-    "description": "Chọn người nhận đã lưu và nhập số tiền VND để đánh giá rủi ro.",
+    "title": "Tạo giao dịch mới",
+    "description": "Chọn người nhận đã lưu và nhập số tiền (VND) để kiểm tra rủi ro trước khi chuyển.",
     "quickRecipients": "Chọn nhanh người nhận",
     "recipient": "Người nhận",
     "recipientPlaceholder": "Chọn người nhận",
     "amount": "Số tiền (VND)",
-    "amountHint": "Chỉ nhập số nguyên dương (VND).",
-    "quickAmounts": "Chọn nhanh mệnh giá",
+    "amountHint": "Chỉ nhập số nguyên dương (đơn vị VND).",
+    "quickAmounts": "Chọn nhanh số tiền",
     "submit": "Kiểm tra rủi ro",
-    "submitting": "Đang đánh giá...",
+    "submitting": "Đang kiểm tra...",
     "errors": {
       "recipient": "Vui lòng chọn người nhận.",
-      "amount": "Nhập số nguyên dương (VND).",
-      "insufficient": "Số tiền vượt quá số dư khả dụng."
+      "amount": "Vui lòng nhập số tiền hợp lệ (số nguyên dương, đơn vị VND).",
+      "insufficient": "Số tiền vượt quá số dư khả dụng hiện tại."
     }
   },
   "risk": {
-    "title": "Đánh giá rủi ro",
-    "empty": "Tạo giao dịch ở bên trái để xem kết quả đánh giá rủi ro.",
+    "title": "Kết quả kiểm tra rủi ro",
+    "empty": "Nhập thông tin giao dịch và nhấn Kiểm tra rủi ro để xem kết quả tại đây.",
+    "decision": {
+      "ALLOW": "Không cảnh báo",
+      "WARN": "Cảnh báo",
+      "HOLD": "Tạm giữ"
+    },
     "allow": {
-      "title": "Chưa phát hiện cảnh báo bổ sung",
-      "description": "Không có tín hiệu can thiệp nào được kích hoạt với dữ liệu hiện tại."
+      "title": "Chưa ghi nhận cảnh báo nào",
+      "description": "Chưa phát hiện dấu hiệu bất thường nào dựa trên dữ liệu hiện có."
     },
     "warn": {
-      "title": "Vui lòng xem lại trước khi tiếp tục",
-      "description": "Có dấu hiệu rủi ro bạn cần kiểm tra kỹ trước khi xác nhận."
+      "title": "Hãy kiểm tra kỹ trước khi tiếp tục",
+      "description": "Hệ thống phát hiện một số dấu hiệu rủi ro bạn nên kiểm tra kỹ trước khi xác nhận."
     },
     "holdDraft": {
-      "title": "Giao dịch sẽ được tạm giữ xem xét",
-      "description": "Xác nhận để tạm giữ số tiền chờ đội vận hành xem xét, hoặc hủy lệnh."
+      "title": "Giao dịch sẽ được tạm giữ để kiểm tra",
+      "description": "Xác nhận để tạm giữ số tiền chờ bộ phận vận hành kiểm tra, hoặc hủy giao dịch này."
     },
     "hold": {
-      "title": "Giao dịch đang được tạm giữ xem xét",
-      "description": "Số tiền đã được giữ lại khỏi số dư khả dụng và chưa chuyển đi."
+      "title": "Giao dịch đang được tạm giữ kiểm tra",
+      "description": "Số tiền đã được tạm giữ từ số dư khả dụng và chưa được chuyển cho người nhận."
     },
     "ready": {
-      "title": "Lệnh tạm giữ đã được duyệt",
-      "description": "Đội vận hành đã mở tạm giữ. Tiền chỉ chuyển đi khi bạn xác nhận lại."
+      "title": "Giao dịch đã được vận hành phê duyệt",
+      "description": "Bộ phận vận hành đã mở tạm giữ. Tiền chỉ được chuyển đi sau khi bạn xác nhận lại."
     },
     "reservedAmount": "Số tiền tạm giữ: {amount}",
     "acknowledge": "Tôi đã đọc các cảnh báo trên và xác nhận vẫn muốn tiếp tục chuyển tiền.",
-    "allowDisclaimer": "Không có cảnh báo bổ sung không đồng nghĩa an toàn tuyệt đối. Hãy luôn tự xác minh người nhận.",
+    "allowDisclaimer": "Chưa có cảnh báo không đồng nghĩa an toàn tuyệt đối. Hãy luôn tự xác minh người nhận trước khi chuyển.",
     "recipientWarnings": "Cảnh báo về người nhận",
     "behavioralWarnings": "Cảnh báo về hành vi",
     "recipientSignal": {
-      "NONE": "Không có hạn chế",
+      "NONE": "Không hạn chế",
       "WARN": "Cảnh báo",
       "HOLD": "Tạm giữ"
     },
@@ -75,117 +70,118 @@
       "INSUFFICIENT_HISTORY": "Chưa đủ lịch sử"
     },
     "reason": {
-      "RECIPIENT_HOLD": "Người nhận này cần được xem xét thêm dựa trên các báo cáo đã xác minh.",
-      "RECIPIENT_WARNING": "Các báo cáo đã xem xét cho thấy bạn nên thận trọng khi chuyển tiền đến người nhận này.",
-      "AMOUNT_ABOVE_BASELINE": "Số tiền này ít nhất gấp ba mức chuyển tiền thường lệ của bạn trong 30 ngày qua."
+      "RECIPIENT_HOLD": "Người nhận này cần được kiểm tra thêm do có các báo cáo đã được xác minh.",
+      "RECIPIENT_WARNING": "Có báo cáo đã được xem xét về người nhận này — bạn nên cẩn trọng trước khi chuyển tiền.",
+      "AMOUNT_ABOVE_BASELINE": "Số tiền này cao gấp ít nhất 3 lần mức chuyển tiền thông thường của bạn trong 30 ngày qua."
     },
-    "none": "Không có cảnh báo trong nhóm này.",
-    "deadline": "Hạn xem xét: {date}. Bạn có thể hủy lệnh bất cứ lúc nào trước thời hạn này.",
-    "reviewNote": "Ghi chú vận hành: {reason}",
-    "continue": "Xác nhận chuyển",
+    "none": "Không có cảnh báo nào trong nhóm này.",
+    "deadline": "Hạn kiểm tra: {date}. Bạn có thể hủy lệnh tạm giữ bất cứ lúc nào trước thời điểm này.",
+    "reviewNote": "Ghi chú từ vận hành: {reason}",
+    "continue": "Xác nhận chuyển tiền",
     "confirmHold": "Xác nhận tạm giữ",
     "confirming": "Đang xử lý...",
     "cancel": "Hủy",
-    "cancelHold": "Hủy lệnh tạm giữ",
+    "cancelHold": "Hủy tạm giữ",
     "newTransfer": "Tạo giao dịch mới",
     "status": {
       "SUCCEEDED": "Giao dịch đã hoàn tất.",
-      "CANCELED": "Đã hủy giao dịch. Không có khoản tiền nào bị chuyển đi.",
-      "REJECTED": "Giao dịch đã bị đội vận hành từ chối. Số tiền tạm giữ đã được giải tỏa.",
-      "EXPIRED": "Giao dịch đã hết hạn xem xét. Số tiền tạm giữ đã được giải tỏa."
+      "CANCELED": "Giao dịch đã được hủy. Không có khoản tiền nào bị trừ.",
+      "REJECTED": "Giao dịch đã bị bộ phận vận hành từ chối. Số tiền tạm giữ đã được hoàn lại số dư khả dụng.",
+      "EXPIRED": "Giao dịch đã quá thời hạn kiểm tra. Số tiền tạm giữ đã được hoàn lại số dư khả dụng."
     },
-    "recheckToast": "Mức rủi ro đã thay đổi. Vui lòng xem lại và xác nhận cảnh báo mới."
+    "recheckToast": "Kết quả đánh giá rủi ro vừa thay đổi. Vui lòng xem lại và xác nhận các cảnh báo mới.",
+    "holdApprovedToast": "Giao dịch {amount} tới {recipient} đã được phê duyệt. Hãy xác nhận lại để chuyển tiền.",
+    "holdApprovedAction": "Xem ngay",
+    "holdRejectedToast": "Giao dịch {amount} tới {recipient} đã bị từ chối. Tiền tạm giữ đã được hoàn lại.",
+    "holdExpiredToast": "Giao dịch {amount} tới {recipient} đã hết hạn kiểm tra. Tiền tạm giữ đã được hoàn lại."
   },
   "screenshot": {
     "title": "Kiểm tra tin nhắn đáng ngờ",
-    "description": "Tải ảnh chụp màn hình hoặc dán nội dung tin nhắn để AI đối chiếu với dữ liệu đơn hàng.",
+    "description": "Tải lên ảnh chụp màn hình hoặc dán nội dung tin nhắn để AI đối chiếu với dữ liệu đơn hàng chính thức.",
     "upload": "Ảnh chụp màn hình",
     "uploadHint": "Chọn ảnh PNG, JPG hoặc WebP (tối đa 5 MB)",
     "removeFile": "Xóa ảnh",
     "text": "Hoặc dán nội dung tin nhắn",
-    "textPlaceholder": "Dán nội dung tin nhắn yêu cầu chuyển tiền, phí hoặc hoàn tiền...",
-    "linkTransfer": "Liên kết giao dịch (tùy chọn)",
-    "linkOrder": "Liên kết đơn hàng (tùy chọn)",
+    "textPlaceholder": "Dán nội dung tin nhắn yêu cầu chuyển tiền, đóng phí hoặc xử lý hoàn tiền...",
+    "linkTransfer": "Gắn với giao dịch (tùy chọn)",
+    "linkOrder": "Gắn với đơn hàng (tùy chọn)",
     "none": "Không chọn",
     "analyze": "Phân tích bằng AI",
-    "analyzing": "Đang phân tích bằng AI...",
+    "analyzing": "Đang phân tích...",
     "errors": {
-      "fileType": "Chỉ hỗ trợ ảnh PNG, JPEG hoặc WebP.",
-      "fileSize": "Ảnh vượt quá dung lượng tối đa 5 MB."
+      "fileType": "Chỉ hỗ trợ ảnh định dạng PNG, JPG hoặc WebP.",
+      "fileSize": "Dung lượng ảnh vượt quá giới hạn 5 MB."
     }
   },
   "analysis": {
     "title": "Kết quả phân tích",
-    "description": "AI trích xuất yêu cầu, đối chiếu dữ liệu chính thức và chỉ rõ thông tin còn thiếu.",
-    "empty": "Tải ảnh hoặc nhập tin nhắn ở bên trái rồi nhấn Phân tích để xem kết quả.",
-    "historyLabel": "Lịch sử phân tích gần đây",
+    "empty": "Tải ảnh hoặc dán nội dung tin nhắn, sau đó nhấn Phân tích bằng AI để xem kết quả.",
+    "historyLabel": "Các lần phân tích gần đây",
     "verdict": {
       "MISMATCH": "Phát hiện mâu thuẫn",
-      "CONSISTENT": "Nhất quán với dữ liệu",
+      "CONSISTENT": "Khớp với dữ liệu",
       "UNCERTAIN": "Chưa đủ cơ sở kết luận"
     },
     "runStatus": {
       "PENDING": "Đang xử lý",
       "SUCCEEDED": "Hoàn tất",
-      "FAILED": "Lỗi phân tích",
+      "FAILED": "Phân tích thất bại",
       "TIMED_OUT": "Quá thời gian xử lý"
     },
     "actions": {
-      "PAY_FEE": "Nộp phí",
+      "PAY_FEE": "Đóng phí",
       "PAY_PURCHASE": "Thanh toán mua hàng",
       "CONFIRM_TRANSFER": "Xác nhận chuyển tiền",
       "SHARE_SECRET": "Chia sẻ mã OTP / mật khẩu",
       "CONFIRM_LOGIN": "Xác nhận đăng nhập",
       "OTHER": "Yêu cầu khác",
-      "UNKNOWN": "Chưa xác định"
+      "UNKNOWN": "Chưa rõ"
     },
     "directions": {
-      "INCOMING": "Nhận tiền về ví",
+      "INCOMING": "Nhận tiền về tài khoản",
       "OUTGOING": "Chuyển tiền đi",
-      "UNKNOWN": "Chưa nêu rõ"
+      "UNKNOWN": "Không nêu rõ"
     },
-    "requestedAction": "Hành động được yêu cầu",
-    "additionalActions": "Yêu cầu bổ sung",
-    "claimedPurpose": "Mục đích được nêu",
-    "claimedDirection": "Chiều dòng tiền tin nhắn nêu",
-    "references": "Mã tham chiếu trích xuất",
-    "noReferences": "Không trích xuất được mã nào.",
+    "requestedAction": "Yêu cầu trong tin nhắn",
+    "claimedPurpose": "Lý do được nêu",
+    "claimedDirection": "Chiều giao dịch được nêu",
+    "references": "Mã tham chiếu tìm thấy",
+    "noReferences": "Không tìm thấy mã tham chiếu nào.",
     "officialFacts": "Đối chiếu dữ liệu chính thức",
-    "orderRef": "Đơn hàng: {ref}",
     "orderAmount": "Giá trị đơn hàng: {amount}",
     "refundSummary": "Hoàn tiền: {amount} ({status})",
     "transferSummary": "Giao dịch liên kết: {amount} ({direction})",
     "orderFee": "Phí ghi nhận trên hệ thống: {fee}",
-    "feeUnknown": "Không ghi nhận phí",
+    "feeUnknown": "Không có phí ghi nhận",
     "feeZero": "0 ₫ (miễn phí)",
-    "excerpts": "Trích dẫn từ bằng chứng",
+    "excerpts": "Đoạn trích từ bằng chứng",
     "missingInfo": "Thông tin còn thiếu / cần lưu ý",
-    "dossierFindings": "Phát hiện đã đối chiếu",
-    "recommendedChecks": "Kiểm tra nên thực hiện",
-    "limitations": "Giới hạn đối chiếu",
+    "dossierFindings": "Các điểm đã đối chiếu",
+    "recommendedChecks": "Các bước bạn nên kiểm tra",
+    "limitations": "Giới hạn kiểm tra",
     "evidenceImage": "Ảnh bằng chứng đã tải lên",
-    "openEvidence": "Mở ảnh gốc",
-    "disclaimer": "Kết quả AI chỉ hỗ trợ đối chiếu, không chứng nhận người gửi là hợp pháp.",
+    "openEvidence": "Xem ảnh gốc",
+    "disclaimer": "Kết quả phân tích từ AI chỉ mang tính hỗ trợ đối chiếu, không phải xác nhận người gửi là đáng tin cậy.",
     "reportCta": "Tạo báo cáo từ bằng chứng này"
   },
   "refund": {
-    "title": "Bối cảnh hoàn tiền",
-    "description": "Theo dõi trạng thái hoàn tiền gắn với các đơn hàng của bạn.",
+    "title": "Thông tin hoàn tiền",
+    "description": "Theo dõi tiến độ hoàn tiền của các đơn hàng.",
     "empty": "Chưa có khoản hoàn tiền nào.",
-    "refundAmount": "Hoàn tiền: {amount}",
+    "refundAmount": "Số tiền hoàn: {amount}",
     "orderAmount": "Đơn hàng: {amount}",
     "feeLabel": "Phí trả hàng: {fee}",
     "feeZero": "0 ₫ (miễn phí)",
-    "settledAt": "Tất toán lúc {date}",
+    "settledAt": "Hoàn tất lúc {date}",
     "status": {
       "APPROVED": "Đã duyệt",
-      "SETTLED": "Đã tất toán"
+      "SETTLED": "Đã hoàn tất"
     }
   },
   "alerts": {
-    "title": "Cảnh báo & cập nhật",
-    "description": "Các cảnh báo phòng ngừa rủi ro và cập nhật trạng thái hoàn tiền gửi riêng cho bạn.",
-    "empty": "Chưa có cảnh báo hoặc cập nhật nào.",
+    "title": "Cảnh báo & thông báo",
+    "description": "Các cảnh báo phòng ngừa rủi ro và cập nhật hoàn tiền gửi đến bạn.",
+    "empty": "Chưa có cảnh báo hay thông báo nào.",
     "unread": "Chưa đọc",
     "markRead": "Đánh dấu đã đọc",
     "kind": {
@@ -195,25 +191,25 @@
     }
   },
   "history": {
-    "title": "Giao dịch gần đây",
-    "description": "Lịch sử các giao dịch nháp, đang tạm giữ, đã duyệt, hoàn tất hoặc đã hủy.",
-    "empty": "Chưa có giao dịch chuyển đi nào.",
-    "receivedDescription": "Các giao dịch đã hoàn tất và được ghi có vào tài khoản của bạn.",
-    "receivedEmpty": "Chưa nhận được giao dịch nào.",
-    "directionLabel": "Chiều giao dịch",
+    "title": "Lịch sử giao dịch",
+    "description": "Danh sách các giao dịch chuyển đi gồm bản nháp, đang tạm giữ, đã duyệt, hoàn tất hoặc đã hủy.",
+    "empty": "Bạn chưa có giao dịch chuyển đi nào.",
+    "receivedDescription": "Các giao dịch đã hoàn tất và được cộng vào tài khoản của bạn.",
+    "receivedEmpty": "Bạn chưa nhận giao dịch nào.",
+    "directionLabel": "Loại giao dịch",
     "directions": {
-      "OUTGOING": "Đã gửi",
+      "OUTGOING": "Đã chuyển",
       "INCOMING": "Đã nhận"
     },
-    "refresh": "Làm mới số dư và lịch sử",
-    "refreshing": "Đang làm mới…",
+    "refresh": "Làm mới dữ liệu",
+    "refreshing": "Đang làm mới...",
     "fromSender": "Từ {name}",
     "unknownSender": "Người gửi chưa xác định",
     "completedAt": "Hoàn tất lúc {date}",
-    "transferId": "Mã giao dịch",
+    "transferId": "Mã giao dịch:",
     "copyId": "Sao chép mã giao dịch",
     "copiedId": "Đã sao chép mã giao dịch.",
-    "copyIdError": "Không thể sao chép. Hãy chọn mã giao dịch để sao chép thủ công.",
+    "copyIdError": "Không thể sao chép tự động. Bạn hãy bôi đen mã giao dịch để sao chép thủ công.",
     "cancel": "Hủy",
     "cancelHold": "Hủy tạm giữ",
     "confirmReady": "Xác nhận chuyển",
@@ -229,21 +225,21 @@
   },
   "reports": {
     "createTitle": "Gửi báo cáo mới",
-    "createDescription": "Báo cáo người nhận hoặc tin nhắn đáng ngờ để đội vận hành kiểm tra và truy vết.",
+    "createDescription": "Báo cáo người nhận hoặc tin nhắn đáng ngờ để bộ phận vận hành kiểm tra và xử lý.",
     "listTitle": "Báo cáo của tôi",
-    "listDescription": "Các báo cáo bạn đã gửi cùng trạng thái xử lý hiện tại.",
+    "listDescription": "Các báo cáo bạn đã gửi và tiến độ xử lý hiện tại.",
     "empty": "Bạn chưa gửi báo cáo nào.",
     "recipient": "Người nhận liên quan",
     "recipientPlaceholder": "Chọn người nhận",
     "transfer": "Giao dịch liên quan (tùy chọn)",
     "noTransfer": "Không gắn giao dịch",
-    "evidence": "Bằng chứng phân tích (tùy chọn)",
+    "evidence": "Kết quả phân tích đính kèm (tùy chọn)",
     "noEvidence": "Không đính kèm kết quả phân tích",
     "descriptionLabel": "Mô tả chi tiết",
-    "descriptionPlaceholder": "Mô tả nội dung yêu cầu, dấu hiệu bất thường hoặc mã tham chiếu liên quan...",
+    "descriptionPlaceholder": "Mô tả yêu cầu bạn nhận được, các dấu hiệu đáng ngờ hoặc mã tham chiếu liên quan...",
     "submit": "Gửi báo cáo",
     "submitting": "Đang gửi...",
-    "submittedToast": "Đã gửi báo cáo tới đội vận hành.",
+    "submittedToast": "Đã gửi báo cáo tới bộ phận vận hành.",
     "resolutionReason": "Kết quả xử lý: {reason}",
     "errors": {
       "recipient": "Vui lòng chọn người nhận liên quan.",
@@ -251,9 +247,9 @@
     },
     "status": {
       "RECEIVED": "Đã tiếp nhận",
-      "IN_REVIEW": "Đang rà soát",
+      "IN_REVIEW": "Đang xem xét",
       "RESOLVED": "Đã xử lý",
-      "DISMISSED": "Đã đóng"
+      "DISMISSED": "Đã bỏ qua"
     }
   }
 }

@@ -36,8 +36,11 @@ export function NoticePublishFooter({
     <AnimatePresence mode="wait" initial={false}>
       <m.div key={state} {...fadeMotion}>
         {state === "published" && (
-          <p className="flex items-center gap-2 border border-primary/25 bg-primary/5 p-3 text-sm font-medium">
-            <CheckCircleIcon className="size-4 shrink-0 text-primary" aria-hidden />
+          <p className="flex items-center gap-2 border border-emerald-600/35 bg-emerald-500/10 p-3 text-sm font-medium dark:border-emerald-400/35 dark:bg-emerald-500/12">
+            <CheckCircleIcon
+              className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+              aria-hidden
+            />
             {t("published", { count })}
           </p>
         )}
@@ -52,9 +55,9 @@ export function NoticePublishFooter({
           />
         )}
         {state === "confirming" && (
-          <div className="space-y-3 border border-primary/25 bg-primary/5 p-4">
+          <div className="space-y-3 border border-brand-sky/55 bg-brand-sky/12 p-4">
             <p className="text-sm">{t("confirm", { count })}</p>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" disabled={isPublishing} onClick={onCancelConfirm}>
                 {t("back")}
               </Button>
@@ -65,7 +68,7 @@ export function NoticePublishFooter({
           </div>
         )}
         {state === "ready" && (
-          <Button disabled={count === 0} onClick={onStartConfirm}>
+          <Button disabled={count === 0} onClick={onStartConfirm} className="w-full sm:w-auto">
             {t("publish")}
           </Button>
         )}

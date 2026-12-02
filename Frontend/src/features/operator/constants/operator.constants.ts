@@ -1,7 +1,7 @@
 import type { OpsDossierActivityToolDto } from "../types";
 
 // Bounds shown to the operator before running an investigation.
-export const INVESTIGATION_LIMITS = { seconds: 20, modelCalls: 3, toolCalls: 4 } as const;
+export const INVESTIGATION_LIMITS = { seconds: 20, modelCalls: 5, toolCalls: 4 } as const;
 
 export const OPS_INVESTIGATION_TOOLS: OpsDossierActivityToolDto[] = [
   "read_case",

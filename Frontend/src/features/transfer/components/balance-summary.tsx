@@ -35,18 +35,18 @@ export function BalanceSummary({ account }: { account: AccountBalance }) {
         <CardTitle className="text-base font-semibold">{t("title")}</CardTitle>
         <CardDescription>{t("availableHint")}</CardDescription>
       </CardHeader>
-      <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="space-y-1 border p-4">
+      <CardContent className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
+        <div className="min-w-0 space-y-1 border p-4">
           <p className="text-xs text-muted-foreground">{t("balance")}</p>
           <AnimatedNumber
             value={account.balance}
             format={format}
-            className="block text-2xl font-bold tabular-nums"
+            className="block text-xl font-bold tabular-nums lg:text-2xl"
           />
         </div>
         <div
           className={cn(
-            "relative isolate space-y-1 border p-4 transition-colors duration-300",
+            "relative isolate min-w-0 space-y-1 border p-4 transition-colors duration-300",
             account.held > 0 && "border-amber-500/40 bg-amber-500/5",
           )}
         >
@@ -65,17 +65,17 @@ export function BalanceSummary({ account }: { account: AccountBalance }) {
             value={account.held}
             format={format}
             className={cn(
-              "block text-2xl font-bold tabular-nums transition-colors duration-300",
+              "block text-xl font-bold tabular-nums transition-colors duration-300 lg:text-2xl",
               account.held > 0 ? "text-amber-600 dark:text-amber-400" : "text-foreground",
             )}
           />
         </div>
-        <div className="space-y-1 border border-primary/25 bg-primary/5 p-4">
+        <div className="min-w-0 space-y-1 border border-brand-sky/55 border-l-4 border-l-brand-yellow bg-secondary/70 p-4">
           <p className="text-xs text-muted-foreground">{t("available")}</p>
           <AnimatedNumber
             value={account.available}
             format={format}
-            className="block text-2xl font-bold tabular-nums text-primary"
+            className="block text-xl font-bold tabular-nums text-primary lg:text-2xl"
           />
         </div>
       </CardContent>

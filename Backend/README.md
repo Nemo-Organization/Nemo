@@ -235,7 +235,7 @@ Settings load environment variables and optional `.env` in the working directory
 | `AI_OCR_ENABLED`, `AI_OCR_LANG`, `AI_OCR_TIMEOUT_SECONDS`, `AI_OCR_TESSDATA_DIR` | `false` (`true` in Docker), `vie`, `3.0`, Unset | In-memory Tesseract Vietnamese OCR attached alongside the original screenshot as untrusted user data (`Backend/Dockerfile` sets `AI_OCR_ENABLED=true`; set `AI_OCR_ENABLED=false` to disable -> `DISABLED`; falls back to vision-only if unavailable/timed out/empty) |
 | `SANDBOX_TTL_SECONDS` | `86400` | Demo sandbox lifetime |
 | `SESSION_TTL_SECONDS` | `86400` | Controller/actor session lifetime, capped at the sandbox expiry |
-| `HOLD_TTL_SECONDS` | `900` | Review deadline of a held transfer |
+| `HOLD_TTL_SECONDS` | `10800` | Review deadline of a held transfer (3 hours) |
 | `DRAFT_TTL_SECONDS` | `1800` | Draft lifetime |
 | `ASSESSMENT_TTL_SECONDS` | `300` | How long an assessment can be acknowledged |
 | `AI_SANDBOX_HOURLY_LIMIT` | `20` | Customer analysis logical-run limit per sandbox per hour |

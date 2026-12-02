@@ -178,6 +178,15 @@ class ReleaseTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 subject.ReleaseConfig.from_env(env)
 
+    def test_hold_ttl_seconds_override_is_allowed_in_api_env_json(self):
+        subject = self.subject_or_fail()
+        env = fixture_env()
+        settings = json.loads(env["GCP_API_ENV_JSON"])
+        settings["HOLD_TTL_SECONDS"] = "10800"
+        env["GCP_API_ENV_JSON"] = json.dumps(settings)
+        cfg = subject.ReleaseConfig.from_env(env)
+        self.assertEqual(cfg.api_env["HOLD_TTL_SECONDS"], "10800")
+
     def test_release_image_config_failure_stops_before_database_job(self):
         subject = self.subject_or_fail()
         cfg = subject.ReleaseConfig.from_env(fixture_env())

@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { createElement, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 
+import { RingingBellIcon } from "@/components/shared/feedback/ringing-bell-icon";
 import { formatVnd } from "@/lib/format";
 import type { TransferDto, TransferStatusDto } from "../types/transfer.types";
 import { transferQueryKeys, useTransfersQuery } from "./use-transfer-queries";
@@ -62,6 +63,7 @@ export function useHeldTransferWatcher({
         balanceChanged = true;
         onSyncTransfer(transfer);
         toast.success(t("holdApprovedToast", { recipient, amount }), {
+          icon: createElement(RingingBellIcon),
           action: {
             label: t("holdApprovedAction"),
             onClick: () => onOpenApproved(transfer),

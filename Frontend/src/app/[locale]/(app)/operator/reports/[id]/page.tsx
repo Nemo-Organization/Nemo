@@ -4,8 +4,6 @@ import { getTranslations } from "next-intl/server";
 
 import { DetailSkeleton, ReportDetailView } from "@/features/operator";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("operator");
   return { title: t("name") };
@@ -13,32 +11,22 @@ export async function generateMetadata(): Promise<Metadata> {
 
 async function ReportDetailContent({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: SearchParams;
 }) {
   const { id } = await params;
-  const { tab } = await searchParams;
 
-  return (
-    <ReportDetailView
-      reportId={id}
-      initialTab={typeof tab === "string" ? tab : undefined}
-    />
-  );
+  return <ReportDetailView reportId={id} />;
 }
 
 export default function ReportDetailPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: SearchParams;
 }) {
   return (
     <Suspense fallback={<DetailSkeleton />}>
-      <ReportDetailContent params={params} searchParams={searchParams} />
+      <ReportDetailContent params={params} />
     </Suspense>
   );
 }

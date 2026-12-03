@@ -41,31 +41,18 @@ const TAB_ICONS = {
   notice: MegaphoneIcon,
 } satisfies Record<DetailTab, unknown>;
 
-export function ReportDetailView({
-  reportId,
-  initialTab,
-}: {
-  reportId: string;
-  initialTab?: string;
-}) {
+export function ReportDetailView({ reportId }: { reportId: string }) {
   return (
     <SessionGate role="OPERATOR">
-      <ReportDetailContent reportId={reportId} initialTab={initialTab} />
+      <ReportDetailContent reportId={reportId} />
     </SessionGate>
   );
 }
 
-function ReportDetailContent({
-  reportId,
-  initialTab,
-}: {
-  reportId: string;
-  initialTab?: string;
-}) {
+function ReportDetailContent({ reportId }: { reportId: string }) {
   const t = useTranslations("operator");
   const { active, setActive, direction } = useTabParam(TABS, {
     fallback: "investigate",
-    serverValue: initialTab,
   });
 
   const detailQuery = useOpsReportQuery(reportId);

@@ -192,6 +192,9 @@
     "empty": "No alerts or updates yet.",
     "unread": "Unread",
     "markRead": "Mark as read",
+    "newNoticeToast": "New alert: {title}",
+    "newNoticesToast": "You have {count} new alerts.",
+    "newNoticeAction": "View now",
     "kind": {
       "risk": "Safety alert",
       "refund": "Refund update",

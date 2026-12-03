@@ -83,7 +83,7 @@ __all__ = [
 ]
 
 DEFAULT_DRAFT_LIFETIME = timedelta(minutes=30)
-DEFAULT_HOLD_LIFETIME = timedelta(minutes=15)
+DEFAULT_HOLD_LIFETIME = timedelta(hours=3)
 IDEMPOTENCY_KEY = ("sandbox_id", "sender_account_id", "client_request_id")
 
 

@@ -34,7 +34,8 @@ def test_database_configuration_rejects_an_unexpected_driver():
         Settings(_env_file=None, database_url="sqlite:///local.db")
 
 
-def test_hold_deadline_must_be_positive():
+def test_hold_deadline_defaults_to_three_hours_and_must_be_positive():
+    assert Settings(_env_file=None).hold_ttl_seconds == 10_800
     with pytest.raises(ValidationError):
         Settings(_env_file=None, hold_ttl_seconds=0)
 

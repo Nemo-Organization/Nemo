@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     ai_ocr_tessdata_dir: str | None = None
     sandbox_ttl_seconds: int = Field(default=86_400, gt=0)
     session_ttl_seconds: int = Field(default=86_400, gt=0)
-    hold_ttl_seconds: int = Field(default=900, gt=0)
+    hold_ttl_seconds: int = Field(default=10_800, gt=0)
     draft_ttl_seconds: int = Field(default=1800, gt=0)
     assessment_ttl_seconds: int = Field(default=300, gt=0)
     ai_sandbox_hourly_limit: int = Field(default=20, gt=0)

@@ -252,15 +252,15 @@ def parse_release(config, service, revision):
     if len(containers) != 1:
         raise SeedError("Serving revision must contain exactly one API container.")
     serving_env = {}
-    for name in ("PUBLIC_APP_ORIGIN", "GUARDIAN_AUTH_MODE"):
-        entries = [entry for entry in containers[0].get("env", []) if entry.get("name") == name]
+    for env_name in ("PUBLIC_APP_ORIGIN", "GUARDIAN_AUTH_MODE"):
+        entries = [entry for entry in containers[0].get("env", []) if entry.get("name") == env_name]
         if (
             len(entries) != 1
             or not isinstance(entries[0].get("value"), str)
             or "valueFrom" in entries[0]
         ):
             raise SeedError("Serving API must declare a literal public origin and judge auth mode.")
-        serving_env[name] = entries[0]["value"]
+        serving_env[env_name] = entries[0]["value"]
     if serving_env["GUARDIAN_AUTH_MODE"] != "judge":
         raise SeedError("Serving API must use judge auth mode before UAT seeding.")
     origin = public_origin(serving_env["PUBLIC_APP_ORIGIN"])

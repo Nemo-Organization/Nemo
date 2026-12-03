@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import {
@@ -52,7 +53,11 @@ export function AppTopbar() {
             </span>
           </Link>
 
-          {actor && <AppTopbarNav role={actor.role} variant="inline" />}
+          {actor && (
+            <Suspense fallback={null}>
+              <AppTopbarNav role={actor.role} variant="inline" />
+            </Suspense>
+          )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -159,7 +164,11 @@ export function AppTopbar() {
         </div>
       )}
 
-      {actor && <AppTopbarNav role={actor.role} variant="subbar" />}
+      {actor && (
+        <Suspense fallback={null}>
+          <AppTopbarNav role={actor.role} variant="subbar" />
+        </Suspense>
+      )}
     </header>
   );
 }

@@ -192,6 +192,9 @@
     "empty": "Chưa có cảnh báo hay thông báo nào.",
     "unread": "Chưa đọc",
     "markRead": "Đánh dấu đã đọc",
+    "newNoticeToast": "Thông báo mới: {title}",
+    "newNoticesToast": "Bạn có {count} thông báo mới.",
+    "newNoticeAction": "Xem ngay",
     "kind": {
       "risk": "Cảnh báo rủi ro",
       "refund": "Cập nhật hoàn tiền",

@@ -17,7 +17,11 @@ import {
   listRecipients,
   listTransfers,
 } from "../services";
-import type { TransferListDto, TransferListParams } from "../types/transfer.types";
+import type {
+  NoticeListDto,
+  TransferListDto,
+  TransferListParams,
+} from "../types/transfer.types";
 
 export const transferQueryKeys = {
   all: ["transfer"] as const,
@@ -107,11 +111,21 @@ export function useOwnReportsQuery(params?: PaginationParams, enabled = true) {
   });
 }
 
-export function useNotificationsQuery(params?: PaginationParams, enabled = true) {
+export function useNotificationsQuery(
+  params?: PaginationParams,
+  enabled = true,
+  options?: Pick<
+    UseQueryOptions<NoticeListDto>,
+    "refetchInterval" | "placeholderData"
+  >,
+) {
   return useQuery({
     queryKey: transferQueryKeys.notifications(params),
     queryFn: () => listNotifications(params),
-    placeholderData: keepPreviousData,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: "always",
+    refetchInterval: options?.refetchInterval,
+    placeholderData: options?.placeholderData ?? keepPreviousData,
     enabled,
   });
 }

@@ -4,6 +4,7 @@
 @import "./base/base.css";
 @import "./components/card.css";
 @import "./components/overlay.css";
+@import "./components/sonner.css";
 @import "./components/chart.css";
 @import "./components/table.css";
 @import "./components/progress.css";

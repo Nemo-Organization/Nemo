@@ -29,6 +29,23 @@ def test_credential_paths_protect_checkout_or_image_source_root(
     assert provision_judges.external_credential_path(external_path) == external_path.resolve()
 
 
+def test_generated_judge_passwords_are_compact_and_unique():
+    manifest = generate_manifest(
+        batch_name="compact-pwd-check",
+        count=3,
+        scenario="MAIN_REFUND",
+        expires_at=(datetime.now(UTC) + timedelta(days=7)).isoformat(),
+    )
+    passwords = [
+        account["password"]
+        for workspace in manifest["workspaces"]
+        for account in workspace["accounts"]
+    ]
+    assert len(passwords) == 18
+    assert len(set(passwords)) == 18
+    assert all(len(pwd) == 12 for pwd in passwords)
+
+
 def test_provisioned_workspaces_are_complete_isolated_and_idempotent(pg_engine):
     batch = f"provision-{uuid4().hex[:12]}"
     manifest = generate_manifest(

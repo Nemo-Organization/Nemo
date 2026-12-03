@@ -11,3 +11,16 @@ Guardian's agreed delivery pack starts at `docs/guardian/README.md`; the shareab
 - Use PostgreSQL for meaningful concurrency tests. Run the checks for the assigned task and report actual results.
 - The `leads`, `endpoints` and `logs` frontend examples are scaffold features. Their mock business concepts do not define Guardian.
 - Follow the repository's existing branch policy. A local implementation task does not authorize pushing, merging or deploying externally without the user's instruction.
+
+## Quick Setup, Verification & Documentation Map
+
+- Full end-to-end architecture, financial safety rules, bounded AI design, quantitative evaluation results, UAT matrix (`J-00..J-12`), and A–Z local/Docker setup instructions live in `README.md` (Section 6: *How to Run & Verify*).
+- **Local run (`demo` mode, PostgreSQL only — no external AI/S3 keys required):**
+  1. Start PostgreSQL 16 (`docker run ... postgres:16-alpine` on `127.0.0.1:5433`, see `README.md`).
+  2. Backend (`http://localhost:8080`): copy `Backend/.env.example` → `Backend/.env` (`GUARDIAN_AUTH_MODE=demo`, `PUBLIC_APP_ORIGIN=http://localhost:3000`, `DATABASE_URL=...`), run `cd Backend && uv sync --locked && uv run alembic upgrade head`, then launch via `run.bat` / `.\run.ps1` / `bash run.sh` (or `Backend/Dockerfile` for built-in Vietnamese Tesseract OCR).
+  3. Frontend (`http://localhost:3000`): `cd Frontend && npm install && cp .env.example .env.local && npm run dev`.
+- **Verification commands:**
+  - Backend: `cd Backend && uv run ruff check . && uv run ruff format --check . && uv run pytest -q && uv run alembic heads` (set `TEST_DATABASE_URL` to a dedicated PostgreSQL test database for the full 371-test integration suite).
+  - Deploy/Seed orchestration: `cd Backend && uv run python -m unittest discover -s ../deploy/gcp/tests -v` (31 tests).
+  - Frontend: `cd Frontend && npm run gen:i18n:strict && npm run typecheck && npm run lint && node scripts/test-assessment-state.mjs && npm run build`.
+- **Key specifications & evidence:** `docs/guardian/architecture.md`, `docs/guardian/ai-investigation.md`, `docs/guardian/database-specification.md`, `docs/guardian/schema.sql` (21 domain tables), `docs/guardian/openapi.yaml` (v1.7.0, 34 paths / 39 ops), `docs/guardian/uat-guide.md`, `docs/guardian/evaluation.md`, and `docs/guardian/results/`.

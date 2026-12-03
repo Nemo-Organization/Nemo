@@ -80,8 +80,8 @@ sequenceDiagram
     API->>AI: Bounded Ops tools (read_case, search_related_reports, lookup_reference, get_batch_access_events)
     AI-->>API: Related report links + verified findings + scope limits
     Ops->>API: GET /api/v1/ops/reports/{id}/trace (deterministic exact match)
-    API-->>Ops: MATCHED_SCOPE -> BATCH_A (Linh, An, Binh); Mai (BATCH_B) excluded
-    Ops->>API: PATCH report RESOLVED -> GET notice-preview -> POST notices
+    API-->>Ops: MATCHED_SCOPE BATCH_A (Linh, An, Binh) - Mai (BATCH_B) excluded
+    Ops->>API: PATCH report RESOLVED, GET notice-preview, POST notices
     API->>An: Scoped precautionary notification persisted (idempotent)
     API->>API: Append immutable audit_events for every state mutation
 ```
@@ -158,9 +158,7 @@ stateDiagram-v2
 
 - **Quy tắc hành vi tất định:** Xét tất cả giao dịch chuyển đi đã hoàn tất (`SUCCEEDED`) của người gửi trong **30 ngày gần nhất** (loại trừ dấu thời gian tương lai và không tính giao dịch nhận tiền):
   - Nếu có **ít hơn 5 mẫu** (`sample_count < 5`, ví dụ tài khoản `An` có 2 giao dịch hoặc `Corner Cafe` có 0 giao dịch chuyển đi): trả tín hiệu `INSUFFICIENT_HISTORY` (không tự dựng ngưỡng ảo).
-  - Nếu có **từ 5 mẫu trở lên**: tính trung vị `median` và đặt ngưỡng cảnh báo:
-    $$\text{threshold} = \max(2{.}000{.}000\text{ VND},\; 3 \times \text{median})$$
-    Giao dịch có `amount_vnd >= threshold` trả quyết định `WARN` kèm đầy đủ 7 trường ảnh chụp chuẩn hành vi (`baseline` snapshot chỉ trả cho chủ sở hữu lệnh gửi, ẩn với người nhận và Ops).
+  - Nếu có **từ 5 mẫu trở lên**: tính trung vị `median` và đặt ngưỡng cảnh báo `threshold = max(2.000.000 VND, 3 × median)`. Giao dịch có `amount_vnd >= threshold` trả quyết định `WARN` kèm đầy đủ 7 trường ảnh chụp chuẩn hành vi (`baseline` snapshot chỉ trả cho chủ sở hữu lệnh gửi, ẩn với người nhận và Ops).
 - **Minh họa biến thiên ngưỡng thực tế trên tài khoản Bình (`MAIN_REFUND`):**
   - Ban đầu: 7 giao dịch (trung vị `1.000.000đ` → ngưỡng `3.000.000đ`) → nháp `3.200.000đ` bị **`WARN`**.
   - Sau khi chuyển thật `1.500.000đ` tới `Home Parcel`: 8 giao dịch (trung vị tăng lên `1.100.000đ` → ngưỡng tăng lên `3.300.000đ`) → nháp `3.200.000đ` chuyển sang **`ALLOW`**.

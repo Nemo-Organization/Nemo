@@ -166,6 +166,7 @@ class SeedTests(unittest.TestCase):
         config = seed.Config.from_env(environment())
         service, revision = serving_metadata()
         actual = seed.parse_release(config, service, revision)
+        self.assertEqual(actual.revision, "guardian-rev")
         self.assertEqual(actual.source, "a" * 40)
         self.assertEqual(actual.image, release().image)
         for replacement in (

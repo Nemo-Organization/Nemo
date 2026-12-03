@@ -43,7 +43,8 @@ def test_generated_judge_passwords_are_compact_and_unique():
     ]
     assert len(passwords) == 18
     assert len(set(passwords)) == 18
-    assert all(len(pwd) == 12 for pwd in passwords)
+    allowed = set(provision_judges._PASSWORD_ALPHABET)
+    assert all(len(pwd) == 12 and pwd.isalnum() and set(pwd) <= allowed for pwd in passwords)
 
 
 def test_provisioned_workspaces_are_complete_isolated_and_idempotent(pg_engine):

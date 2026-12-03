@@ -93,8 +93,12 @@ def generate_manifest(
     }
 
 
+_PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"
+_PASSWORD_LENGTH = 12
+
+
 def secrets_token() -> str:
-    return secrets.token_urlsafe(9)
+    return "".join(secrets.choice(_PASSWORD_ALPHABET) for _ in range(_PASSWORD_LENGTH))
 
 
 def write_manifest(path: Path, manifest: dict[str, Any]) -> Path:

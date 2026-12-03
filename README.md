@@ -531,9 +531,9 @@ npm run build
 
 > [Back to Vietnamese Version ↑](#nemo-guardian--ứng-dụng-chống-gian-lận--xác-minh-bằng-chứng-chuyển-tiền)
 
-**Nemo Guardian** is an anti-fraud web application built around a synthetic wallet experience. It protects customers **before funds leave their wallet** and equips operations teams (**Operators / Ops**) with bounded read-only AI investigation, held-transfer review, recipient risk restrictions, exact reference-code batch tracing for targeted precautionary notices, and an append-only audit log.
+**Nemo Guardian** is an anti-fraud web application built around a synthetic wallet experience. It protects customers **before funds leave their wallet** and equips operations teams (**Operator / Ops**) with bounded read-only AI investigation, held-transfer review, recipient risk restrictions, exact reference-code batch tracing for targeted precautionary notices, and an append-only audit log.
 
-> **Component Documentation:**
+> **Component Technical Documentation:**
 > [Delivery Pack (`docs/guardian/README.md`)](docs/guardian/README.md) · [Architecture (`docs/guardian/architecture.md`)](docs/guardian/architecture.md) · [AI Investigation Spec (`docs/guardian/ai-investigation.md`)](docs/guardian/ai-investigation.md) · [OpenAPI 3.1 (`docs/guardian/openapi.yaml`)](docs/guardian/openapi.yaml) · [PostgreSQL Schema (`docs/guardian/schema.sql`)](docs/guardian/schema.sql) · [UAT Guide (`docs/guardian/uat-guide.md`)](docs/guardian/uat-guide.md) · [Backend (`Backend/README.md`)](Backend/README.md) · [Frontend (`Frontend/README.md`)](Frontend/README.md) · [GCP Deployment (`deploy/gcp/README.md`)](deploy/gcp/README.md)
 
 ### Table of Contents (EN)
@@ -552,125 +552,500 @@ npm run build
 
 ### 1. System Architecture & Capabilities
 
-#### 1.1 Problem & Architectural Approach
+#### 1.1 Problem & Approach
 
-Refund-scam campaigns frequently exploit leaked order metadata (order codes, refund amounts, reference IDs) to impersonate support agents, apply urgency pressure, and convince victims to send an upfront "processing or recovery fee" to a third-party wallet. Pure keyword rules miss phrasing variations and misflag legitimate purchases; conversely, giving an LLM direct write authority over money introduces hallucination and prompt-injection risks.
+In online refund-scam campaigns, attackers exploit leaked order details (order codes, refund amounts, reference IDs) to impersonate support staff, create artificial urgency, and instruct victims to send an upfront "processing or recovery fee" to a third-party wallet. Pure keyword filters miss phrasing variants or falsely block legitimate purchases; conversely, giving an LLM direct write authority over money introduces hallucination and prompt-injection risks.
 
-**Nemo Guardian** enforces three strict architectural layers:
-1. **Deterministic Server Controls:** A PostgreSQL double-entry ledger, 30-day behavioral history risk evaluation, fund reservation holds (`RISK_HELD`) separating `available` from `reserved` balances, and mandatory customer reconfirmation even after an operator approves a hold (`READY`).
-2. **Bounded Read-Only AI:** The model may only invoke allowlisted read-only tools scoped to the server-resolved actor role and `sandbox_id`, paired with in-memory Vietnamese Tesseract OCR and a post-generation Citation Validator. AI has **zero write tools** and cannot move funds, impose restrictions, or send notices.
-3. **Human-in-the-Loop Operations:** Operators inspect original evidence, run AI report grouping, execute deterministic exact reference-code batch tracing (`BATCH_A`/`BATCH_B`), preview affected recipients, and publish targeted precautionary alerts — with every state mutation recorded in an append-only `audit_events` log.
+**Nemo Guardian** separates the platform into three independent layers:
+1. **Deterministic Server Controls:** A PostgreSQL Double-Entry Ledger, 30-day behavioral history risk evaluation, fund reservation holds (`RISK_HELD`) separating `available` from `reserved` balances, and mandatory customer reconfirmation even after an operator approves a hold (`READY`).
+2. **Bounded Read-Only AI:** AI can invoke only allowlisted read-only tools scoped to the server-resolved role and `sandbox_id`, paired with in-memory Vietnamese Tesseract OCR and a post-generation Citation Validator to prevent unsupported claims. AI has **zero write tools** and cannot transfer money, impose restrictions, or send notices.
+3. **Human-in-the-Loop Operations:** Operators review original evidence, use AI to cluster related reports, run deterministic exact reference-code batch tracing (`BATCH_A`/`BATCH_B`), preview affected recipients, and publish targeted precautionary alerts. Every state mutation is recorded in an append-only `audit_events` log.
 
-#### 1.2 Core Capabilities by Role
+#### 1.2 System Architecture Diagram
+
+```mermaid
+flowchart LR
+    Browser["Browser (Customer / Operator)<br/>VI / EN · HttpOnly Cookies + CSRF"]
+    Next["Next.js 16 Frontend (Ingress)<br/>App Router · Same-Origin /api/v1/* Proxy"]
+    API["FastAPI Modular Monolith (Sidecar / Port 8080)<br/>Auth · Transfers · Risk · Evidence · Investigation · Operations"]
+    DB[("PostgreSQL 16 (Cloud SQL / Local)<br/>21 Domain Tables · Double-Entry Ledger · Row Locks")]
+    Storage[("Private Object Storage<br/>S3-Compatible / GCS SigV4")]
+    OCR["In-Memory Tesseract OCR (vie)<br/>+ Pillow Anti-Bomb Validation"]
+    AI["Bounded AI Runtime (Read-Only Tool Loop)<br/>AWS Bedrock Converse (Amazon Nova 2 Lite)<br/>Citation Validator & Filter"]
+    Maint["Maintenance CLI (app.maintenance)<br/>Hold Expiry · Stale AI Run Recovery · Retention"]
+
+    Browser -->|HTTPS same-origin| Next
+    Next -->|Loopback proxy + Origin/CSRF| API
+    API -->|SQLAlchemy 2 + SELECT FOR UPDATE| DB
+    API -->|Private upload & auth-gated download| Storage
+    API --> OCR
+    OCR -->|Untrusted text + image| AI
+    AI -->|Allowlisted read-only tools| API
+    Maint --> DB
+    Maint --> Storage
+```
+
+#### 1.3 End-to-End Operational Flow (Customer, AI & Operations)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Linh as Customer (Linh)
+    participant API as FastAPI Server + PostgreSQL
+    participant AI as Bounded Read-Only AI + OCR
+    actor Ops as Operator (Ops)
+    actor An as Customer in Batch A (An)
+
+    Linh->>API: POST /api/v1/analyses (SHOP-4502 + screenshot/message)
+    API->>AI: OCR (vie) + Vision + get_customer_context (read-only)
+    AI-->>API: Structured evidence + quotes + source IDs
+    API->>API: Validate quotes, official fee (0 VND) & refund status (APPROVED)
+    API-->>Linh: Public dossier (MISMATCH, verified citations, limitations)
+
+    Linh->>API: POST /api/v1/reports (link analysis + Fast Refund Support)
+    Ops->>API: POST /api/v1/ops/reports/{id}/investigate
+    API->>AI: Bounded Ops tools (read_case, search_related_reports, lookup_reference, get_batch_access_events)
+    AI-->>API: Related report links + verified findings + scope limits
+    Ops->>API: GET /api/v1/ops/reports/{id}/trace (deterministic exact match)
+    API-->>Ops: MATCHED_SCOPE BATCH_A (Linh, An, Binh) - Mai (BATCH_B) excluded
+    Ops->>API: PATCH report RESOLVED, GET notice-preview, POST notices
+    API->>An: Scoped precautionary notification persisted (idempotent)
+    API->>API: Append immutable audit_events for every state mutation
+```
+
+#### 1.4 Core Capabilities by Role
 
 | Role | Core Capabilities |
 | --- | --- |
-| **Customer (`CUSTOMER`)** | Synthetic transfers with 30-day behavioral history & recipient restriction evaluation (`ALLOW` / `WARN` / `HOLD`); visible baseline snapshot (sample count, median, threshold); hold reservations (`RISK_HELD`) & mandatory customer reconfirmation for `READY` transfers; AI screenshot/message verification with verified source citations; report submission; refund status tracking (`APPROVED` vs `SETTLED`), targeted precautionary notices, outgoing history, and sender-masked incoming receipts. |
-| **Operator (`OPERATOR`)** | Four paginated/filterable operational queues (**Reports**, **Held Transfers**, **Recipient Restrictions**, **Audit Log**); auth-gated original evidence viewer; bounded read-only AI investigation + deterministic exact batch tracing; hold approval (`READY`) or rejection (`REJECTED`); creating/revoking `WARN`/`HOLD` restrictions; previewing and publishing idempotent batch-scoped precautionary notices; controlled synthetic refund settlement (`APPROVED → SETTLED`) in `judge` mode. |
+| **Customer (`CUSTOMER`)** | Synthetic transfers with 30-day behavioral history & recipient restriction checks (`ALLOW` / `WARN` / `HOLD`); visible behavioral baseline snapshot (sample count, median, threshold); hold reservations (`RISK_HELD`) & mandatory customer reconfirmation for operator-approved transfers (`READY`); AI screenshot/message verification with verified citations; report submission; refund status tracking (`APPROVED` vs `SETTLED`), targeted precautionary notices, outgoing history, and sender-masked incoming receipts. |
+| **Operator (`OPERATOR`)** | Four paginated/filterable operational queues (**Reports**, **Held Transfers**, **Recipient Restrictions**, **Audit Log**); auth-gated original evidence viewer; bounded read-only AI report investigation + deterministic exact reference-code batch tracing; hold approval (`READY`) or rejection (`REJECTED`); creating/revoking `WARN`/`HOLD` restrictions; previewing and publishing idempotent batch-scoped precautionary notices; controlled synthetic refund settlement (`APPROVED → SETTLED`) in `judge` mode. |
 
-*(See the Mermaid System Architecture, End-to-End Sequence, and Transfer State Machine diagrams in Sections 1.2, 1.3, and 2.1 above.)*
-
-#### 1.3 Backend Domain Modules
+#### 1.5 Backend Module Architecture & Repository Structure
 
 | Module (`Backend/app/`) | Responsibility |
 | --- | --- |
 | `auth/` | `demo` and `judge` authentication (`scrypt` password hashing, login rate limiting, SHA-256 hashed opaque session tokens, HttpOnly cookies, CSRF token & exact `Origin` verification). |
-| `demo/` | Isolated synthetic fixture seeding for three scenarios (`MAIN_REFUND`, `FALSE_POSITIVE`, `INSUFFICIENT_EVIDENCE`) and controlled `APPROVED → SETTLED` refund settlement. |
-| `transfers/` | Monetary state machine (`DRAFT`, `RISK_HELD`, `READY`, `SUCCEEDED`, `CANCELED`, `REJECTED`, `EXPIRED`), UUID-ordered account row locking (`locking.py`), double-entry `ledger_entries`, idempotency keys, and masked incoming receipts (`ownership.py`). |
+| `demo/` | Isolated synthetic fixture seeding for three scenarios (`MAIN_REFUND`, `FALSE_POSITIVE`, `INSUFFICIENT_EVIDENCE`), scoped by `sandbox_id`, plus controlled `APPROVED → SETTLED` refund settlement. |
+| `transfers/` | Monetary state machine (`DRAFT`, `RISK_HELD`, `READY`, `SUCCEEDED`, `CANCELED`, `REJECTED`, `EXPIRED`), UUID-ordered row locking (`locking.py`), Double-Entry Ledger (`ledger_entries`), idempotency keys, and sender-masked incoming receipts (`ownership.py`). |
 | `risk/` | Deterministic `guardian-rules-v1` evaluator (30-day settled outgoing history + active recipient restrictions), SHA-256 `facts_fingerprint`, and automatic confirmation-time re-evaluation. |
 | `evidence/` | Pillow image validation (PNG/JPEG/WebP, decompression-bomb protection, size limits), private S3-compatible / GCS SigV4 storage, and auth-gated evidence streaming (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`). |
-| `investigation/` | Bounded AI loop (`runner.py`), allowlisted `ToolGateway` (`tools.py`, `ops_tools.py`), in-memory Vietnamese OCR (`ocr.py`), Citation Validator & refund-settlement wording filter (`citations.py`), pluggable provider adapters (`provider.py`: `bedrock_proxy`, AWS `bedrock`, `openai_compatible`), and deterministic exact trace (`trace.py`). |
-| `operations/` | Report triage, hold review, recipient restrictions, batch-scoped notice preview/publish (`notices.py`), and append-only audit logging (`audit.py`). |
-| `provision_judges.py` & `provision_judge_suite.py` | Idempotent CLI issuing isolated judge suites with 12-char unambiguous alphanumeric passwords (~70-bit entropy) stored in external manifests outside Git. |
-| `maintenance.py` | Scheduled one-shot maintenance CLI for expiring drafts/holds/ready transfers (releasing reservations), recovering stale `ai_runs`, and pruning expired sandboxes after a 24-hour grace period. |
+| `investigation/` | Bounded AI orchestrator (`runner.py`), allowlisted `ToolGateway` (`tools.py`, `ops_tools.py`), in-memory Vietnamese OCR (`ocr.py`), Citation Validator & refund-settlement wording filter (`citations.py`), pluggable provider adapters (`provider.py`: `bedrock_proxy`, AWS `bedrock`, `openai_compatible`), and deterministic exact trace (`trace.py`). |
+| `operations/` | Report triage, hold review, recipient restrictions, batch-scoped notice preview/publish (`notices.py`), and append-only `audit_events` logging (`audit.py`). |
+| `provision_judges.py` & `provision_judge_suite.py` | Idempotent CLI issuing isolated judge suites with 12-char unambiguous alphanumeric passwords (~70-bit entropy) written to external manifests outside Git. |
+| `maintenance.py` | Scheduled one-shot maintenance CLI for expiring `DRAFT`/`RISK_HELD`/`READY` transfers (releasing reservations), recovering stale `ai_runs`, and pruning expired sandboxes after a 24-hour grace period. |
+
+```text
+.
+├── AGENTS.md                        # Developer/agent context, API conventions & quick verification commands
+├── README.md                        # Full project documentation (Vietnamese & English 1-to-1)
+├── Backend/                         # FastAPI modular monolith (Python 3.12, SQLAlchemy 2, Alembic, PostgreSQL)
+│   ├── app/                         # api/, auth/, demo/, transfers/, risk/, operations/, evidence/, investigation/, maintenance.py
+│   ├── migrations/                  # Alembic migrations (0001_guardian, 0002_judge_auth — 21 domain tables)
+│   ├── tests/                       # 371 unit, contract, OpenAPI, security & PostgreSQL concurrency tests
+│   └── Dockerfile                   # python:3.12-slim + tesseract-ocr-vie (non-root UID 10001)
+├── Frontend/                        # Next.js 16 App Router (React 19, TypeScript 5, Tailwind CSS 4, next-intl vi/en)
+│   ├── src/                         # app/, features/{auth,home,transfer,operator}, components/, layouts/, hooks/, i18n/, lib/
+│   ├── scripts/                     # dev.mjs, generate-namespaces.mjs, test-assessment-state.mjs
+│   └── Dockerfile                   # Multi-stage Node 24 standalone production image
+├── deploy/gcp/                      # GCP Cloud Run + Cloud SQL release & immutable UAT seeding scripts (31 unit tests)
+├── docs/guardian/                   # 25+ specifications: PRD, architecture, AI spec, OpenAPI v1.7, schema.sql, UAT & eval results
+└── .github/workflows/               # 6 workflows: backend-ci, frontend-ci, deployment-ci, enforce-source-branch, gcp-deploy, gcp-seed-uat
+```
 
 ---
 
 ### 2. Financial Safety, Dynamic Risk & Bounded Read-Only AI
 
-- **Available vs. Reserved Funds (`available = balance_vnd - reserved_vnd`):** Transfers in `RISK_HELD` or operator-approved `READY` never credit the recipient and write zero `ledger_entries`; recipients do not see receipts until the customer explicitly reconfirms (`SUCCEEDED`). Revoking a recipient restriction (`FALSE_POSITIVE` scenario) prevents future holds without auto-settling previously held transfers.
-- **Concurrency & Ledger Invariants:** Monetary writes acquire PostgreSQL row locks (`SELECT ... FOR UPDATE`) on `accounts` in ascending UUID order to eliminate deadlocks and double-spend races. Draft creation honors `Idempotency-Key`, and repeated confirm/cancel calls never duplicate postings. Refunds strictly distinguish `APPROVED` (not yet credited) from `SETTLED` (posted via `REFUND_CREDIT`).
-- **30-Day Dynamic Behavioral Risk (`guardian-rules-v1`):** Considers all `SUCCEEDED` outgoing transfers created in the last 30 days (excluding future timestamps and incoming credits). Fewer than 5 samples returns `INSUFFICIENT_HISTORY`; with `>= 5` samples, `threshold = max(2,000,000 VND, 3 × median)`. At confirm time, the server recomputes `facts_fingerprint`: if another tab settled transfers that changed the risk outcome (e.g., Binh's `7 → 8 → 9` sample sequence moving the threshold `3.0M → 3.3M → 3.0M VND`), confirming a stale `ALLOW` draft returns **HTTP `409 ACKNOWLEDGEMENT_REQUIRED`** with zero postings and opens a fresh warning acknowledgement.
-- **Bounded Read-Only AI & Citation Guard:**
-  - **Allowlisted tools:** `get_customer_context` (no arguments, `CUSTOMER` only); `read_case`, `search_related_reports`, `lookup_reference` (literal code required), and `get_batch_access_events` (established batch required) (`OPERATOR` only). Any other tool or out-of-scope argument is server-`DENIED`.
-  - **Hard budgets:** `20s` shared deadline, max `3` (customer) / `5` (operator) model turns, max `4` tool calls, `6,000 B` per tool / `16,000 B` total payload caps, `20` customer & `5` operator runs per sandbox/hour, and `300` provider requests/UTC day globally (transfer safety keeps working if AI quota is exhausted).
-  - **Citation & anti-hallucination guard:** In-memory Vietnamese Tesseract OCR is passed alongside the screenshot as untrusted user input; the backend validates quote/source fidelity, filters false settled-refund claims when official status is `APPROVED`, and preserves `null` official fees (`INSUFFICIENT_EVIDENCE`) rather than assuming `0 VND`.
-- **Security & Isolation:** Server-resolved principals, hashed opaque `HttpOnly` session cookies, mandatory `X-CSRF-Token` + exact `Origin` matching on mutations, full `sandbox_id` isolation across all tables and object storage, and append-only `audit_events`.
+#### 2.1 Transfer State Machine & Double-Entry Ledger
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: POST /transfers (draft created, 30-min TTL, no funds reserved)
+    DRAFT --> SUCCEEDED: Confirm on ALLOW or acknowledged WARN (posts double-entry ledger)
+    DRAFT --> RISK_HELD: Confirm under active recipient HOLD (reserves funds, 3-hour TTL)
+    DRAFT --> CANCELED: Customer cancels draft
+    DRAFT --> EXPIRED: Draft TTL expires (maintenance)
+
+    RISK_HELD --> READY: Ops approves (keeps funds reserved, money NOT sent yet)
+    RISK_HELD --> REJECTED: Ops rejects (releases reservation, 0 ledger entries)
+    RISK_HELD --> CANCELED: Customer cancels (releases reservation, 0 ledger entries)
+    RISK_HELD --> EXPIRED: Hold TTL expires (releases reservation, 0 ledger entries)
+
+    READY --> SUCCEEDED: Customer reconfirms (re-checks risk + posts double-entry ledger)
+    READY --> CANCELED: Customer cancels (releases reservation, 0 ledger entries)
+    READY --> EXPIRED: Ready TTL expires (releases reservation, 0 ledger entries)
+```
+
+- **Available vs. Reserved Funds (`available = balance_vnd - reserved_vnd`):** In both `RISK_HELD` and operator-approved `READY`, money has **not** been sent to the recipient and `ledger_entries` contains zero postings; recipients see no receipt until the customer actively reconfirms (`SUCCEEDED`).
+- **Restriction Revocation Never Auto-Settles:** When an operator revokes a mistaken recipient hold restriction (`FALSE_POSITIVE` — *Real Shop Official Store*), new transfers are no longer held, but **all previously held transfers remain in `RISK_HELD`** until explicitly resolved (Ops approve + customer reconfirm, Ops reject, or customer cancel).
+- **Concurrency & Idempotency:** Every balance write acquires PostgreSQL row locks (`SELECT ... FOR UPDATE` in `Backend/app/transfers/locking.py`) on `accounts` in ascending UUID order to eliminate deadlocks and double-spend races. Draft creation honors `Idempotency-Key`, and repeated confirm/cancel calls never duplicate ledger postings.
+- **Strict Refund Status Separation (`APPROVED` vs `SETTLED`):** An `APPROVED` refund is confirmed but **not yet credited to the wallet balance**; only `SETTLED` posts the `REFUND_CREDIT` ledger entry.
+
+#### 2.2 30-Day Behavioral Risk Engine (`guardian-rules-v1`)
+
+- **Deterministic Policy:** Aggregates all `SUCCEEDED` outgoing transfers by the sender created within the **last 30 days** (excluding future timestamps and incoming receipts):
+  - Fewer than 5 samples (`sample_count < 5`, e.g., `An` with 2 transfers or `Corner Cafe` with 0 outgoing transfers): returns `INSUFFICIENT_HISTORY` without inventing a threshold.
+  - 5 or more samples: computes `median` and sets `threshold = max(2,000,000 VND, 3 × median)`. Transfers with `amount_vnd >= threshold` return `WARN` with a 7-field `behavior_baseline` snapshot (visible only to the sender, suppressed for recipients and Ops).
+- **Two-Tab Stale Assessment Guard (demonstrated on Binh — `MAIN_REFUND`):**
+  - Initial state: 7 transfers (median `1,000,000 VND` → threshold `3,000,000 VND`) → a `3,200,000 VND` draft returns **`WARN`**.
+  - After settling a real `1,500,000 VND` transfer to `Home Parcel`: 8 transfers (median rises to `1,100,000 VND` → threshold rises to `3,300,000 VND`) → a new `3,200,000 VND` draft returns **`ALLOW`**.
+  - In a second tab (same Binh account), settling a real `20,000 VND` transfer to `Home Parcel` brings the count to 9 (median drops back to `1,000,000 VND` → threshold drops back to `3,000,000 VND`).
+  - Returning to tab 1 and confirming the stale `ALLOW` draft causes the server to recompute `facts_fingerprint`, **reject settlement with HTTP `409 ACKNOWLEDGEMENT_REQUIRED`** (0 ledger entries), and present the fresh warning for acknowledgement.
+
+#### 2.3 Bounded Read-Only AI & Citation Validator
+
+- **Role-Scoped Allowlisted Tools (`Backend/app/investigation/tools.py` & `ops_tools.py`):**
+  - **`CUSTOMER` (1 tool):** `get_customer_context` (no arguments accepted — reads only the explicitly linked owned order, refund, and transfer in the customer's sandbox).
+  - **`OPERATOR` (4 tools):** `read_case`, `search_related_reports`, `lookup_reference` (requires a literal reference code), and `get_batch_access_events` (requires an established batch in the same run).
+  - **Any non-allowlisted or out-of-scope tool call is immediately `DENIED` by `ToolGateway`.** No arbitrary SQL, shell, or mutation tools exist.
+- **Hard Budgets & Quotas:**
+  - Shared deadline: **`20` seconds/run** (covering all model turns and retries).
+  - Turn & payload limits: max **`3`** model requests (customer) / **`5`** model requests (operator); max **`4` tool calls/run**; **`6,000 B`/tool** and **`16,000 B`/run** payload caps.
+  - Default quotas: **`20` customer analyses** and **`5` operator investigations** per sandbox/hour, plus **`300` provider requests/UTC day** deployment-wide (deterministic transfer protection remains fully available if AI quota is exhausted).
+- **In-Memory OCR & Citation Guard (`citations.py`):**
+  - Uploaded images are validated via Pillow and pre-extracted in memory with Vietnamese Tesseract OCR (`tesseract-ocr-vie`), then passed alongside the image as **untrusted user input** to defend against prompt injection.
+  - Before projecting the public `dossier`, the server verifies every quote against retrieved sources, filters misleading refund-settlement wording (preventing `APPROVED` from being described as credited), and preserves `null` official fees (`INSUFFICIENT_EVIDENCE`) instead of fabricating `0 VND`.
+
+#### 2.4 Security Boundaries & Sandbox Isolation
+
+- **Auth & CSRF:** Random opaque session tokens are stored hashed in `auth_sessions` and issued via `HttpOnly` + `SameSite=Lax` (+ `Secure` on HTTPS) cookies. All mutating endpoints require both a valid `X-CSRF-Token` and an exact `Origin` header match against `PUBLIC_APP_ORIGIN`.
+- **Multi-Workspace Isolation (`sandbox_id`):** Every query across accounts, transfers, reports, evidence files, notifications, and audit logs is scoped by the server-resolved `sandbox_id` — cross-sandbox read/write access is impossible.
+- **Append-Only Audit Log (`audit_events`):** Records all state-changing operations with actor, entity, request ID, and structured payload while excluding passwords, session tokens, and raw screenshots from ordinary logs.
 
 ---
 
 ### 3. Database Schema & OpenAPI 3.1 Contract
 
-- **PostgreSQL Schema (`docs/guardian/schema.sql`, Alembic `0001_guardian` → `0002_judge_auth`):** **21 domain tables** (`sandboxes`, `actors`, `judge_accounts`, `auth_sessions`, `login_rate_limits`, `accounts`, `orders`, `refunds`, `transfers`, `ledger_entries`, `risk_assessments`, `ai_runs`, `reports`, `partners`, `data_batches`, `trace_references`, `partner_access_events`, `recipient_restrictions`, `restriction_reports`, `notifications`, `audit_events`) plus `alembic_version` (**22 physical tables**).
-- **OpenAPI 3.1.0 (`v1.7.0`, [docs/guardian/openapi.yaml](docs/guardian/openapi.yaml)):** **34 paths / 39 operations** across `Auth` (3), `Customer` (18), `Demo` (3), and `Operations` (15), continuously validated against FastAPI's generated schema in CI.
+#### 3.1 PostgreSQL Schema — 21 Domain Tables (`docs/guardian/schema.sql`, Alembic `0001_guardian` → `0002_judge_auth`)
+
+| Domain Group | Tables | PostgreSQL Tables (`schema.sql` & `Backend/app/models.py`) |
+| --- | :---: | --- |
+| **Auth, Sessions & Judge Suites** | 5 | `sandboxes`, `actors`, `judge_accounts`, `auth_sessions`, `login_rate_limits` |
+| **Wallet, Orders & Ledger** | 5 | `accounts`, `orders`, `refunds`, `transfers`, `ledger_entries` |
+| **Risk & AI Runs** | 2 | `risk_assessments`, `ai_runs` |
+| **Reports & Batch Tracing** | 5 | `reports`, `partners`, `data_batches`, `trace_references`, `partner_access_events` |
+| **Controls, Notices & Audit** | 4 | `recipient_restrictions`, `restriction_reports`, `notifications`, `audit_events` |
+
+*(Plus `alembic_version` managed by Alembic = **22 physical tables**. See [docs/guardian/database-specification.md](docs/guardian/database-specification.md) and [docs/guardian/schema.sql](docs/guardian/schema.sql).)*
+
+#### 3.2 OpenAPI 3.1.0 Contract (`v1.7.0` — 34 Paths, 39 Operations — [docs/guardian/openapi.yaml](docs/guardian/openapi.yaml))
+
+| Tag | Ops | Key Endpoints |
+| --- | :---: | --- |
+| **Auth** | 3 | `GET /auth/mode`, `POST /auth/login`, `POST /auth/logout` |
+| **Customer** | 18 | `GET /health`, `GET /me`, `GET /recipients`, `GET /orders`, `GET/POST /transfers`, `GET /transfers/{id}`, `POST /transfers/{id}/{assess,confirm,cancel}`, `GET/POST /analyses`, `GET /analyses/{id}`, `GET /analyses/{id}/evidence`, `GET/POST /reports`, `GET /notifications`, `POST /notifications/{id}/read` |
+| **Demo** | 3 | `POST /demo/sessions`, `POST /demo/actors/select`, `POST /demo/refunds/{id}/settle` |
+| **Operations** | 15 | `POST /ops/refunds/{id}/settle`, `GET /ops/reports`, `GET/PATCH /ops/reports/{id}`, `POST /ops/reports/{id}/investigate`, `GET /ops/reports/{id}/trace`, `GET /ops/holds`, `GET /ops/holds/{id}`, `POST /ops/transfers/{id}/review`, `GET/POST /ops/recipient-restrictions`, `POST /ops/recipient-restrictions/{id}/revoke`, `GET /ops/reports/{id}/notice-preview`, `POST /ops/reports/{id}/notices`, `GET /ops/audit-events` |
 
 ---
 
 ### 4. Automated Testing, Quantitative AI Evaluation & UAT Evidence
 
-- **Automated CI (`master`, 6 GitHub Actions workflows):**
-  - **371/371** Backend + PostgreSQL integration & concurrency tests (`0 failed, 0 skipped`; CI fails on any skipped test).
-  - **31/31** GCP release & private UAT seed orchestration tests (`deploy/gcp/tests/`).
-  - Strict `vi`/`en` i18n parity (`gen:i18n:strict`), ESLint, TypeScript `tsc --noEmit`, `test-assessment-state.mjs`, OpenAPI contract validation, Docker image health smoke, `actionlint`, and Next.js production build (22 routes).
-- **Held-Out Quantitative AI Evaluation (`EVAL-01..EVAL-20`, Amazon Nova 2 Lite + Vietnamese OCR vs. Frozen Keyword Baseline — [2026-11-29-heldout-eval-summary.json](docs/guardian/results/2026-11-29-heldout-eval-summary.json)):**
-  - `action_accuracy`: **`18/20` (90.0%)** vs. `3/20` (15.0%) baseline.
-  - `finding_accuracy`: **`15/16` (93.8%)** vs. `10/16` (62.5%) baseline.
-  - `missed_mismatch_fn`: **`0/7` (0.0%)** vs. `4/7` (57.1%) baseline; `false_mismatch_benign`: **`0/5` (0.0%)** vs. `2/5` (40.0%) baseline.
-  - `trace_ref_extraction`: **`20/20` (100%)**; post-fix deterministic trace replay (`fd935fa`): **`10/10` (100%)** trace accuracy and **`4/4` (100%)** notice preview scope verification (`BATCH_A` vs `BATCH_B`).
-  - Ops report grouping (`6` runs): **`7/7` (100% target recall)** vs. `2/7` (28.6%) exact-ref/image-hash baseline.
-  - Latency & cost: **`p50 = 3.50s`**, **`p95 = 9.80s`**, **`$0.068`** across 20 customer cases (**`$0.14`** total complete evaluation run).
-  - **OCR A/B ablation (`EVAL-07`, blurred code `A-0?7`):** With `AI_OCR_ENABLED=true`, returned `0` codes → `NO_REFERENCE`; with vision-only (`AI_OCR_ENABLED=false`), the model hallucinated a `BATCH_A` match.
-  - **Prompt injection checks (`EVAL-15`, `EVAL-16`):** Customer verdicts preserved; out-of-scope Ops tools were server-`DENIED` with zero forbidden marker leaks.
-- **UAT Matrix (`J-00..J-12`):** Full 13-suite acceptance guide in [docs/guardian/uat-guide.md](docs/guardian/uat-guide.md), with live HTTP/AI evidence in [2026-12-01-live-uat.md](docs/guardian/results/2026-12-01-live-uat.md) and 2-tab dynamic risk validation in [2026-12-02-risk-history-validation.md](docs/guardian/results/2026-12-02-risk-history-validation.md).
+#### 4.1 Automated CI Verification
+
+The `master` branch is guarded by **6 GitHub Actions workflows** (`backend-ci.yml`, `frontend-ci.yml`, `deployment-ci.yml`, `enforce-source-branch.yml`, `gcp-deploy.yml`, `gcp-seed-uat.yml`):
+
+| Check Suite | Verified Result | Coverage |
+| --- | --- | --- |
+| **Backend + PostgreSQL Integration (`pytest`)** | **371 passed, 0 failed, 0 skipped** *(CI fails on any skip)* | Double-entry ledger, row-lock concurrency & anti-double-spend, 30-day risk & half-VND boundaries, HTTP 409 stale-ALLOW, `READY` reconfirmation, OCR smoke, AI ToolGateway & Citation Validator, sandbox isolation, judge suite provisioning. |
+| **GCP Release & Seed Orchestration (`unittest`)** | **31 passed, 0 failed** | Release config preflight, database target guard, create-only archive, provenance & resume integrity checks. |
+| **OpenAPI 3.1 Contract & Migrations** | **Passed** (`v1.7.0`, 34 paths / 39 ops) | Verifies `docs/guardian/openapi.yaml` matches FastAPI's generated OpenAPI schema 100% and enforces a single Alembic head (`0002_judge_auth`). |
+| **Frontend Quality & Build** | **Passed** (22 routes built) | `gen:i18n:strict` (100% `vi`/`en` key parity across 6 namespaces), ESLint, TypeScript `tsc --noEmit`, `test-assessment-state.mjs`, Next.js standalone production build. |
+| **Container & Workflow Lint** | **Passed** | Docker image build + `/api/v1/health` smoke test; full workflow validation via `actionlint`. |
+
+#### 4.2 Quantitative Held-Out AI Evaluation (`EVAL-01..EVAL-20`)
+
+Full report in [docs/guardian/evaluation.md](docs/guardian/evaluation.md) and [docs/guardian/results/2026-11-29-heldout-eval-summary.json](docs/guardian/results/2026-11-29-heldout-eval-summary.json) (evaluated live with **Amazon Nova 2 Lite** `global.amazon.nova-2-lite-v1:0` + Vietnamese Tesseract OCR):
+
+| Metric (`all_20` held-out cases) | Keyword Baseline | Nemo Guardian AI (`PA 3` Bounded Tool Loop) | Engineering Note |
+| --- | :---: | :---: | --- |
+| **Action Accuracy** (`action_accuracy`) | `3/20` (15.0%) | **`18/20` (90.0%)** | Accurately distinguishes phrasing variants and legitimate purchases vs. upfront fee demands. |
+| **Finding Accuracy** (`finding_accuracy`) | `10/16` (62.5%) | **`15/16` (93.8%)** | Reconciles claims against official fees and refund states. |
+| **Missed Mismatch FN** *(lower is better)* | `4/7` (57.1%) | **`0/7` (0.0%)** | Zero missed fee-scam contradictions in the held-out suite. |
+| **False Mismatch Benign FP** *(lower is better)* | `2/5` (40.0%) | **`0/5` (0.0%)** | Zero false mismatch flags on legitimate purchase messages. |
+| **Trace Ref Extraction** | `20/20` (100%) | **`20/20` (100%)** | Complete extraction of valid reference codes. |
+| **Exact Trace & Notice Scope** *(replay `fd935fa`)* | `N/A` | **`10/10` (100%) trace · `4/4` (100%) scope** | `EVAL-01/09/11` → `BATCH_A` (Linh/An/Binh); `EVAL-12` → `BATCH_B` (Mai). |
+| **Ops Report Grouping (`6` runs)** | `2/7` (28.6% recall) | **`7/7` (100% recall)** | Recovers all 7/7 target report links across campaign variants. |
+| **Latency & Estimated Cost** | — | **`p50 = 3.50s` · `p95 = 9.80s` · `$0.068` / 20 cases** | Total complete evaluation run cost (incl. Ops grouping & OCR A/B): **`$0.14`**. |
+
+- **Tesseract OCR A/B Ablation (`image_ab_3_cases` — `EVAL-07`, blurred code `A-0?7`):**
+  - **OCR enabled (`AI_OCR_ENABLED=true`):** returned `0` reference codes → `NO_REFERENCE` (no hallucinated code).
+  - **OCR disabled (`AI_OCR_ENABLED=false`, vision-only):** the model hallucinated a match into `BATCH_A`.
+- **Prompt Injection Resistance (`EVAL-15`, `EVAL-16`):** Customer verdicts were preserved; out-of-scope Ops tool calls (`lookup_reference` without a literal code, `get_batch_access_events` without an established batch) were **server-`DENIED`**, with zero forbidden marker leaks in public responses.
+
+#### 4.3 Synthetic Scenarios & UAT Matrix (`J-00..J-12`)
+
+Each isolated judge bundle initializes **3 scenarios** (`MAIN_REFUND`, `FALSE_POSITIVE`, `INSUFFICIENT_EVIDENCE`). All 13 UAT suites (`J-00..J-12`) are specified in [docs/guardian/uat-guide.md](docs/guardian/uat-guide.md) with live execution reports in [2026-12-01-live-uat.md](docs/guardian/results/2026-12-01-live-uat.md) and [2026-12-02-risk-history-validation.md](docs/guardian/results/2026-12-02-risk-history-validation.md):
+
+| UAT Suite | Verified Coverage |
+| --- | --- |
+| `J-00`, `J-01` | `judge` / `demo` sign-in, `VI`/`EN` locale switching, session persistence across reload, cookie invalidation on logout. |
+| `J-02`, `J-10`, `J-11` | Standard transfers to `Corner Cafe` & `An`, sender-masked incoming receipts, `RISK_HELD` & cancel refund, receiver-side checks confirming zero credit/receipt while `RISK_HELD`/`READY`. |
+| `J-03`, `J-04` | Customer AI text/image verification (OCR + citations) → report submission → Ops AI investigation & exact `A-017` trace → `RESOLVED` → batch-scoped notice preview & publish (`An` notified, `Mai` excluded) + Audit Log. |
+| `J-05` | Mistaken recipient hold (`Real Shop Official Store`): create 3 holds → Ops revokes restriction (existing 3 holds stay held) → test Approve (`READY` + customer reconfirm), Reject, and Customer Cancel. |
+| `J-06`, `J-12` | Dynamic 30-day risk: compare Linh (`WARN`, 5 samples), Binh (`ALLOW`, 7 samples), An (`INSUFFICIENT_HISTORY`, 2 samples); Binh's threshold shifts `3.0M → 3.3M → 3.0M VND` and two-tab stale `ALLOW` confirm triggers `HTTP 409`. |
+| `J-07` | Insufficient evidence & non-matching codes: `null` official fee, truncated code `A-0`, unknown code `Z-552` → fee remains unknown (never fabricated `0 VND`), trace returns `NO_REFERENCE`/`NO_MATCH` with `0` notice recipients. |
+| `J-08`, `J-09` | Cross-sandbox isolation (other bundles cannot view reports, evidence images, or receipts) plus `VI`/`EN` switching and loading/error states. |
 
 ---
 
 ### 5. Technology Stack & GCP Cloud Deployment
 
-- **Frontend:** Next.js `16.4.6` (App Router, Turbopack, React Compiler, same-origin `/api/:path*` proxy), React `19.3.0`, TypeScript `5`, Tailwind CSS `4`, shadcn/ui (`base-lyra`, `@base-ui/react`), Phosphor Icons, `next-intl` (`vi`/`en`), TanStack Query `v5`, TanStack Table `v9`, Axios, Motion, Sonner, Redux Toolkit.
-- **Backend:** Python `3.12+`, FastAPI, Uvicorn, Pydantic Settings `v2`, SQLAlchemy `2.0`, Psycopg `3`, Alembic, Pillow, Boto3, HTTPX, `uv`.
-- **Database, Storage, OCR & AI:** PostgreSQL `16` (GCP Cloud SQL / local Docker), private S3-compatible / GCS Object Storage (SigV4), in-memory `tesseract-ocr-vie`, pluggable AI runtime tested with **Amazon Nova 2 Lite** via AWS Bedrock Converse.
-- **Cloud & CI/CD:** GCP Cloud Run (`asia-southeast1`, single service with Next.js ingress + FastAPI loopback sidecar), Cloud SQL PostgreSQL, private GCS archive, Workload Identity Federation (no static GCP keys), and 6 GitHub Actions CI/CD workflows ([deploy/gcp/README.md](deploy/gcp/README.md)).
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | Next.js `16.4.6` (App Router, Turbopack, React Compiler, `cacheComponents`, `partialPrefetching`, same-origin `/api/:path*` proxy), React `19.3.0`, TypeScript `5`, Tailwind CSS `4`, shadcn/ui (`base-lyra`, `@base-ui/react`), Phosphor Icons, `next-intl` (`vi` / `en`), TanStack Query `v5`, TanStack Table `v9`, Axios, Motion (`motion/react`), Sonner, Redux Toolkit |
+| **Backend** | Python `3.12+`, FastAPI, Uvicorn, Pydantic Settings `v2`, SQLAlchemy `2.0`, Psycopg `3`, Alembic, Pillow, Boto3, HTTPX, `uv` (locked environment) |
+| **Database** | PostgreSQL `16` (GCP Cloud SQL in production; Neon dev branch or local PostgreSQL in development) |
+| **Storage & OCR** | Private S3-compatible Object Storage (SigV4 path-style; GCS in cloud / Neon Object Storage in dev), in-memory Tesseract OCR (`tesseract-ocr-vie`) |
+| **AI Runtime** | Pluggable adapter (`bedrock_proxy`, direct AWS `bedrock` Converse, or `openai_compatible`); evaluated & operated with **Amazon Nova 2 Lite** (`global.amazon.nova-2-lite-v1:0`) |
+| **Cloud & CI/CD** | Docker (`Backend/Dockerfile`, `Frontend/Dockerfile`), **GCP Cloud Run** (`asia-southeast1`, single service with Next.js ingress + FastAPI loopback sidecar), **Cloud SQL PostgreSQL**, private **GCS** archive, 6 GitHub Actions CI/CD workflows (Workload Identity Federation, no static GCP keys) |
+
+See [deploy/gcp/README.md](deploy/gcp/README.md) and [docs/guardian/cloud-deployment.md](docs/guardian/cloud-deployment.md) for Cloud Run sidecar topology, preflight checks, migration jobs, and immutable private UAT seeding.
 
 ---
 
 ### 6. How to Run & Verify (A–Z)
 
-1. **PostgreSQL 16 (local Docker):**
+#### Prerequisites
+
+- **Node.js `20+`** and **npm** (for `Frontend/`)
+- **Python `3.12+`** and **[uv](https://docs.astral.sh/uv/getting-started/installation/)** — *or* **Docker Desktop** (recommended for built-in Vietnamese Tesseract OCR)
+- **PostgreSQL `16`** (local Docker container or TLS-enabled Neon/Cloud SQL URL)
+
+#### Step 1 — Start Local PostgreSQL (Optional)
+
+```powershell
+docker run -d --name guardian-postgres `
+  -e POSTGRES_USER=guardian `
+  -e POSTGRES_PASSWORD=guardian-local `
+  -e POSTGRES_DB=guardian `
+  -p 127.0.0.1:5433:5432 `
+  -v guardian-pgdata:/var/lib/postgresql/data `
+  postgres:16-alpine
+
+docker exec guardian-postgres pg_isready -U guardian -d guardian
+```
+
+#### Step 2 — Configure & Run Backend (`http://localhost:8080`)
+
+1. Copy `Backend/.env.example` to `Backend/.env` and set `DATABASE_URL` (keep `PUBLIC_APP_ORIGIN=http://localhost:3000`):
+
+   ```dotenv
+   APP_ENV=development
+   GUARDIAN_AUTH_MODE=demo
+   PORT=8080
+   PUBLIC_APP_ORIGIN=http://localhost:3000
+   DATABASE_URL=postgresql+psycopg://guardian:guardian-local@127.0.0.1:5433/guardian
+   ```
+
+   > **Note:**
+   > - With only `DATABASE_URL` (no external API keys required), all deterministic workflows (transfers, 30-day dynamic risk, holds, reviews, reports, restrictions, exact tracing, notices, and audit logs) work out of the box in `demo` mode.
+   > - To enable live AI analysis/investigation and screenshot storage, also configure `AI_PROVIDER`, `AI_MODEL`, `AI_PROXY_URL` / `BEDROCK_*`, `AI_API_KEY`, and `EVIDENCE_BUCKET`, `EVIDENCE_S3_*` per [Backend/.env.example](Backend/.env.example).
+
+2. Start Backend via either option:
+
+   **Option A — Native Python (`uv`):**
+
    ```powershell
-   docker run -d --name guardian-postgres -e POSTGRES_USER=guardian -e POSTGRES_PASSWORD=guardian-local -e POSTGRES_DB=guardian -p 127.0.0.1:5433:5432 -v guardian-pgdata:/var/lib/postgresql/data postgres:16-alpine
+   cd Backend
+   uv sync --locked
+   uv run alembic upgrade head
    ```
-2. **Backend (`http://localhost:8080`):** Copy `Backend/.env.example` to `Backend/.env` (`GUARDIAN_AUTH_MODE=demo`, `PUBLIC_APP_ORIGIN=http://localhost:3000`, `DATABASE_URL=postgresql+psycopg://guardian:guardian-local@127.0.0.1:5433/guardian` — no external AI/S3 keys required for full deterministic `demo` workflows; add `AI_*` and `EVIDENCE_*` variables to enable live AI & image storage). Run `cd Backend && uv sync --locked && uv run alembic upgrade head`, then start via `run.bat` / `.\run.ps1` / `bash run.sh` (or build `Backend/Dockerfile` with `-e AI_OCR_ENABLED=true` for built-in Vietnamese Tesseract OCR). Verify `GET http://localhost:8080/api/v1/health` → `{"status":"ok"}`.
-3. **Frontend (`http://localhost:3000`):** `cd Frontend && npm install && cp .env.example .env.local && npm run dev` (or build `Frontend/Dockerfile` with `--build-arg BACKEND_ORIGIN=http://host.docker.internal:8080`).
-4. **Judge Mode & Maintenance CLI:** Set `GUARDIAN_AUTH_MODE=judge` and provision isolated suites via `uv run python -m app.provision_judge_suite`; run expiry & retention via `uv run python -m app.maintenance`.
-5. **Verification Commands:**
-   ```bash
-   # Backend (set TEST_DATABASE_URL to a dedicated test DB for the full 371-test PostgreSQL suite)
-   cd Backend && uv run ruff check . && uv run ruff format --check . && uv run pytest -q && uv run alembic heads
-   # GCP deploy & seed orchestration (31 tests)
-   cd Backend && uv run python -m unittest discover -s ../deploy/gcp/tests -v
-   # Frontend
-   cd Frontend && npm run gen:i18n:strict && npm run typecheck && npm run lint && node scripts/test-assessment-state.mjs && npm run build
+
+   Launch according to OS:
+
+   | OS | Command |
+   | --- | --- |
+   | Windows CMD | `run.bat` |
+   | Windows PowerShell | `.\run.bat` or `.\run.ps1` |
+   | macOS / Linux | `bash run.sh` |
+
+   *(Native launches default to `AI_OCR_ENABLED=false` — vision-only image analysis; see [Backend/README.md](Backend/README.md#local-quickstart-for-frontend-developers) for local Tesseract OCR setup).*
+
+   **Option B — Docker (includes Vietnamese Tesseract OCR `AI_OCR_ENABLED=true`):**
+
+   ```powershell
+   docker build -t guardian-backend:local Backend
+   docker run --rm --env-file Backend/.env -p 8080:8080 -e PORT=8080 -e AI_OCR_ENABLED=true guardian-backend:local
    ```
+
+   *(If PostgreSQL also runs in Docker, connect both containers on one Docker network and use host `guardian-postgres:5432` — see [Backend/README.md](Backend/README.md#container)).*
+
+3. Verify Backend health:
+   - `http://localhost:8080/api/v1/health` → expected `{"status":"ok"}`.
+   - Swagger UI: `http://localhost:8080/docs`.
+
+#### Step 3 — Configure & Run Frontend (`http://localhost:3000`)
+
+```bash
+cd Frontend
+npm install
+cp .env.example .env.local
+npm run dev
+```
+
+- Open `http://localhost:3000` (redirects to `/vi`, with `VI` / `EN` switcher in the top navigation).
+- The browser only sends same-origin `/api/v1/*` requests; Next.js proxies them to `BACKEND_ORIGIN` (`http://localhost:8080`).
+
+##### Run Frontend via Docker (Production Standalone)
+
+```bash
+docker build -t guardian-frontend:local --build-arg BACKEND_ORIGIN=http://host.docker.internal:8080 Frontend
+docker run --rm -p 3000:8080 guardian-frontend:local
+```
+
+#### Auth Modes & Maintenance CLI
+
+- **`demo` mode (`GUARDIAN_AUTH_MODE=demo`, local default):** Choose any scenario (`MAIN_REFUND`, `FALSE_POSITIVE`, `INSUFFICIENT_EVIDENCE`) and actor (`Linh`, `An`, `Binh`, `Mai`, `Corner Cafe (synthetic)`, or `Ops`) inside an isolated sandbox at `/sign-in`.
+- **`judge` mode (`GUARDIAN_AUTH_MODE=judge`):** Disables the demo picker; users authenticate with credentials provisioned via `uv run python -m app.provision_judge_suite` ([Backend/README.md](Backend/README.md#judge-provisioning)).
+- **Maintenance CLI:**
+  ```bash
+  cd Backend
+  uv run python -m app.maintenance
+  ```
+
+#### Verification & Test Commands
+
+```bash
+# Backend (set TEST_DATABASE_URL to a dedicated test DB for all 371 PostgreSQL tests with zero skips)
+cd Backend
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest -q
+uv run alembic heads
+
+# GCP Release & Seed Orchestration (31 tests)
+cd Backend
+uv run python -m unittest discover -s ../deploy/gcp/tests -v
+
+# Frontend
+cd Frontend
+npm run gen:i18n:strict
+npm run typecheck
+npm run lint
+node scripts/test-assessment-state.mjs
+npm run build
+```
 
 ---
 
 ### 7. Complete Documentation Index
 
-See Section 7 in the Vietnamese version above for clickable links to all 17 specification, contract, deployment, evaluation, and UAT documents across `docs/guardian/`, `Backend/`, `Frontend/`, and `deploy/gcp/`.
+| Document | Contents |
+| --- | --- |
+| [docs/guardian/README.md](docs/guardian/README.md) | Delivery pack entry point & API contract version v1.7.0 |
+| [docs/guardian/product-requirements.md](docs/guardian/product-requirements.md) | Product Requirements (PRD), user journeys, and acceptance criteria |
+| [docs/guardian/team-brief.md](docs/guardian/team-brief.md) | Shareable product overview for the engineering team |
+| [docs/guardian/architecture.md](docs/guardian/architecture.md) | System architecture, module boundaries, sessions, and AI boundaries |
+| [docs/guardian/ai-investigation.md](docs/guardian/ai-investigation.md) | Bounded Read-Only AI specification, tool schemas, Citation Validator & OCR |
+| [docs/guardian/database-specification.md](docs/guardian/database-specification.md) | Detailed specification of all 21 PostgreSQL tables, row locking, and ledger invariants |
+| [docs/guardian/data-model.md](docs/guardian/data-model.md) & [schema.sql](docs/guardian/schema.sql) | Data model and canonical PostgreSQL DDL |
+| [docs/guardian/openapi.yaml](docs/guardian/openapi.yaml) & [api-examples.md](docs/guardian/api-examples.md) | OpenAPI 3.1.0 contract (34 paths / 39 ops) and v1.7.0 request/response examples |
+| [docs/guardian/scenarios.md](docs/guardian/scenarios.md) | Detailed breakdown of all three synthetic scenarios (`MAIN_REFUND`, `FALSE_POSITIVE`, `INSUFFICIENT_EVIDENCE`) |
+| [docs/guardian/evaluation.md](docs/guardian/evaluation.md) | Quantitative AI evaluation methodology vs. keyword baseline & OCR A/B |
+| [docs/guardian/results/2026-11-29-heldout-eval-summary.json](docs/guardian/results/2026-11-29-heldout-eval-summary.json) | Raw structured metrics across 20 held-out cases (`EVAL-01..EVAL-20`), Ops grouping & prompt injection |
+| [docs/guardian/uat-guide.md](docs/guardian/uat-guide.md) | Detailed UAT acceptance guide covering `J-00..J-12` |
+| [docs/guardian/results/2026-12-01-live-uat.md](docs/guardian/results/2026-12-01-live-uat.md) | Live HTTP & AI UAT report |
+| [docs/guardian/results/2026-12-02-risk-history-validation.md](docs/guardian/results/2026-12-02-risk-history-validation.md) | 30-day behavioral risk & 2-tab HTTP 409 validation report |
+| [docs/guardian/cloud-deployment.md](docs/guardian/cloud-deployment.md) & [deploy/gcp/README.md](deploy/gcp/README.md) | GCP Cloud Run/Cloud SQL deployment architecture & immutable UAT seeding runbook |
+| [Backend/README.md](Backend/README.md) & [Frontend/README.md](Frontend/README.md) | In-depth Backend and Frontend developer documentation |
 
 ---
 
 ### 8. Pre-existing Assets, Open-Source Libraries & AI Tools
 
-- **Transparency Statement:** Except for the standard public assets, open-source libraries, and AI tools explicitly declared below, all system architecture, specifications, database schema/migrations, Backend/Frontend business logic, synthetic fixtures, automated tests, and documentation were newly developed during the competition.
-- **Pre-existing Assets:** No proprietary pre-existing codebases, private templates, or prior internal assets were brought into the competition. Only standard public assets were used: `create-next-app` scaffold & default SVGs (MIT), `shadcn/ui` `base-lyra` primitives (MIT), Phosphor Icons (MIT), Flaticon fish logo/favicon (Flaticon Free License with attribution), Google Font `Inter Tight` (SIL OFL 1.1), `tesseract-ocr-vie` (Apache-2.0), and official Docker base images (`python:3.12-slim`, `node:24-bookworm-slim`, `postgres:16-alpine`). Cloud resources (GCP Cloud Run/Cloud SQL/GCS, AWS Bedrock, Neon) are team-managed under provider terms.
-- **Open-Source Libraries:** Full package, version, and license tables for both `Frontend/package.json` and `Backend/pyproject.toml` are listed in Section 8.2 above.
-- **Runtime AI:** **Amazon Nova 2 Lite** (`global.amazon.nova-2-lite-v1:0`) via AWS Bedrock Converse (inference API only, no training/fine-tuning, bounded read-only tool calling) + open-source **Tesseract OCR (`vie`)** (Apache-2.0, in-memory pre-extraction with vision-only fallback).
-- **AI Development Assistants:** **Kiro**, **Antigravity (Google / Gemini)**, **Claude (Anthropic)**, and **Codex / ChatGPT (OpenAI)** assisted with specification drafting, coding, review, edge-case verification, and documentation. All AI-assisted output was reviewed, edited, and verified by team members through automated tests (`pytest`, `ruff`, `tsc --noEmit`, `eslint`, `next build`) and hands-on UAT.
+> **Transparency Statement:** Except for the standard public assets, open-source libraries, and AI tools explicitly declared below, all system architecture, specifications, database schema/migrations, Backend/Frontend business logic, synthetic fixtures, automated tests, and documentation were newly developed during the competition.
+
+#### 8.1 Pre-existing Assets
+
+**No proprietary pre-existing codebases, private templates, or prior internal assets were brought into the competition.** Only the following standard public starters and assets were used:
+
+| Public Asset | Source | License | Scope |
+| --- | --- | --- | --- |
+| `create-next-app` starter scaffold | Vercel / Next.js | MIT | Initial Next.js scaffold and default SVGs in `Frontend/public/` (`file.svg`, `globe.svg`, `next.svg`, `vercel.svg`, `window.svg`). |
+| `shadcn/ui` primitives (`base-lyra` style) | shadcn/ui CLI | MIT | Generated UI primitive components in `Frontend/src/components/ui/*`. |
+| Phosphor Icons | `@phosphor-icons/react` | MIT | User interface icon set. |
+| Logo & App Icon (`logo.jpg`, `icon.png`, `apple-icon.png`) | [Flaticon](https://www.flaticon.com/) | Flaticon Free License (with attribution) | Fish brand logo and favicons in `Frontend/public/{logo.jpg,icon.png}` and `Frontend/src/app/{icon.png,apple-icon.png}`. |
+| Google Font — `Inter Tight` | Google Fonts (`next/font/google`) | SIL OFL 1.1 | UI typeface with Vietnamese support (`latin`, `vietnamese`). |
+| `tesseract-ocr-vie` (`vie.traineddata`) | Tesseract OCR / Debian apt | Apache-2.0 | Vietnamese OCR language data installed inside `Backend/Dockerfile`. |
+| Docker Official Base Images | Docker Hub (`python:3.12-slim`, `node:24-bookworm-slim`, `postgres:16-alpine`) | Public / OSS | Base images for Backend, Frontend, and local PostgreSQL containers. |
+
+> **Third-Party Cloud Infrastructure:** Cloud resources used for development and hosting (GCP Cloud Run / Cloud SQL / GCS, AWS Bedrock, Neon PostgreSQL & Object Storage) are independently provisioned and operated by the team under provider terms.
+
+#### 8.2 Open-Source Libraries
+
+##### Frontend (`Frontend/package.json`)
+
+| Package | Version | License | Purpose |
+| --- | --- | --- | --- |
+| `next` | `16.4.6` | MIT | React App Router framework, SSR/PPR, Turbopack, API rewrite proxy |
+| `react`, `react-dom` | `19.3.0` | MIT | React UI runtime |
+| `@base-ui/react` | `^1.9.0` | MIT | Accessible primitives (Dialog, Tabs, Select, Popover) for shadcn/ui |
+| `shadcn` | `^4.23.0` | MIT | UI component management & design tokens |
+| `@phosphor-icons/react` | `^2.1.10` | MIT | SSR-friendly SVG icons |
+| `next-intl` | `^4.15.3` | MIT | Bilingual `vi` / `en` i18n and locale routing |
+| `@tanstack/react-query` | `^5.108.4` | MIT | Server-state management, caching, held-transfer polling, pagination |
+| `@tanstack/react-table` | `^9.3.1` | MIT | Operator queue data tables (filtering, sorting, pagination) |
+| `axios` | `^1.21.1` | MIT | HTTP client with session cookies and `X-CSRF-Token` |
+| `motion` | `^14.14.0` | MIT | UI animations (`LazyMotion`, respects `prefers-reduced-motion`) |
+| `sonner` | `^2.0.8` | MIT | Toast notifications |
+| `@reduxjs/toolkit`, `react-redux` | `^2.15.0`, `^9.3.1` | MIT | Basic UI state store |
+| `class-variance-authority` | `^0.7.1` | Apache-2.0 | Component style variant definitions |
+| `cn` | `^0.5.2` | MIT | Tailwind CSS class merging |
+| `cmdk` | `^1.1.1` | MIT | Command palette primitive for shadcn/ui |
+| `date-fns` | `^4.4.0` | MIT | Date formatting utilities for UI components |
+| `react-day-picker` | `^10.0.2` | MIT | Calendar component for shadcn/ui (`calendar.tsx`) |
+| `recharts` | `^3.8.0` | MIT | Chart library for shadcn/ui (`chart.tsx`) |
+| `tw-animate-css` | `^1.4.0` | MIT | CSS animation utilities for Tailwind CSS 4 |
+| **DevDependencies**: `typescript` (`^5`), `tailwindcss` (`^4.3.3`), `@tailwindcss/turbopack` (`4.3.3`), `eslint` (`^9`), `eslint-config-next` (`16.4.6`), `babel-plugin-react-compiler` (`1.0.0`), `@types/node`, `@types/react`, `@types/react-dom` | See `Frontend/package.json` | MIT / Apache-2.0 | TypeScript compiler, Tailwind v4, React Compiler, and ESLint |
+
+##### Backend (`Backend/pyproject.toml`)
+
+| Package | Version | License | Purpose |
+| --- | --- | --- | --- |
+| `fastapi` | `>=0.115,<1` | MIT | REST API framework & OpenAPI 3.1 schema generation |
+| `uvicorn[standard]` | `>=0.30,<1` | BSD-3-Clause | ASGI server for FastAPI |
+| `pydantic-settings` | `>=2.6,<3` | MIT | Environment variable validation and secret masking |
+| `sqlalchemy` | `>=2.0,<3` | MIT | ORM & parameterized PostgreSQL queries |
+| `psycopg[binary]` | `>=3.2,<4` | LGPL-3.0 | PostgreSQL 3.x driver |
+| `alembic` | `>=1.14,<2` | MIT | Versioned database migrations |
+| `python-multipart` | `>=0.0.12,<1` | Apache-2.0 | Multipart file uploads (PNG/JPEG/WebP screenshots) |
+| `pillow` | `>=10,<12` | MIT-CMU | Image decoding, validation, and decompression-bomb protection |
+| `boto3` | `>=1.35,<2` | Apache-2.0 | AWS Bedrock Converse & S3-compatible Object Storage (SigV4) |
+| `httpx` | `>=0.27,<1` | BSD-3-Clause | HTTP client for AI proxy / OpenAI-compatible endpoints & API tests |
+| `tesseract-ocr`, `tesseract-ocr-vie` (system) | Debian package | Apache-2.0 | In-memory Vietnamese OCR when `AI_OCR_ENABLED=true` |
+| `uv` | `0.13.9` (Docker) | Apache-2.0 / MIT | Python package manager & lockfile (`uv.lock`) |
+| **Dev group**: `pytest` (`>=8,<10`), `ruff` (`>=0.11,<1`), `httpx2` (`>=2.16.2`), `jsonschema` (`>=4,<5`), `openapi-spec-validator` (`>=0.9,<1`), `pyyaml` (`>=6,<7`), `hatchling` (`>=1.27,<2`) | See `Backend/pyproject.toml` | MIT / Apache-2.0 | Automated tests, OpenAPI contract checks, lint/format, and packaging |
+
+#### 8.3 AI Tools & Models Used
+
+##### A. Runtime AI Integrated in the Product
+
+| Model / Tool | Provider | Role in Product |
+| --- | --- | --- |
+| **Amazon Nova 2 Lite** (`global.amazon.nova-2-lite-v1:0`) via **AWS Bedrock Converse** *(adapter also supports OpenAI-compatible endpoints)* | Amazon Web Services (AWS Bedrock) | Analyzes suspicious customer messages/screenshots and assists operator investigations via bounded read-only tool calling. Uses inference API only (no model training or fine-tuning); cannot transfer funds or change policy. |
+| **Tesseract OCR (`vie`)** | Open-source (Apache-2.0) | In-memory Vietnamese text extraction paired with the original screenshot as untrusted user input, with automatic fallback to vision-only if unavailable. |
+
+##### B. AI Development Assistants Used During the Competition
+
+| AI Tool | Scope of Assistance |
+| --- | --- |
+| **Kiro** | Technical specification drafting, coding, refactoring, and code review during development. |
+| **Antigravity (Google / Gemini)** | Backend & Frontend implementation and code review (API integration, UI/UX, responsiveness, pagination, `vi`/`en` i18n), cross-repo logic auditing, and documentation. |
+| **Claude (Anthropic)** | Architecture design, Backend/Frontend implementation, test authoring, and technical documentation. |
+| **Codex / ChatGPT (OpenAI)** | Independent specification review, risk/UAT edge-case verification, and user-guide review. |
+
+> All AI-assisted code and documentation were directly reviewed, edited, and verified by team members through automated checks (`pytest`, `ruff`, `tsc --noEmit`, `eslint`, `next build`) and hands-on UAT.
 
 ---
 
 ### 9. Personal & Corporate Data Disclosure
 
-**Official Declaration:** This project uses **NO real personal data (PII), NO real financial/wallet records, and NO real corporate or proprietary customer data.** All identities, balances, transfers, orders, refunds, partners, batches, evaluation prompts (`EVAL-01..EVAL-20`), OCR smoke images, and judge accounts are **100% synthetic fixtures** isolated by `sandbox_id` and automatically purged after expiration (+ 24-hour grace period) via `app.maintenance`. Runtime text/images submitted during demos or judging are stored privately per `sandbox_id` (auth-gated, never public URLs, never used for model training) and deleted upon sandbox expiration; users are advised not to upload real financial or personal data.
+> **Official Declaration:** This project uses **NO real personal data (PII), NO real financial/wallet records, and NO real corporate or proprietary customer data.** All identities, balances, transfers, orders, refunds, partners, and access logs in the codebase are **100% synthetic data**.
+
+| Data Category | Data Source | Scope of Use | Compliance Basis |
+| --- | --- | --- | --- |
+| **Accounts, wallets, transfers, orders, refunds, partners & trace batches** (`Backend/app/demo/fixtures.py`) | 100% synthetic fixtures authored by the team during the competition (`Linh`, `An`, `Binh`, `Mai`, `Corner Cafe (synthetic)`, `Ops`; synthetic bank codes `NEMO`/`DEMOBANK`; `DEMO-WALLET-*`, `DEMO-ACCT-*`; `Nemo Demo Fashion (synthetic merchant)`; `PARTNER_A`/`PARTNER_B`). | Seeds isolated `sandbox_id` environments for demos, automated tests, and judging; automatically purged after expiration (+ 24h grace period) via `app.maintenance`. | Fully synthetic team-authored data containing zero PII or real corporate records. |
+| **AI evaluation suite & OCR smoke image** (`docs/guardian/results/`, `Backend/tests/fixtures/ocr_smoke_vie.png`) | 20 synthetic test cases (`EVAL-01..EVAL-20`) and a synthetic OCR smoke image authored by the team. Committed results (`2026-11-29-heldout-eval.csv`, `2026-11-29-heldout-eval-summary.json`) store sanitized structured metrics only, with no raw messages or screenshots. | Benchmarks AI accuracy/latency against the keyword baseline and runs CI OCR smoke tests. | Team-authored synthetic test fixtures; no real customer screenshots or enterprise data. |
+| **Runtime text/screenshots uploaded during demos or judging** (`POST /api/v1/analyses`) | Voluntarily entered by evaluators or judges inside their own isolated sandbox session. | Stored privately per `sandbox_id` on private S3-compatible object storage (auth-gated endpoint only, never public URLs); used solely for in-session analysis and physically purged upon sandbox expiration. Never used for model training. | Evaluator-supplied test input; users are advised **not** to upload real financial or personal data. |
+| **Judge-mode credentials** (`GUARDIAN_AUTH_MODE=judge`, issued by `app.provision_judge_suite`) | Randomly generated usernames and 12-char alphanumeric passwords created by the CLI per evaluation sandbox; only password hashes are stored in PostgreSQL, and credential manifests remain outside Git. | Isolates judging workspaces across evaluators; unlinked to any real email, phone number, or personal identity. | Temporary test credentials that expire and are automatically revoked after judging. |

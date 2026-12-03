@@ -1,8 +1,29 @@
-# Guardian API integration examples
+# Guardian API integration examples (OpenAPI v1.7.0)
 
-These illustrative request/response examples predate the current v1.5 judge-auth contract and are incomplete; they do not document the current sign-in flow or every current endpoint. The business APIs are implemented in the source checkout, but examples are not proof that a running service is on the current revision. Use [openapi.yaml](openapi.yaml) as the current wire-contract authority and [uat-guide.md](uat-guide.md) for usage and acceptance instructions. All paths below are relative to the public frontend origin. The browser uses same-origin credentials. UUIDs are returned from the current sandbox; samples are illustrative. Mutation headers contain the CSRF token returned for the appropriate cookie. Never store provider credentials in the frontend.
+Illustrative request/response examples aligned with the current **v1.7.0** API contract ([openapi.yaml](openapi.yaml) remains the canonical wire-contract authority; see [uat-guide.md](uat-guide.md) for full acceptance steps). All paths below are relative to the public frontend origin. The browser uses same-origin credentials (`HttpOnly` cookies). UUIDs are returned from the active sandbox; sample values are illustrative. Mutation headers must include the `X-CSRF-Token` returned for the appropriate cookie and an exact `Origin` header. Never store provider credentials in the frontend.
 
-## Start and select an actor
+## Authentication (`judge` mode and `demo` mode)
+
+Check active authentication mode with `GET /api/v1/auth/mode`:
+
+```json
+{"mode": "judge"}
+```
+
+### Judge sign-in (`GUARDIAN_AUTH_MODE=judge`)
+
+`POST /api/v1/auth/login` (requires exact `Origin`, sets `guardian_session` HttpOnly cookie, returns `Me` with `actor`, `sandbox`, `accounts`, and `csrf_token`):
+
+```json
+{
+  "username": "guard-refund-w1-linh",
+  "password": "<issued-12-char-alphanumeric-password>"
+}
+```
+
+Sign out with `POST /api/v1/auth/logout` (requires actor `X-CSRF-Token` + exact `Origin`, returns `204 No Content` and revokes the session cookie).
+
+### Demo session & actor selection (`GUARDIAN_AUTH_MODE=demo`)
 
 `POST /api/v1/demo/sessions`
 
@@ -29,7 +50,7 @@ For `POST /api/v1/demo/actors/select`, send `{"actor_id": "<returned UUID>"}` an
 
 Replay identical data and key returns 200 with replayed true. Reusing the key for 30000 returns 409. A new draft changes no balance.
 
-`POST /api/v1/transfers/<id>/assess` returns a RiskAssessment. Illustrative recipient-only result follows.
+`POST /api/v1/transfers/<id>/assess` returns a `RiskAssessment`, including the optional 7-field `behavior_baseline` snapshot (v1.7.0, exposed only to the sender; `null` on incoming receipts and Ops/report projections):
 
 ```json
 {
@@ -45,9 +66,20 @@ Replay identical data and key returns 200 with replayed true. Reusing the key fo
   }],
   "policy_version": "guardian-rules-v1",
   "assessed_at": "2026-11-23T03:00:00Z",
-  "expires_at": "2026-11-23T03:05:00Z"
+  "expires_at": "2026-11-23T03:05:00Z",
+  "behavior_baseline": {
+    "history_window_days": 30,
+    "min_observations": 5,
+    "median_multiplier": 3,
+    "min_anomaly_vnd": 2000000,
+    "sample_count": 7,
+    "median_vnd": 1000000,
+    "threshold_vnd": 3000000
+  }
 }
 ```
+
+To list settled outgoing transfers or sender-masked incoming receipts (v1.6+), call `GET /api/v1/transfers?direction=OUTGOING&limit=20&offset=0` or `GET /api/v1/transfers?direction=INCOMING&limit=20&offset=0`. Incoming receipts return only `SUCCEEDED` transfers into the caller's owned accounts with masked sender identity and `null` risk/Ops metadata.
 
 ## Confirm, hold and cancel
 
@@ -126,7 +158,9 @@ Select OPS using the demo controller first. All following actions use the new ac
 
 To create a recipient decision, `POST /ops/recipient-restrictions` requires recipient_account_id, action WARN or HOLD, reason, at least one evidence_report_id and expires_at within sandbox lifetime. Existing effective restriction returns 409. Revoke using `/ops/recipient-restrictions/<id>/revoke` with a reason.
 
-To clear one held transfer, `POST /ops/transfers/<id>/review` with decision APPROVE and reason returns READY. Select the customer again and confirm the transfer. To reject, use REJECT; reservation is released.
+To clear one held transfer, `POST /api/v1/ops/transfers/<id>/review` with decision `APPROVE` and reason returns `READY` (funds remain reserved until the customer reconfirms). To reject, use `REJECT`; reservation is released with zero ledger entries.
+
+To settle a pre-approved synthetic refund in `judge` mode (`APPROVED` → `SETTLED`, posting a single `REFUND_CREDIT` ledger entry), an `OPERATOR` calls `POST /api/v1/ops/refunds/<id>/settle` (idempotent; repeat calls return the stored `SETTLED` refund). In `demo` mode, the demo controller uses `POST /api/v1/demo/refunds/<id>/settle`.
 
 ## Stable error codes
 

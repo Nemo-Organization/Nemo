@@ -94,7 +94,7 @@ def generate_manifest(
 
 
 def secrets_token() -> str:
-    return secrets.token_urlsafe(24)
+    return secrets.token_urlsafe(9)
 
 
 def write_manifest(path: Path, manifest: dict[str, Any]) -> Path:

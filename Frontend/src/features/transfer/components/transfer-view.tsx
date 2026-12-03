@@ -10,8 +10,9 @@ import { SessionGate } from "@/components/shared/providers/session-gate";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { setPageParam, useTabParam } from "@/hooks/use-tab-param";
+import { setPageParam, setPageParams, useTabParam } from "@/hooks/use-tab-param";
 import { useHeldTransferWatcher } from "../hooks/use-held-transfer-watcher";
+import { useNotificationWatcher } from "../hooks/use-notification-watcher";
 import { useMeQuery } from "../hooks/use-transfer-queries";
 import type { AccountBalance, TransferDto } from "../types/transfer.types";
 import { AlertsTab } from "./alerts/alerts-tab";
@@ -68,15 +69,22 @@ function TransferContent() {
   const openApprovedTransfer = useCallback(
     (transfer: TransferDto) => {
       syncTransfer(transfer);
-      setPageParam("direction", "OUTGOING");
-      setPageParam("tab", "history");
+      setPageParams({ direction: "OUTGOING", tab: "history" });
     },
     [syncTransfer],
   );
 
+  const openAlerts = useCallback(() => {
+    setPageParam("tab", "alerts");
+  }, []);
+
   useHeldTransferWatcher({
     onSyncTransfer: syncTransfer,
     onOpenApproved: openApprovedTransfer,
+  });
+
+  useNotificationWatcher({
+    onOpenAlerts: openAlerts,
   });
 
   if (meQuery.isPending) {
